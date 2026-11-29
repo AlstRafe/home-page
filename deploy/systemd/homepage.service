@@ -12,6 +12,9 @@ Group=sites
 WorkingDirectory=/srv/sites/Home Page
 Environment=HOME_SUPERVISED=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 Environment=PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
+# glibc gives each of waitress's 16 threads its own malloc arena; big reads freed in one thread stayed
+# in its arena, so the server grew to 600 MB on the 1 GB VM and spilled into swap (2026-11-29).
+Environment=MALLOC_ARENA_MAX=2
 ExecStart=/srv/sites/venv/bin/python -m homepage.server
 Restart=always
 RestartSec=3
