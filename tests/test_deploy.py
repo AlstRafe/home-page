@@ -154,6 +154,21 @@ class BackupTest(unittest.TestCase):
             self.assertEqual(backup.main([str(instance), str(target), "0"]), 0)
             self.assertEqual(len(list(target.glob("news-instance-*.tar.gz"))), 1)
 
+    def test_a_file_that_is_not_a_database_is_kept_as_it_is_and_old_parts_go(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = make_pc(Path(folder) / "pc") / "instance"
+            broken = b"xxxxxe format 3\x00" + b"\x00" * 100  # VM の translation_cache.sqlite3 の形
+            (instance / "translation_cache.sqlite3").write_bytes(broken)
+            target = Path(folder) / "backup"
+            target.mkdir()
+            (target / "news-instance-20261117-043431.tar.part").write_bytes(b"half")
+            self.assertEqual(backup.main([str(instance), str(target)]), 0)
+            self.assertEqual(list(target.glob("*.part")), [])
+            (made,) = target.glob("news-instance-*.tar.gz")
+            with tarfile.open(made) as tar:
+                self.assertEqual(tar.extractfile("instance/translation_cache.sqlite3").read(), broken)
+                self.assertIn("instance/library.sqlite3", tar.getnames())
+
 
 class KeepaliveTest(unittest.TestCase):
     def test_the_busy_loop_steps_aside_whenever_anything_else_wants_a_cpu(self):
