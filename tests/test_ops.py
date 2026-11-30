@@ -46,6 +46,15 @@ class OpsTests(unittest.TestCase):
         answer = json.loads(body)
         self.assertEqual(answer["diag"], {"failed_units": ""})
         self.assertIn("pid", answer["server"])
+        self.assertNotIn("memory", answer)
+
+    def test_what_the_process_holds_on_request(self):
+        status, _, body = call(self.portal, "/_ops?memory=1", host=PUBLIC, HTTP_AUTHORIZATION=f"Bearer {TOKEN}")
+        self.assertEqual(status, 200)
+        memory = json.loads(body)["memory"]
+        self.assertGreater(memory["gc_objects"], 0)
+        self.assertIn("dict", memory["types"])
+        self.assertIsInstance(memory["containers"], dict)
 
     def test_nothing_without_it(self):
         for header in ({}, {"HTTP_AUTHORIZATION": "Bearer wrong"}, {"HTTP_AUTHORIZATION": TOKEN}):

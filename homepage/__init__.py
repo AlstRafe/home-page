@@ -512,7 +512,8 @@ class Portal:
         if path == "/_ops":  # 保守用（homepage/ops.py）。合言葉が無ければほかと同じ 404
             if not ops.allowed(environ):
                 return not_found(environ, start_response)
-            return send(start_response, "application/json", ops.report(), "no-store")
+            deep = "memory=1" in environ.get("QUERY_STRING", "")
+            return send(start_response, "application/json", ops.report(with_memory=deep), "no-store")
         if path == "/version.json":
             body = json.dumps(self.versions(visitor), ensure_ascii=False, indent=1).encode()
             return send(start_response, "application/json", body, "no-store")
