@@ -261,7 +261,7 @@ install_units() {
   done
   systemctl daemon-reload
   systemctl enable --now homepage.service sites-keepalive.service \
-    sites-update.timer news-collector.timer sites-backup.timer sites-duckdns.timer
+    sites-update.timer news-collector.timer sites-backup.timer sites-duckdns.timer sites-diag.timer
   units_stamp > "$STATE/units"
 }
 
