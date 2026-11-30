@@ -3,7 +3,7 @@
     {
       "day": "2026-11-30",
       "kind": "new",
-      "pr": [36],
+      "pr": [37],
       "ja": "リリースノートのページを足しました。4 つのサイトで変わったことを日付順に読めて、サイトごとに絞り込めます。Atom フィードもあります。",
       "ko": "릴리스 노트 페이지를 추가했습니다. 네 사이트에서 바뀐 내용을 날짜순으로 읽고 사이트별로 걸러 볼 수 있습니다. Atom 피드도 있습니다.",
       "en-GB": "New release notes page: what changed on all four sites, by date, with a filter per site and an Atom feed.",
