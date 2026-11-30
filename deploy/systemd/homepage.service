@@ -20,6 +20,9 @@ Restart=always
 # 75 is a planned restart, not a failure (the journal said "Failed with result 'exit-code'" on every deploy)
 SuccessExitStatus=75
 RestartSec=3
+# A stop (the watchdog's restart) waits this long for requests in flight, then kills: stuck threads
+# once held a graceful stop for 5 minutes (2026-11-29).
+TimeoutStopSec=30
 
 [Install]
 WantedBy=multi-user.target
