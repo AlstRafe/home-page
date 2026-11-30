@@ -17,6 +17,8 @@ Environment=PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
 Environment=MALLOC_ARENA_MAX=2
 ExecStart=/srv/sites/venv/bin/python -m homepage.server
 Restart=always
+# 75 is a planned restart, not a failure (the journal said "Failed with result 'exit-code'" on every deploy)
+SuccessExitStatus=75
 RestartSec=3
 
 [Install]
