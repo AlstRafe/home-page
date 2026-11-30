@@ -91,11 +91,17 @@ def read(folder: Path | None) -> list[dict]:
         data = json.loads(file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
+    found = lines(data)
+    with _lock:
+        _kept[file] = (stamp, found)
+    return found
+
+
+def lines(data: object) -> list[dict]:
+    """読んだ changes.json（または同じ形の答え）の行を新しい順に。形の合わない行は飛ばす。"""
     entries = data.get("changes") if isinstance(data, dict) else None
     found = [line for line in map(_line, entries if isinstance(entries, list) else []) if line]
     found.sort(key=lambda line: line["day"], reverse=True)
-    with _lock:
-        _kept[file] = (stamp, found)
     return found
 
 
