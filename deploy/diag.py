@@ -1,12 +1,16 @@
 """The VM's state as one JSON file for /_ops (homepage/ops.py): run by sites-diag.timer as root every few
 minutes, because only root reads every unit's journal. It only reads, and keeps no key or secret value:
 of the News Site settings it names the translation provider and whether a key is set, nothing more.
+Once an hour it also asks Azure Translator whether the stored key is accepted (an empty text, which is
+not charged) and keeps only the HTTP status and Azure's numeric error code.
 
     python3 diag.py [OUT]      (default /srv/sites/state/diag.json, readable by the sites account)
 """
 
 from __future__ import annotations
 
+import base64
+import configparser
 import json
 import os
 import shutil
@@ -14,6 +18,8 @@ import sqlite3
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path("/srv/sites")
@@ -27,6 +33,10 @@ UNITS = (
     "sites-keepalive.service",
     "caddy.service",
 )
+KEYRING = ROOT / ".local" / "share" / "python_keyring" / "keyring_pass.cfg"
+AZURE = "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=ja"
+#: Seconds between Azure key checks (the timer runs every 5 minutes).
+PROBE_EVERY = 3600
 #: Lines of each journal part kept (newest last).
 LINES = 80
 
@@ -106,17 +116,71 @@ def translation(folder: Path = NEWS) -> dict:
         found["settings"].update({k: v for k, v in settings.items() if k in ("azure_region", "translation_source")})
     except (OSError, ValueError) as exc:
         found["settings_error"] = f"{type(exc).__name__}: {exc}"
-    store = ROOT / ".local" / "share" / "python_keyring" / "keyring_pass.cfg"
+    store = configparser.ConfigParser(interpolation=None)
     try:
-        names = [line.split("=", 1)[0].strip() for line in store.read_text().splitlines() if "=" in line]
-        found["stored_secret_names"] = sorted(set(names))
-    except OSError as exc:
+        store.read_string(KEYRING.read_text(encoding="utf-8"))
+        found["stored_secret_names"] = sorted({name for section in store.sections() for name in store[section]})
+    except (OSError, configparser.Error) as exc:
         found["keyring_error"] = f"{type(exc).__name__}: {exc}"
     return found
 
 
-def collect() -> dict:
+def azure_key(store_text: str) -> str:
+    """News Site's Azure key from the keyrings.alt PlaintextKeyring file (base64 under NewsHtmlReader)."""
+    store = configparser.ConfigParser(interpolation=None)
+    store.read_string(store_text)
+    raw = store.get("NewsHtmlReader", "azure_5fapi_5fkey", fallback="")
+    return base64.b64decode("".join(raw.split())).decode("utf-8").strip() if raw.strip() else ""
+
+
+def azure_probe(key: str, region: str) -> dict:
+    """HTTP status and Azure's error code for one empty translation (free), with and without the region."""
+    result: dict = {"key_length": len(key), "key_is_hex": all(c in "0123456789abcdefABCDEF" for c in key)}
+    for label, with_region in (("with_region", True), ("without_region", False)):
+        if label == "with_region" and not region:
+            continue
+        headers = {"Ocp-Apim-Subscription-Key": key, "Content-Type": "application/json"}
+        if with_region:
+            headers["Ocp-Apim-Subscription-Region"] = region
+        request = urllib.request.Request(AZURE, data=b'[{"Text":""}]', headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                result[label] = {"status": response.status}
+        except urllib.error.HTTPError as exc:
+            code = None
+            try:
+                code = json.loads(exc.read(4096)).get("error", {}).get("code")
+            except (ValueError, AttributeError, OSError):
+                pass
+            # 本文のメッセージには契約の情報が入りうるので、数字のコードだけ残す
+            result[label] = {"status": exc.code, "azure_code": code if isinstance(code, int) else None}
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            result[label] = {"error": type(exc).__name__}
+    return result
+
+
+def probe(found: dict, previous: dict) -> dict | None:
+    """The hourly Azure key check; between checks the last result is kept."""
+    old = previous.get("news_translation", {}).get("azure_probe")
+    if isinstance(old, dict) and time.time() - old.get("at", 0) < PROBE_EVERY:
+        return old
+    if found.get("settings", {}).get("translation_source") == "relay":
+        return None
+    try:
+        key = azure_key(KEYRING.read_text(encoding="utf-8"))
+    except (OSError, configparser.Error, ValueError) as exc:
+        return {"at": time.time(), "error": type(exc).__name__}
+    if not key:
+        return {"at": time.time(), "error": "no key"}
+    return {"at": time.time(), **azure_probe(key, str(found.get("settings", {}).get("azure_region", "")).strip())}
+
+
+def collect(previous: dict | None = None) -> dict:
     disk = shutil.disk_usage("/")
+    news_translation = translation()
+    checked = probe(news_translation, previous or {})
+    if checked:
+        news_translation["azure_probe"] = checked
     return {
         "collected": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "uptime": run("uptime"),
@@ -126,7 +190,7 @@ def collect() -> dict:
         "errors_24h": tail(run("journalctl", "-p", "err", "--since", "-24h", "-o", "short-iso", "--no-pager"), 120),
         "units": {name: unit(name) for name in UNITS},
         "news_databases": databases(),
-        "news_translation": translation(),
+        "news_translation": news_translation,
         "backups": [
             f"{p.name} {p.stat().st_size // 1024} KB" for p in sorted((ROOT / "backup").glob("news-instance-*"))[-5:]
         ],
@@ -136,7 +200,14 @@ def collect() -> dict:
 def main(argv: list[str]) -> int:
     out = Path(argv[0]) if argv else ROOT / "state" / "diag.json"
     part = out.with_suffix(".part")
-    part.write_text(json.dumps(collect(), ensure_ascii=False, indent=1), encoding="utf-8")
+    try:
+        previous = json.loads(out.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous = {}
+    part.write_text(
+        json.dumps(collect(previous if isinstance(previous, dict) else {}), ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
     try:
         shutil.chown(part, "root", "sites")
     except (LookupError, OSError):

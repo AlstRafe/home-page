@@ -86,6 +86,31 @@ class DiagTests(unittest.TestCase):
         self.assertNotIn("SECRET", json.dumps(found))
         self.assertEqual(found["settings"]["translation_source"], "azure")
 
+    def test_azure_key_is_read_from_the_plaintext_keyring(self):
+        import base64
+
+        coded = base64.encodebytes(b"k" * 84).decode()
+        text = "[NewsHtmlReader]\nazure_5fapi_5fkey = \n" + "".join(f"\t{line}\n" for line in coded.splitlines())
+        self.assertEqual(diag.azure_key(text), "k" * 84)
+        self.assertEqual(diag.azure_key("[NewsHtmlReader]\n"), "")
+
+    def test_probe_keeps_only_status_and_code_and_runs_hourly(self):
+        import io
+        import urllib.error
+
+        body = io.BytesIO(json.dumps({"error": {"code": 401000, "message": "account details"}}).encode())
+        error = urllib.error.HTTPError(diag.AZURE, 401, "Unauthorized", {}, body)
+        with mock.patch.object(diag.urllib.request, "urlopen", side_effect=error) as opened:
+            found = diag.azure_probe("SECRETKEY", "japaneast")
+        self.assertEqual(found["with_region"], {"status": 401, "azure_code": 401000})
+        self.assertNotIn("SECRETKEY", json.dumps(found))
+        self.assertNotIn("account", json.dumps(found))
+        self.assertEqual(opened.call_count, 2)
+        recent = {"news_translation": {"azure_probe": {"at": diag.time.time(), "key_length": 1}}}
+        with mock.patch.object(diag, "azure_key") as read:
+            self.assertEqual(diag.probe({"settings": {}}, recent)["key_length"], 1)
+        read.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

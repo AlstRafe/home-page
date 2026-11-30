@@ -154,6 +154,24 @@ class BackupTest(unittest.TestCase):
             self.assertEqual(backup.main([str(instance), str(target), "0"]), 0)
             self.assertEqual(len(list(target.glob("news-instance-*.tar.gz"))), 1)
 
+    def test_a_broken_database_goes_in_as_it_is_and_old_parts_are_removed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = make_pc(Path(folder) / "pc") / "instance"
+            broken = b"xxxxxe format 3\x00" + b"\x00" * 4096  # VM の translation_cache（2026-11-29）
+            (instance / "translation_cache.sqlite3").write_bytes(broken)
+            target = Path(folder) / "backup"
+            target.mkdir()
+            (target / "news-instance-20261117-043431.tar.part").write_bytes(b"half")
+            out = io.StringIO()
+            with mock.patch("sys.stdout", out):
+                self.assertEqual(backup.main([str(instance), str(target)]), 0)
+            self.assertIn("translation_cache.sqlite3", out.getvalue())
+            self.assertEqual(list(target.glob("*.part")), [])
+            (made,) = target.glob("news-instance-*.tar.gz")
+            with tarfile.open(made) as tar:
+                self.assertEqual(tar.extractfile("instance/translation_cache.sqlite3").read(), broken)
+                self.assertIn("instance/library.sqlite3", tar.getnames())
+
 
 class KeepaliveTest(unittest.TestCase):
     def test_the_busy_loop_steps_aside_whenever_anything_else_wants_a_cpu(self):
