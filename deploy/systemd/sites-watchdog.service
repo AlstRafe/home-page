@@ -1,0 +1,9 @@
+# Restarts the sites' server after 3 minutes without an answer (deploy/watchdog.py). Root: it runs systemctl.
+[Unit]
+Description=Restart the sites' server when it stops answering
+After=homepage.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 "/srv/sites/Home Page/deploy/watchdog.py"
+TimeoutStartSec=4min

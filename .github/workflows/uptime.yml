@@ -1,0 +1,61 @@
+# Is the public site up right now? Every 15 minutes, from outside (deploy/uptime.py), plus how long
+# a visitor in Japan waits (Globalping's probes in Tokyo). When a page does not answer, it opens an
+# issue "サイトが答えていません" (GitHub notifies the owner by e-mail and in the app); the first good
+# run after that comments when it came back and closes it. The run itself stays green, so there is
+# one notice per outage instead of an e-mail every 15 minutes. Live site (live.yml) is the full check.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *" # GitHub may start a scheduled run some minutes late
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Is it answering
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: deploy
+      - id: check
+        run: |
+          python3 -u deploy/uptime.py --out "$RUNNER_TEMP/uptime.json" || true
+          {
+            echo '```'
+            python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["lines"]))' "$RUNNER_TEMP/uptime.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          result="$RUNNER_TEMP/uptime.json"
+          title="サイトが答えていません"
+          down=$(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["down"]))' "$result")
+          at=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["at"])' "$result")
+          lines=$(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["lines"]))' "$result")
+          open=$(gh issue list --state open --search "in:title $title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$down" ]; then
+            body=$(printf '%s から https://haruxera.duckdns.org/ の %s が答えていません。\n\n```\n%s\n```\n\nVM の中の watchdog（deploy/watchdog.py）は 3 分答えないとサーバーを再起動します。戻らないときは VM そのものが止まっている可能性があります（OCI コンソール → インスタンス → 再起動）。\n\n最後の確認: %s' "$at" "$down" "$lines" "$RUN")
+            if [ -z "$open" ]; then
+              gh issue create --title "$title" --body "$body"
+            else
+              gh issue edit "$open" --body "$body"  # 本文の更新は通知しない（15 分ごとのメールにしない）
+            fi
+          elif [ -n "$open" ]; then
+            gh issue comment "$open" --body "$(printf '%s に戻りました。\n\n```\n%s\n```\n\n%s' "$at" "$lines" "$RUN")"
+            gh issue close "$open"
+          fi

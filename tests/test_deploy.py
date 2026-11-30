@@ -22,6 +22,8 @@ import import_news_data
 import keepalive
 import livecheck
 import migrate
+import uptime
+import watchdog
 
 PC_ARTICLES = r"C:\Users\someone\Documents\Claude\News Site\work\app\articles"
 
@@ -227,3 +229,75 @@ class LivecheckTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WatchdogTest(unittest.TestCase):
+    def test_three_failed_minutes_in_a_row_restart_the_server_once(self):
+        state, now = {}, 1_000_000.0
+        actions = []
+        for minute in range(4):
+            state, action = watchdog.step(state, now + 60 * minute, 600, False, "TimeoutError")
+            actions.append(action)
+        self.assertEqual(actions, ["count", "count", "restart", "count"])
+        self.assertEqual(len(state["restarts"]), 1)
+        self.assertEqual(state["last_restart"]["why"], "TimeoutError")
+        state, action = watchdog.step(state, now + 300, 600, False, None)
+        self.assertEqual((action, state["fails"]), ("ok", 0))
+        self.assertNotIn("problem", state)
+
+    def test_a_starting_server_or_a_deploy_is_left_alone(self):
+        state = {"fails": 2}
+        self.assertEqual(watchdog.step(state, 1.0, 30, False, "x")[1], "wait")  # still starting
+        self.assertEqual(watchdog.step(state, 1.0, 600, True, "x")[1], "wait")  # sites-update running
+        state, action = watchdog.step(state, 1.0, None, False, "x")  # stopped: systemd starts it
+        self.assertEqual((action, state["fails"]), ("wait", 0))
+
+    def test_no_more_than_three_restarts_an_hour(self):
+        now = 10_000.0
+        state = {"fails": 2, "restarts": [now - 3000, now - 2000, now - 1000]}
+        state, action = watchdog.step(state, now, 600, False, "x")
+        self.assertEqual(action, "count")
+        state = {"fails": 2, "restarts": [now - 4000, now - 2000, now - 1000]}  # the oldest is over an hour ago
+        self.assertEqual(watchdog.step(state, now, 600, False, "x")[1], "restart")
+
+    def test_every_answer_but_a_page_is_a_problem(self):
+        with mock.patch.object(watchdog.urllib.request, "urlopen", side_effect=TimeoutError("timed out")):
+            self.assertIn("TimeoutError", watchdog.answers())
+        with mock.patch.object(watchdog.urllib.request, "urlopen", side_effect=ConnectionRefusedError()):
+            self.assertEqual(watchdog.answers(), "ConnectionRefusedError")
+
+
+class UptimeTest(unittest.TestCase):
+    def test_a_page_that_does_not_answer_is_down_and_a_slow_one_is_not(self):
+        def fetch(url):
+            if url.endswith("/val/"):
+                raise ConnectionError(url)
+            return 200, {}, b"", 12.0 if url.endswith("/news/") else 0.2
+
+        with mock.patch.object(uptime.livecheck, "fetch", fetch):
+            lines, down = uptime.pages("https://example.org")
+        self.assertEqual(down, ["/val/"])
+        self.assertTrue(any("/news/" in line and "遅い" in line for line in lines))
+
+    def test_japan_counts_only_when_globalping_answered(self):
+        with mock.patch.object(uptime, "_json", side_effect=OSError):
+            self.assertEqual(uptime.japan("example.org")[1:], (None, False))
+        answers = iter(
+            [
+                {"id": "m1"},
+                {
+                    "status": "finished",
+                    "results": [
+                        {"probe": {"city": "Tokyo"}, "result": {"statusCode": 200, "timings": {"total": 9000}}},
+                        {"probe": {"city": "Tokyo"}, "result": {"statusCode": 200, "timings": {"total": 7000}}},
+                        {"probe": {"city": "Osaka"}, "result": {"status": "failed"}},
+                    ],
+                },
+            ]
+        )
+        with (
+            mock.patch.object(uptime, "_json", side_effect=lambda *a: next(answers)),
+            mock.patch.object(uptime.time, "sleep"),
+        ):
+            lines, ms, all_failed = uptime.japan("example.org")
+        self.assertEqual((ms, all_failed, len(lines)), (8000, False, 3))

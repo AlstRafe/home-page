@@ -31,6 +31,7 @@ UNITS = (
     "sites-update.service",
     "sites-duckdns.service",
     "sites-keepalive.service",
+    "sites-watchdog.service",
     "caddy.service",
 )
 KEYRING = ROOT / ".local" / "share" / "python_keyring" / "keyring_pass.cfg"
@@ -175,6 +176,14 @@ def probe(found: dict, previous: dict) -> dict | None:
     return {"at": time.time(), **azure_probe(key, str(found.get("settings", {}).get("azure_region", "")).strip())}
 
 
+def watchdog() -> dict:
+    """What deploy/watchdog.py last saw (failed checks in a row, restarts in the last hour)."""
+    try:
+        return json.loads((ROOT / "state" / "watchdog.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def collect(previous: dict | None = None) -> dict:
     disk = shutil.disk_usage("/")
     news_translation = translation()
@@ -191,6 +200,7 @@ def collect(previous: dict | None = None) -> dict:
         "units": {name: unit(name) for name in UNITS},
         "news_databases": databases(),
         "news_translation": news_translation,
+        "watchdog": watchdog(),
         "backups": [
             f"{p.name} {p.stat().st_size // 1024} KB" for p in sorted((ROOT / "backup").glob("news-instance-*"))[-5:]
         ],
