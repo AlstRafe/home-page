@@ -1,9 +1,9 @@
 """``/_ops``: the VM's state for maintenance from outside (a Claude cloud session can reach only HTTPS).
 
-Answers only a request with ``Authorization: Bearer <token>`` whose SHA-256 is ``TOKEN_SHA256``
-(the token itself is kept outside the repository; this repository is public, the hash gives nothing
-away: the token is 256 random bits). Anything else is the portal's ordinary 404, so the address says
-nothing about itself. It only reads: what deploy/diag.py (root, every few minutes) last wrote to
+Answers only a request with ``Authorization: Bearer <token>`` whose SHA-256 is in ``TOKEN_FILE``.
+The owner makes the token on /owner (signed in): it is shown once and only its hash is kept on the
+VM, so the token is in no repository and passes through no chat. Anything else is the portal's
+ordinary 404, so the address says nothing about itself. It only reads: what deploy/diag.py (root, every few minutes) last wrote to
 ``state/diag.json``, plus this server process's own memory right now. Nothing can be run through it.
 """
 
@@ -13,20 +13,40 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 import time
 from pathlib import Path
 
-#: SHA-256 of the maintenance token (hex). Empty: /_ops is off.
-TOKEN_SHA256 = "1c41565e47e657acb23b22d2e9b2bd84467b1fa3e44d7e4a3dee2242b4ecf11c"
-#: Where deploy/diag.py writes (state/ beside the repositories, like owner.json).
-DIAG = Path(__file__).resolve().parents[2] / "state" / "diag.json"
+STATE = Path(__file__).resolve().parents[2] / "state"
+#: SHA-256 of the maintenance token (hex), beside owner.json. No file: /_ops is off.
+TOKEN_FILE = STATE / "ops-token.sha256"
+#: Where deploy/diag.py writes.
+DIAG = STATE / "diag.json"
 #: An answer at most this big (the journal parts are cut by diag.py already).
 MAX_BYTES = 2 * 1024 * 1024
 
 
+def _expected() -> str:
+    try:
+        return TOKEN_FILE.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def new_token() -> str:
+    """A new maintenance token (the old one stops working). Only its hash is written."""
+    token = secrets.token_urlsafe(32)
+    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    part = TOKEN_FILE.with_suffix(".part")
+    part.write_text(hashlib.sha256(token.encode()).hexdigest() + "\n", encoding="ascii")
+    os.chmod(part, 0o600)
+    part.replace(TOKEN_FILE)
+    return token
+
+
 def allowed(environ) -> bool:
     """Whether the request carries the maintenance token."""
-    expected = TOKEN_SHA256
+    expected = _expected()
     header = environ.get("HTTP_AUTHORIZATION", "")
     if not expected or not header.startswith("Bearer "):
         return False

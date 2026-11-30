@@ -115,6 +115,17 @@ TEXTS = {
     "パスワード": {"ko": "비밀번호", "en-GB": "Password", "zh-TW": "密碼"},
     "ログイン": {"ko": "로그인", "en-GB": "Sign in", "zh-TW": "登入"},
     "ログアウト": {"ko": "로그아웃", "en-GB": "Sign out", "zh-TW": "登出"},
+    "保守用の合言葉": {"ko": "유지보수용 토큰", "en-GB": "Maintenance token", "zh-TW": "維護用權杖"},
+    "保守用の合言葉を作る": {
+        "ko": "유지보수용 토큰 만들기",
+        "en-GB": "Make a maintenance token",
+        "zh-TW": "產生維護用權杖",
+    },
+    "クラウド環境の Network secrets に保存してください。この画面を閉じると二度と表示されません。": {
+        "ko": "클라우드 환경의 Network secrets에 저장하세요. 이 화면을 닫으면 다시 표시되지 않습니다.",
+        "en-GB": "Save it in the cloud environment's Network secrets. It is not shown again once you leave this page.",
+        "zh-TW": "請儲存到雲端環境的 Network secrets。離開此畫面後不會再顯示。",
+    },
     "パスワードが違います。": {
         "ko": "비밀번호가 맞지 않습니다.",
         "en-GB": "That password is not right.",

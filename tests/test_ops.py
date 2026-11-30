@@ -29,8 +29,10 @@ class OpsTests(unittest.TestCase):
         config = self.tmp / "sites.toml"
         config.write_text('title = "x"\n', encoding="utf-8")
         self.portal = homepage.build([], allowed_hosts=lambda host: host in (H, PUBLIC), config=config)
+        self.token_file = self.tmp / "ops-token.sha256"
+        self.token_file.write_text(hashlib.sha256(TOKEN.encode()).hexdigest() + "\n", encoding="ascii")
         patches = [
-            mock.patch.object(ops, "TOKEN_SHA256", hashlib.sha256(TOKEN.encode()).hexdigest()),
+            mock.patch.object(ops, "TOKEN_FILE", self.token_file),
             mock.patch.object(ops, "DIAG", self.diag),
         ]
         for patch in patches:
@@ -48,8 +50,14 @@ class OpsTests(unittest.TestCase):
     def test_nothing_without_it(self):
         for header in ({}, {"HTTP_AUTHORIZATION": "Bearer wrong"}, {"HTTP_AUTHORIZATION": TOKEN}):
             self.assertEqual(call(self.portal, "/_ops", host=PUBLIC, **header)[0], 404)
-        with mock.patch.object(ops, "TOKEN_SHA256", ""):
-            self.assertEqual(call(self.portal, "/_ops", HTTP_AUTHORIZATION=f"Bearer {TOKEN}")[0], 404)
+        self.token_file.unlink()
+        self.assertEqual(call(self.portal, "/_ops", HTTP_AUTHORIZATION=f"Bearer {TOKEN}")[0], 404)
+
+    def test_a_new_token_replaces_the_old_and_only_its_hash_is_kept(self):
+        token = ops.new_token()
+        self.assertNotIn(token, self.token_file.read_text())
+        self.assertEqual(call(self.portal, "/_ops", HTTP_AUTHORIZATION=f"Bearer {TOKEN}")[0], 404)
+        self.assertEqual(call(self.portal, "/_ops", HTTP_AUTHORIZATION=f"Bearer {token}")[0], 200)
 
     def test_a_missing_state_file_is_said(self):
         self.diag.unlink()
