@@ -711,23 +711,73 @@ public = false
         self.assertIn('<nav class="links" aria-label="Memo: よく使うページ"><ul>', page)
         self.assertIn('<li><a href="/memo/digest"><b>今日のまとめ</b><code>/memo/digest</code></a></li>', page)
 
-    def test_recent_changes_are_listed_newest_first_in_the_visitors_language(self):
-        self.write(
-            self.config.read_text(encoding="utf-8")
-            + '\n[[change]]\nday = 2026-11-19\nsite = "/news"\ntext = "RSS を出しました。"\nen-GB = "An RSS feed."\n'
-            + '\n[[change]]\nday = 2026-11-26\ntext = "見出しを書き直しました。"\n'
-            + '\n[[change]]\nday = 2026-11-20\nsite = "/hidden"\ntext = "見えないサイト"\n'
+    def notes(self, entries) -> None:
+        """CoreLab's changes.json in the test's folder site, and its GitHub remote."""
+        (self.game / "changes.json").write_text(json.dumps({"changes": entries}, ensure_ascii=False), encoding="utf-8")
+        (self.game / ".git" / "config").write_text(
+            '[remote "origin"]\n\turl = git@github.com:someone/infra-game.git\n', encoding="utf-8"
+        )
+
+    def test_recent_changes_come_from_the_sites_release_notes_newest_first(self):
+        self.notes(
+            [
+                {
+                    "day": "2099-01-02",
+                    "kind": "new",
+                    "pr": [8],
+                    "ja": "ミッションを足しました。",
+                    "en-GB": "More missions.",
+                },
+                {"day": "2099-01-01", "kind": "fix", "ja": "直しました。"},
+            ]
         )
         page = call(self.portal, "/")[2]
         self.assertIn('<h2 id="log-head">最近の変更</h2>', page)
-        self.assertLess(page.index("見出しを"), page.index("RSS"))
-        self.assertIn('<time datetime="2026-11-19">11月19日</time><a href="/news/">NewsBridge</a>', page)
-        self.assertNotIn("見えないサイト", page)  # a site this visitor does not see
+        self.assertIn('<time datetime="2099-01-02">1月2日</time><a href="/infra/">CoreLab</a>', page)
+        self.assertLess(page.index("2099-01-02"), page.index("2099-01-01"))
+        self.assertIn('<p class="log-all"><a href="/changes">すべての変更</a></p>', page)
         english = call(self.portal, "/", HTTP_COOKIE="lang=en-GB")[2]
-        self.assertIn("<p>An RSS feed.</p>", english)
-        self.assertIn("19 Nov", english)
-        self.write(self.config.read_text(encoding="utf-8") + '\n[[change]]\nday = "yesterday"\ntext = "x"\n')
-        self.assertIn("4 番目の変更: day = 2026-11-27", call(self.portal, "/")[2])
+        self.assertIn("<p>More missions.</p>", english)
+        self.assertIn("2 Jan", english)
+        self.assertIn("直しました。", english)  # no English line: the Japanese one
+
+    def test_the_release_notes_page_lists_every_site_by_day_and_filters_one(self):
+        self.notes([{"day": "2099-01-02", "kind": "new", "pr": [8, 9], "ja": "ミッションを足しました。"}])
+        status, headers, page = call(self.portal, "/changes")
+        self.assertEqual(status, 200)
+        self.assertIn("<title>リリースノート · サイト一覧</title>", page)
+        self.assertIn('<time datetime="2099-01-02">2099年1月2日</time>', page)
+        self.assertIn('<span class="kind kind-new">新機能</span><a class="where" href="/infra/">CoreLab</a>', page)
+        self.assertIn('<a href="https://github.com/someone/infra-game/pull/8">#8</a>', page)
+        self.assertIn('<a href="/changes?site=/infra">CoreLab</a>', page)
+        self.assertIn('<a href="/changes" aria-current="page">すべて</a>', page)
+        one = call(self.portal, "/changes?site=/infra")[2]
+        self.assertIn('<a href="/changes?site=/infra" aria-current="page">CoreLab</a>', one)
+        self.assertNotIn('class="where"', one)  # one site: no site name on each line
+        self.assertIn("<title>リリースノート · CoreLab</title>", one)
+        korean = call(self.portal, "/changes", HTTP_COOKIE="lang=ko")[2]
+        self.assertIn("<h1>릴리스 노트</h1>", korean)
+        self.assertIn("2099년 1월 2일", korean)
+        feed = call(self.portal, "/changes.atom?site=/infra")
+        self.assertEqual(feed[1]["Content-Type"], "application/atom+xml")
+        self.assertIn("<title>CoreLab: 新機能</title>", feed[2])
+        self.assertIn('<content type="text">ミッションを足しました。</content>', feed[2])
+        # A broken file is no page error: that site has no lines
+        (self.game / "changes.json").write_text("{", encoding="utf-8")
+        self.assertEqual(call(self.portal, "/changes")[0], 200)
+
+    def test_this_repositorys_release_notes_are_well_formed(self):
+        from homepage import changes
+
+        data = json.loads((Path(homepage.HOME) / "changes.json").read_text(encoding="utf-8"))
+        self.assertEqual(changes.problems(data), [])
+        self.assertEqual(
+            changes.problems({"changes": [{"day": "x", "kind": "new", "ja": "a"}]})[:2],
+            [
+                "1 番目: day は 2026-11-30 の形の日付です。",
+                "1 番目: ko の文がありません。",
+            ],
+        )
 
     def test_a_sites_section_has_a_headline_facts_and_may_be_the_dark_plate(self):
         self.write(
