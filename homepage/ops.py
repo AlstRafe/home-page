@@ -101,9 +101,54 @@ def memory() -> dict:
         "types": dict(types.most_common(25)),
         "containers": {label: size for size, label in containers[:30]},
         "threads": sorted(thread.name for thread in threading.enumerate()),
+        "lists": _lists(objects),
     }
     del objects
     return found
+
+
+def _describe(item) -> str:
+    """One line on what an object is (type, size, a few keys), never its values."""
+    kind = type(item).__name__
+    if isinstance(item, dict):
+        keys = [str(key)[:30] for key in list(item)[:4]]
+        return f"dict[{len(item)}] keys={keys}"
+    if isinstance(item, (list, tuple, set)):
+        first = type(next(iter(item))).__name__ if len(item) else "-"
+        return f"{kind}[{len(item)}] of {first}"
+    if hasattr(item, "__qualname__"):
+        return f"{kind} {getattr(item, '__module__', '')}.{item.__qualname__}"
+    return f"{kind} {type(item).__module__}"
+
+
+def _lists(objects: list) -> dict:
+    """Where the lists are: by (length, first item's type), and who holds a few of the commonest kind
+    (two steps up the referrers), to name the cache that keeps them."""
+    lists = [item for item in objects if type(item) is list]
+    shapes = Counter(
+        f"len {len(item) if len(item) < 10 else '10+'} of {type(item[0]).__name__ if item else '-'}" for item in lists
+    )
+    common = shapes.most_common(1)[0][0] if shapes else ""
+    sample = [
+        item
+        for item in lists
+        if f"len {len(item) if len(item) < 10 else '10+'} of {type(item[0]).__name__ if item else '-'}" == common
+    ][:: max(1, len(lists) // 500)][:4]
+    holders = []
+    skip = {id(objects), id(lists), id(sample)}
+    for item in sample:
+        chain: list[list[str]] = []
+        current = item
+        for _ in range(3):
+            parents = [p for p in gc.get_referrers(current) if id(p) not in skip and type(p).__name__ != "frame"]
+            skip.add(id(parents))
+            if not parents:
+                break
+            chain.append([_describe(parent) for parent in parents[:3]])
+            current = parents[0]
+        holders.append(chain)
+    del sample, lists
+    return {"shapes": dict(shapes.most_common(12)), "holders": holders}
 
 
 def report(with_memory: bool = False) -> bytes:
