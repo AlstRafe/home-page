@@ -141,6 +141,26 @@ TEXTS = {
         "en-GB": "Sign-in has not been set up yet.",
         "zh-TW": "尚未設定登入。",
     },
+    # リリースノート (/changes, homepage/notes.py)
+    "すべての変更": {"ko": "모든 변경 사항", "en-GB": "All changes", "zh-TW": "所有更動"},
+    "すべて": {"ko": "전체", "en-GB": "All", "zh-TW": "全部"},
+    "サイトで絞り込む": {"ko": "사이트별로 보기", "en-GB": "Show one site", "zh-TW": "依網站篩選"},
+    "{names} で変わったことを、新しい順に載せています。番号は GitHub の変更（プルリクエスト）です。": {
+        "ko": "{names}에서 바뀐 내용을 최신순으로 싣습니다. 번호는 GitHub의 변경(풀 리퀘스트)입니다.",
+        "en-GB": "What changed on {names}, newest first. The numbers are the changes (pull requests) on GitHub.",
+        "zh-TW": "依新到舊列出 {names} 的更動。編號是 GitHub 上的變更（拉取請求）。",
+    },
+    "フィード（Atom）": {"ko": "피드 (Atom)", "en-GB": "Feed (Atom)", "zh-TW": "訂閱（Atom）"},
+    "まだ何も載っていません。": {
+        "ko": "아직 실린 내용이 없습니다.",
+        "en-GB": "Nothing here yet.",
+        "zh-TW": "目前還沒有內容。",
+    },
+    "{name} のリリースノート": {
+        "ko": "{name} 릴리스 노트",
+        "en-GB": "{name} release notes",
+        "zh-TW": "{name} 版本資訊",
+    },
 }
 
 _EN_MONTHS = (
@@ -173,6 +193,15 @@ def month_day(lang: str, day: datetime) -> str:
     if lang == "ko":
         return f"{day.month}월 {day.day}일"
     return f"{day.month}月{day.day}日"
+
+
+def full_day(lang: str, day) -> str:
+    """A date with its year: 2026年11月30日 / 30 November 2026 / 2026년 11월 30일."""
+    if lang == "en-GB":
+        return f"{day.day} {_EN_MONTHS[day.month - 1]} {day.year}"
+    if lang == "ko":
+        return f"{day.year}년 {day.month}월 {day.day}일"
+    return f"{day.year}年{day.month}月{day.day}日"
 
 
 def moment(lang: str, when: datetime) -> str:

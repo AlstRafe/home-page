@@ -1,0 +1,156 @@
+{
+  "changes": [
+    {
+      "day": "2026-11-30",
+      "kind": "new",
+      "pr": [37],
+      "ja": "リリースノートのページを足しました。4 つのサイトで変わったことを日付順に読めて、サイトごとに絞り込めます。Atom フィードもあります。",
+      "ko": "릴리스 노트 페이지를 추가했습니다. 네 사이트에서 바뀐 내용을 날짜순으로 읽고 사이트별로 걸러 볼 수 있습니다. Atom 피드도 있습니다.",
+      "en-GB": "New release notes page: what changed on all four sites, by date, with a filter per site and an Atom feed.",
+      "zh-TW": "新增版本資訊頁面：依日期查看四個網站的更動，可依網站篩選，也有 Atom 訂閱。"
+    },
+    {
+      "day": "2026-11-30",
+      "kind": "fix",
+      "pr": [30, 34],
+      "ja": "サーバーのメモリが少しずつ膨らんで遅くなる問題を直し、応答しなくなったときは自動で再起動するようにしました。",
+      "ko": "서버 메모리가 조금씩 늘어나 느려지던 문제를 고치고, 응답하지 않으면 자동으로 다시 시작하도록 했습니다.",
+      "en-GB": "Fixed the server slowly using more memory and getting slower; it now restarts by itself if it stops answering.",
+      "zh-TW": "修正伺服器記憶體逐漸膨脹而變慢的問題；沒有回應時會自動重新啟動。"
+    },
+    {
+      "day": "2026-11-29",
+      "kind": "fix",
+      "pr": [29],
+      "ja": "更新のたびにサイトが約 1 分開けなくなっていた不具合を直しました。",
+      "ko": "업데이트할 때마다 사이트가 약 1분 동안 열리지 않던 문제를 고쳤습니다.",
+      "en-GB": "Fixed the sites being unreachable for about a minute after every update.",
+      "zh-TW": "修正每次更新後網站約有 1 分鐘無法開啟的問題。"
+    },
+    {
+      "day": "2026-11-28",
+      "kind": "better",
+      "pr": [26, 28],
+      "ja": "見出しと余白を大きく戻し、スクロールに合わせた動きも戻しました。",
+      "ko": "제목과 여백을 다시 크게 하고, 스크롤에 맞춘 움직임도 되살렸습니다.",
+      "en-GB": "Big headings, generous spacing and the motion that follows your scrolling are back.",
+      "zh-TW": "標題與留白恢復原本的大小，也恢復了隨捲動出現的動態。"
+    },
+    {
+      "day": "2026-11-27",
+      "kind": "better",
+      "pr": [25, 27],
+      "ja": "宣伝文句のような見出しと飾りの数字をやめ、各サイトでできることを普通の文で書きました。いちばん上に最近の変更を載せ、ページの名前を「Hangar」にしました。",
+      "ko": "광고 문구 같은 제목과 장식용 숫자를 없애고, 각 사이트에서 할 수 있는 일을 평범한 문장으로 썼습니다. 맨 위에 최근 변경을 싣고 페이지 이름을 'Hangar'로 바꿨습니다.",
+      "en-GB": "Slogan headlines and decorative numbers gave way to plain sentences about each site; recent changes now sit at the top, and the page is called Hangar.",
+      "zh-TW": "拿掉像廣告詞的標題與裝飾數字，改用平實的句子說明各網站能做什麼；最上方列出最近的更動，頁面名稱改為「Hangar」。"
+    },
+    {
+      "day": "2026-11-20",
+      "kind": "fix",
+      "pr": [23],
+      "ja": "どの端末・ブラウザーでも、語の途中で改行しないようにしました（日本語・中国語は文節で区切ります）。",
+      "ko": "어느 기기·브라우저에서도 단어 중간에서 줄이 바뀌지 않게 했습니다.",
+      "en-GB": "Lines no longer break in the middle of a word on any device or browser (Japanese and Chinese break between phrases).",
+      "zh-TW": "在任何裝置與瀏覽器上都不會在詞語中間換行（日文與中文依詞組斷行）。"
+    },
+    {
+      "day": "2026-11-20",
+      "kind": "better",
+      "pr": [22],
+      "ja": "サイト一覧を新しいデザインにしました。1 つのサイトを 1 画面で紹介し、それぞれの画面の見本を載せています。",
+      "ko": "사이트 목록을 새 디자인으로 바꿨습니다. 사이트 하나를 한 화면에 소개하고, 각 사이트 화면의 견본을 실었습니다.",
+      "en-GB": "New design for the site list: one site per screen, each with a preview of what it looks like.",
+      "zh-TW": "網站列表換上新設計：一個畫面介紹一個網站，並附上各網站的畫面範例。"
+    },
+    {
+      "day": "2026-11-19",
+      "kind": "new",
+      "pr": [18],
+      "ja": "一覧から各サイトの中を直接検索したり、よく使うページへ飛んだりできるようにしました。スマホのホーム画面にも追加できます。",
+      "ko": "목록에서 각 사이트 안을 바로 검색하거나 자주 쓰는 페이지로 갈 수 있습니다. 휴대폰 홈 화면에도 추가할 수 있습니다.",
+      "en-GB": "Search inside each site and jump to its most-used pages straight from the list; the list can also be added to a phone's home screen.",
+      "zh-TW": "可以直接從列表搜尋各網站的內容，或前往常用頁面；也能加入手機主畫面。"
+    },
+    {
+      "day": "2026-11-17",
+      "kind": "fix",
+      "pr": [17],
+      "ja": "日本語や % を含むアドレスを開くとページが壊れる不具合を直しました。",
+      "ko": "일본어나 %가 들어간 주소를 열면 페이지가 깨지던 문제를 고쳤습니다.",
+      "en-GB": "Fixed pages breaking on addresses containing Japanese characters or %.",
+      "zh-TW": "修正開啟含日文或 % 的網址時頁面出錯的問題。"
+    },
+    {
+      "day": "2026-11-07",
+      "kind": "fix",
+      "pr": [16],
+      "ja": "サーバーの再起動中に「502」のエラー画面が出ないようにしました（戻るまで待ちます）。",
+      "ko": "서버를 다시 시작하는 동안 '502' 오류 화면이 나오지 않게 했습니다 (돌아올 때까지 기다립니다).",
+      "en-GB": "No more \"502\" error page while the server restarts; the page waits for it to come back.",
+      "zh-TW": "伺服器重新啟動時不再出現「502」錯誤頁面（會等待伺服器恢復）。"
+    },
+    {
+      "day": "2026-11-05",
+      "kind": "new",
+      "pr": [13],
+      "ja": "VAL Tracker をサイト一覧に加えました。",
+      "ko": "VAL Tracker를 사이트 목록에 추가했습니다.",
+      "en-GB": "VAL Tracker joined the list.",
+      "zh-TW": "VAL Tracker 加入了網站列表。"
+    },
+    {
+      "day": "2026-11-03",
+      "kind": "better",
+      "pr": [9],
+      "ja": "サイトの住所を https://haruxera.duckdns.org/ に移しました。前の住所からは自動でこちらに移ります。",
+      "ko": "사이트 주소를 https://haruxera.duckdns.org/ 로 옮겼습니다. 예전 주소로 접속하면 자동으로 이동합니다.",
+      "en-GB": "The sites moved to https://haruxera.duckdns.org/; the old address forwards here.",
+      "zh-TW": "網站搬到 https://haruxera.duckdns.org/，舊網址會自動轉到這裡。"
+    },
+    {
+      "day": "2026-11-03",
+      "kind": "better",
+      "pr": [7],
+      "ja": "言語メニューを、外側をクリックするか Esc キーで閉じられるようにしました。",
+      "ko": "언어 메뉴를 바깥을 클릭하거나 Esc 키로 닫을 수 있습니다.",
+      "en-GB": "The language menu closes when you click elsewhere or press Esc.",
+      "zh-TW": "語言選單可以點選外側或按 Esc 鍵關閉。"
+    },
+    {
+      "day": "2026-11-02",
+      "kind": "new",
+      "pr": [3],
+      "ja": "ダークモードの切り替えボタン（自動 → オフ → オン）を付けました。選んだ設定はほかのサイトと共通です。",
+      "ko": "다크 모드 전환 버튼(자동 → 끔 → 켬)을 달았습니다. 고른 설정은 다른 사이트와 공유됩니다.",
+      "en-GB": "Dark mode button (auto → off → on); the choice is shared with the other sites.",
+      "zh-TW": "加上深色模式切換按鈕（自動 → 關 → 開），選擇會套用到其他網站。"
+    },
+    {
+      "day": "2026-11-02",
+      "kind": "better",
+      "pr": [4],
+      "ja": "リンクを共有したときにプレビュー画像が出るようにし、ホーム画面のアイコンも用意しました。",
+      "ko": "링크를 공유하면 미리보기 이미지가 나오고, 홈 화면 아이콘도 준비했습니다.",
+      "en-GB": "Shared links now show a preview picture, and there is a proper home-screen icon.",
+      "zh-TW": "分享連結時會顯示預覽圖，也準備了主畫面圖示。"
+    },
+    {
+      "day": "2026-10-30",
+      "kind": "better",
+      "pr": [1, 2],
+      "ja": "サイト全体の表示を速くしました。",
+      "ko": "사이트 전체의 표시 속도를 높였습니다.",
+      "en-GB": "All the sites load faster.",
+      "zh-TW": "加快了所有網站的顯示速度。"
+    },
+    {
+      "day": "2026-10-27",
+      "kind": "new",
+      "ja": "サイト一覧を韓国語・英語（英国）・中国語（台湾）でも読めるようにしました。言語は右上のメニューで選べ、選んだ言語はほかのサイトにも使われます。",
+      "ko": "사이트 목록을 한국어·영어(영국)·중국어(대만)로도 읽을 수 있습니다. 언어는 오른쪽 위 메뉴에서 고르며, 고른 언어는 다른 사이트에도 적용됩니다.",
+      "en-GB": "The site list is now in Korean, English (UK) and Chinese (Taiwan) too. Pick a language from the menu at the top right; the other sites follow it.",
+      "zh-TW": "網站列表也提供韓文、英文（英國）與中文（台灣）。可從右上方的選單選擇語言，其他網站也會跟著切換。"
+    }
+  ]
+}

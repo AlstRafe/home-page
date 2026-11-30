@@ -1076,11 +1076,148 @@ button.open {
    Only when the visitor has not asked for less of it. Everything is in its place without it (and in browsers that
    cannot tie an animation to the scroll): the effects only bring in what is already there. Tied to the scroll, so
    scrolling back up plays them backwards; nothing moves by itself except the opening's entrance, once. */
+/* Release notes (/changes, homepage/notes.py): the name, a line on what it is, the sites to pick from, then one
+   block per day. On a computer the day stays beside its lines while they pass. */
+.log-all {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.notes main {
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: 0 var(--gutter);
+}
+.notes main,
+.notes .foot {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.notes-head {
+  padding: clamp(3rem, 1.5rem + 6vw, 7rem) 0 clamp(2rem, 1rem + 3vw, 3.5rem);
+}
+.notes-head > * {
+  max-width: 40rem;
+}
+.notes-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-top: 2rem;
+  border-bottom: 1px solid var(--line);
+}
+.notes-sites a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  justify-content: center;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--soft);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.notes-sites a:hover {
+  color: var(--ink);
+}
+.notes-sites a[aria-current] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+.notes-feed {
+  margin: 1rem 0 0;
+  font-size: 0.875rem;
+}
+.notes-days {
+  padding-bottom: clamp(3rem, 2rem + 4vw, 6rem);
+}
+.notes-day {
+  padding: 2rem 0;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: var(--nav);
+}
+.notes-day h2 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.35rem, 1.1rem + 1vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.notes-day ul {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  max-width: 44rem;
+}
+.note p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+.kind {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--soft);
+}
+.kind-new {
+  color: var(--link);
+}
+.note .where {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+.note .where:hover {
+  text-decoration: underline;
+}
+.prs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.prs a {
+  color: var(--soft);
+}
+@media (min-width: 64rem) {
+  .notes-day {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: 0 3rem;
+    padding: 2.5rem 0;
+  }
+  .notes-day h2 {
+    position: sticky;
+    top: calc(var(--nav) + 1.5rem);
+    align-self: start;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   /* The opening: the name, the words, the points and the search arrive one after another, then what changed lately */
   .hero-in > *,
-  .hero > .log {
+  .hero > .log,
+  .notes-head > * {
     animation: arrive 1s var(--settle) both;
+  }
+  .notes-head > :nth-child(2) {
+    animation-delay: 0.12s;
+  }
+  .notes-head > :nth-child(n + 3) {
+    animation-delay: 0.24s;
   }
   .hero-in > :nth-child(2) {
     animation-delay: 0.12s;
@@ -1154,6 +1291,17 @@ button.open {
     }
     .facts li:nth-child(n + 2) {
       animation-range: entry 0% cover 32%;
+    }
+    /* Release notes: each day's date is uncovered, its lines slide in after it */
+    .notes-day h2 {
+      animation: uncover var(--follow) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 20%;
+    }
+    .note {
+      animation: slide-in var(--follow) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 24%;
     }
 
     @media (min-width: 64rem) {

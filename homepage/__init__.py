@@ -28,11 +28,11 @@ import time
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
-from homepage import i18n, ops, status, web
+from homepage import i18n, notes, ops, status, web
 from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, send, theme_button
 from homepage.phrases import mark
 from homepage.static import StaticFiles
@@ -87,6 +87,8 @@ OWN = (
     "/robots.txt",
     "/owner",
     "/search",
+    "/changes",
+    "/changes.atom",
     "/version.json",
     "/portal.webmanifest",
     "/_ops",
@@ -102,7 +104,7 @@ CHECK_SECONDS = 1.0
 PREVIEW_SECONDS = 60.0
 #: The words a card's search box sends at most.
 SEARCH_CHARACTERS = 200
-#: How many of sites.toml's [[change]] lines the opening shows
+#: How many lines of the sites' release notes (changes.json, homepage/notes.py) the opening shows
 CHANGES_SHOWN = 6
 #: The page colour (portal.css --paper), for the phone's bar and the app's splash screen.
 PAPER = "#fbfbfa"
@@ -254,7 +256,6 @@ class Portal:
         self._checked = 0.0
         self._stamp: tuple | None = None  # None: not read yet
         self.settings: dict = {}
-        self.changes: list[dict] = []
         #: lang -> the page's texts in that language (sites.toml [ko] ...).
         self.page_texts: dict = {}
         self.sites: list[Site] = []
@@ -287,8 +288,6 @@ class Portal:
                 return
             self.settings = data
             self.sites, self.problems = self._sites(data)
-            self.changes, wrong = _changes(data.get("change", []))
-            self.problems += wrong
             try:
                 self.page_texts = _translations(data, PAGE_TEXTS)
             except ValueError as exc:
@@ -514,6 +513,12 @@ class Portal:
                 return not_found(environ, start_response)
             deep = "memory=1" in environ.get("QUERY_STRING", "")
             return send(start_response, "application/json", ops.report(with_memory=deep), "no-store")
+        if path == "/changes":
+            body = notes.page(environ, self._sources(visitor), self._title(environ)).encode("utf-8")
+            return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
+        if path == "/changes.atom":
+            body = notes.feed(environ, self._sources(visitor), self._title(environ))
+            return send(start_response, "application/atom+xml", body, "public, max-age=600", vary=True, environ=environ)
         if path == "/version.json":
             body = json.dumps(self.versions(visitor), ensure_ascii=False, indent=1).encode()
             return send(start_response, "application/json", body, "no-store")
@@ -653,7 +658,7 @@ class Portal:
             if points
             else "",
             "find": self._find_all(shown, lang, home),
-            "log": self._log(shown, lang),
+            "log": self._log(shown, lang, visitor, home),
             "sites": "\n".join(self._section(site, n, visitor, lang, home) for n, site in enumerate(shown, 1)),
             "count": e(i18n.text(lang, "サイト {count} 件", count=len(shown))),
             "about": f"<p>{mark(about, lang)}</p>" if about else "",
@@ -662,26 +667,40 @@ class Portal:
         page = web.read(PACKAGE / "page.html").decode("utf-8")
         return re.sub(r"\{\{ (\w+) \}\}", lambda m: values.get(m.group(1), ""), page)
 
-    def _log(self, shown: list[Site], lang: str) -> str:
-        """What changed lately (sites.toml ``[[change]]``), newest first: the day, the site and one plain line."""
+    def _sources(self, visitor: bool) -> list[notes.Source]:
+        """Whose release notes the visitor may read: Home Page's own (under the list's name) and every site they see."""
+        title = lambda lang: _setting(
+            {**self.settings, **self.page_texts.get(lang, {})}, "title", i18n.text(lang, "サイト一覧")
+        )  # noqa: E731
+        found = [notes.Source("/", title, HOME)]
+        found += [
+            notes.Source(site.mount, lambda lang, site=site: site.say(lang, "name"), site.folder)
+            for site in self.sites
+            if site.public or not visitor
+        ]
+        return found
+
+    def _title(self, environ) -> str:
+        lang = i18n.chosen(environ)
+        return _setting({**self.settings, **self.page_texts.get(lang, {})}, "title", i18n.text(lang, "サイト一覧"))
+
+    def _log(self, shown: list[Site], lang: str, visitor: bool, home: str) -> str:
+        """What changed lately (every site's changes.json), newest first: the day, the site and one plain line,
+        then the way to all of them (/changes)."""
         e = html.escape
-        names = {site.mount: site for site in shown}
         rows = []
-        for change in self.changes[:CHANGES_SHOWN]:
-            site = names.get(change["site"])
-            if change["site"] and site is None:
-                continue  # a change on a site this visitor does not see
-            text = change["texts"].get(lang) or change["texts"]["ja"]
-            where = f'<a href="{e(site.mount)}/">{e(site.say(lang, "name"))}</a>' if site else ""
+        for line in notes.gather(self._sources(visitor))[:CHANGES_SHOWN]:
+            source = line["source"]
+            where = "" if source.mount == "/" else f'<a href="{e(source.mount)}/">{e(source.name(lang))}</a>'
             rows.append(
-                f'<li><time datetime="{change["day"].isoformat()}">{e(i18n.month_day(lang, change["day"]))}</time>'
-                f"{where}<p>{mark(text, lang)}</p></li>"
+                f'<li><time datetime="{line["day"].isoformat()}">{e(i18n.month_day(lang, line["day"]))}</time>'
+                f"{where}<p>{mark(notes.changes.text(line, lang), lang)}</p></li>"
             )
         if not rows:
             return ""
         return (
             f'<aside class="log" aria-labelledby="log-head"><h2 id="log-head">{_sayer(lang)("最近の変更")}</h2>'
-            f"<ol>{''.join(rows)}</ol></aside>"
+            f'<ol>{"".join(rows)}</ol><p class="log-all"><a href="{e(home)}changes">{_sayer(lang)("すべての変更")}</a></p></aside>'
         )
 
     @staticmethod
@@ -941,35 +960,6 @@ def _facts(value, where: str = "") -> tuple:
     ):
         raise ValueError(f'{where}facts は [["大きな文字", "その説明"], …] の並びです（4 つまで）。')
     return tuple((big.strip(), caption.strip()) for big, caption in value)
-
-
-def _changes(entries) -> tuple[list[dict], list[str]]:
-    """sites.toml ``[[change]]``: day = 2026-11-27, site = "/val" (optional), text = "…" and ko / en-GB / zh-TW."""
-    if not isinstance(entries, list):
-        return [], ["[[change]] の書き方が違います。"]
-    found, problems = [], []
-    for number, entry in enumerate(entries, 1):
-        day = entry.get("day") if isinstance(entry, dict) else None
-        if isinstance(day, str):
-            try:
-                day = date.fromisoformat(day)
-            except ValueError:
-                day = None
-        texts = {lang: entry.get("text" if lang == i18n.DEFAULT else lang) for lang in i18n.LANGS} if day else {}
-        site = entry.get("site", "") if isinstance(entry, dict) else ""
-        if (
-            not isinstance(day, date)
-            or not isinstance(site, str)
-            or not isinstance(texts.get(i18n.DEFAULT), str)
-            or not all(isinstance(value, (str, type(None))) for value in texts.values())
-        ):
-            problems.append(f'{number} 番目の変更: day = 2026-11-27 と text = "…" が要ります（site は "/val" の形）。')
-            continue
-        texts = {lang: value.strip() for lang, value in texts.items() if value and value.strip()}
-        day = day.date() if isinstance(day, datetime) else day
-        found.append({"day": day, "site": site.rstrip("/"), "texts": texts})
-    found.sort(key=lambda change: change["day"], reverse=True)
-    return found, problems
 
 
 def _translations(entry: dict, keys: tuple) -> dict:

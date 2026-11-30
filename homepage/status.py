@@ -94,3 +94,27 @@ def size(value: float) -> str:
             amount = value / scale
             return f"{amount:.1f} {unit}" if amount < 10 else f"{amount:.0f} {unit}"
     return f"{value:.0f} B"
+
+
+def repository(folder: Path | None) -> str:
+    """The GitHub page of the clone in ``folder`` (its first remote on github.com, as
+    https://github.com/owner/name), or "" when there is none. Read from .git/config, as git_head does."""
+    if folder is None:
+        return ""
+    try:
+        text = (Path(folder) / ".git" / "config").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+    for line in text.splitlines():
+        key, _, value = line.strip().partition("=")
+        if key.strip() != "url":
+            continue
+        value = value.strip().removesuffix(".git").removesuffix("/")
+        for start in ("https://github.com/", "git@github.com:", "ssh://git@github.com/"):
+            if value.startswith(start):
+                parts = value[len(start) :].split("/")
+                if len(parts) == 2 and all(
+                    part and part.replace("-", "").replace("_", "").replace(".", "").isalnum() for part in parts
+                ):
+                    return f"https://github.com/{parts[0]}/{parts[1]}"
+    return ""
