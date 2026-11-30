@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
-from homepage import CONFIG, MOUNT, OWNER_KEY, PACKAGE, VISITOR_KEY, App, build, owner_page
+from homepage import CONFIG, MOUNT, OWNER_KEY, PACKAGE, VISITOR_KEY, App, build, ops, owner_page
 from homepage.owner import Owner, without_cookie
 
 RESTART_EXIT_CODE = 75
@@ -307,6 +307,8 @@ class Public:
         form = parse_qs(environ["wsgi.input"].read(length).decode("utf-8", "replace")) if length else {}
         if form.get("do") == ["logout"]:
             return _answer(start_response, "303 See Other", [("Location", "/owner"), Owner.forget()])
+        if form.get("do") == ["ops-token"] and signed_in:  # 保守用の合言葉（homepage/ops.py）: 1 度だけ見せる
+            return owner_page(environ, start_response, "in", token=ops.new_token())
         if owner is None:
             return owner_page(environ, start_response, "off", "off")
         result = owner.login((form.get("password") or [""])[0])

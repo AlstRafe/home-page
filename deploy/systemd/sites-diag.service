@@ -1,0 +1,8 @@
+# The VM's state for /_ops (deploy/diag.py writes state/diag.json). Root: only root reads every journal.
+[Unit]
+Description=Write the VM's state for maintenance (/_ops)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 "/srv/sites/Home Page/deploy/diag.py"
+Nice=15

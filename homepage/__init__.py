@@ -32,7 +32,7 @@ from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
-from homepage import i18n, status, web
+from homepage import i18n, ops, status, web
 from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, send, theme_button
 from homepage.phrases import mark
 from homepage.static import StaticFiles
@@ -89,6 +89,7 @@ OWN = (
     "/search",
     "/version.json",
     "/portal.webmanifest",
+    "/_ops",
 )
 #: Set by the server (homepage.server.Public) in the WSGI environ of a request under a public name:
 #: VISITOR_KEY True for a visitor's, OWNER_KEY True for the owner's signed-in device. No request can
@@ -508,6 +509,10 @@ class Portal:
             return send(start_response, "text/plain; charset=utf-8", self.robots().encode(), "public, max-age=86400")
         if path == "/search":
             return self._search(environ, start_response, visitor)
+        if path == "/_ops":  # 保守用（homepage/ops.py）。合言葉が無ければほかと同じ 404
+            if not ops.allowed(environ):
+                return not_found(environ, start_response)
+            return send(start_response, "application/json", ops.report(), "no-store")
         if path == "/version.json":
             body = json.dumps(self.versions(visitor), ensure_ascii=False, indent=1).encode()
             return send(start_response, "application/json", body, "no-store")

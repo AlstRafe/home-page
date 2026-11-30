@@ -117,10 +117,11 @@ def small_page(lang: str, home: str, title: str, main: str) -> bytes:
     ).encode()
 
 
-def owner_page(environ, start_response, state: str, problem: str = "", extra=()):
+def owner_page(environ, start_response, state: str, problem: str = "", extra=(), token: str = ""):
     """持ち主のログイン (/owner under a public name, answered by homepage.server.Public): state
     "form" (the password), "in" (this device is the owner's: sign out) or "off" (no password set);
-    problem: a SIGN_IN_PROBLEMS key, after a try."""
+    problem: a SIGN_IN_PROBLEMS key, after a try. token: a maintenance token just made (homepage/ops.py),
+    shown this once."""
     lang = i18n.chosen(environ)
 
     def say(ja: str) -> str:
@@ -139,6 +140,25 @@ def owner_page(environ, start_response, state: str, problem: str = "", extra=())
             '<form method="post" action="/owner"><input type="hidden" name="do" value="logout">'
             f'<button class="open" type="submit">{say("ログアウト")}</button></form>'
         )
+        if token:
+            host = html.escape(environ.get("HTTP_HOST", ""))
+            form += (
+                f'<h2>{say("保守用の合言葉")}</h2><p class="lead">'
+                + mark(
+                    i18n.text(
+                        lang,
+                        "クラウド環境の Network secrets に保存してください。この画面を閉じると二度と表示されません。",
+                    ),
+                    lang,
+                )
+                + f'</p><dl class="token"><dt>Host</dt><dd><code>{host}</code></dd><dt>Header</dt><dd><code>Authorization</code></dd>'
+                f"<dt>Value</dt><dd><code>Bearer {html.escape(token)}</code></dd></dl>"
+            )
+        else:
+            form += (
+                '<form method="post" action="/owner"><input type="hidden" name="do" value="ops-token">'
+                f'<button class="back" type="submit">{say("保守用の合言葉を作る")}</button></form>'
+            )
     elif state == "form":
         lead = mark(
             i18n.text(

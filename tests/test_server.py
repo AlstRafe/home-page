@@ -6,6 +6,7 @@ import http.client
 import importlib.util
 import io
 import os
+import re
 import shutil
 import socket
 import sys
@@ -14,6 +15,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from test_homepage import call
 
 import homepage
-from homepage import owner, server
+from homepage import ops, owner, server
 
 FACTORY = """
 def site(mount, host):
@@ -371,6 +373,15 @@ class OwnerTests(unittest.TestCase):
         call(self.public, "/news/", host=self.PUBLIC, HTTP_COOKIE=f"lang=ko; {cookie}")
         self.assertEqual(self.seen[-1], (False, True, "lang=ko"))  # the sites never see the cookie
         self.assertIn("ログアウト", call(self.public, "/owner", host=self.PUBLIC, HTTP_COOKIE=cookie)[2])
+        # 保守用の合言葉: ログインした端末だけが作れ、1 度だけ見え、VM にはハッシュだけが残る
+        with mock.patch.object(ops, "TOKEN_FILE", self.tmp / "ops-token.sha256"):
+            self.assertEqual(self.post({"do": "ops-token"})[0], 401)  # not signed in: a (failed) login
+            self.assertFalse((self.tmp / "ops-token.sha256").exists())
+            status, _, page = self.post({"do": "ops-token"}, HTTP_COOKIE=cookie)
+            self.assertEqual(status, 200)
+            token = re.search(r"Bearer ([\w-]{40,})", page).group(1)
+            self.assertNotIn(token, (self.tmp / "ops-token.sha256").read_text())
+            self.assertTrue(ops.allowed({"HTTP_AUTHORIZATION": f"Bearer {token}"}))
         status, headers, _ = self.post({"do": "logout"}, HTTP_COOKIE=cookie)
         self.assertEqual((status, headers["Location"]), (303, "/owner"))
         self.assertIn("Max-Age=0", headers["Set-Cookie"])
