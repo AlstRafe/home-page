@@ -19,6 +19,13 @@ from pathlib import Path
 SKIP = {"collector.lock"}
 
 
+def is_sqlite(path: Path) -> bool:
+    """Whether the file starts like an SQLite database (an empty file is one SQLite would make)."""
+    with path.open("rb") as file:
+        head = file.read(16)
+    return not head or head == b"SQLite format 3\x00"
+
+
 def main(argv: list[str]) -> int:
     if len(argv) not in (2, 3):
         print(__doc__, file=sys.stderr)
@@ -33,7 +40,7 @@ def main(argv: list[str]) -> int:
             for path in sorted(instance.iterdir()):
                 if not path.is_file() or path.name in SKIP or path.name.endswith(("-wal", "-shm", "-journal")):
                     continue
-                if path.suffix == ".sqlite3":
+                if path.suffix == ".sqlite3" and is_sqlite(path):
                     copy = Path(temporary) / path.name
                     source, dest = sqlite3.connect(f"file:{path}?mode=ro", uri=True), sqlite3.connect(copy)
                     try:
@@ -43,6 +50,9 @@ def main(argv: list[str]) -> int:
                         dest.close()
                     tar.add(copy, arcname=f"instance/{path.name}")
                 else:
+                    if path.suffix == ".sqlite3":
+                        # 壊れた DB で全体を止めない（11/18〜11/29 はこれで 1 個も取れていなかった）: そのまま入れて知らせる
+                        print(f"{path.name} は SQLite として開けないので、そのままの形で入れます", file=sys.stderr)
                     tar.add(path, arcname=f"instance/{path.name}")
     except BaseException:
         part.unlink(missing_ok=True)  # a half-written copy is no backup (and would pile up night after night)
@@ -52,6 +62,8 @@ def main(argv: list[str]) -> int:
     old = sorted(folder.glob("news-instance-*.tar.gz"))[:-keep]
     for path in old:
         path.unlink()
+    for path in folder.glob("news-instance-*.part"):
+        path.unlink()  # 途中で止まった古い版が残した書きかけ（今は失敗時にその場で消す）
     print(f"{target.name}（{target.stat().st_size // 1024} KB）、古いもの {len(old)} 個を削除")
     return 0
 
