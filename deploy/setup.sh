@@ -261,7 +261,7 @@ install_units() {
   done
   systemctl daemon-reload
   systemctl enable --now homepage.service homepage-news.service homepage-val.service sites-keepalive.service \
-    sites-update.timer news-collector.timer sites-backup.timer sites-duckdns.timer sites-diag.timer sites-watchdog.timer
+    sites-update.timer news-collector.timer sites-backup.timer sites-duckdns.timer sites-diag.timer sites-watchdog.timer sites-tune.service
   units_stamp > "$STATE/units"
 }
 
@@ -278,6 +278,9 @@ sync_changes() {
     install_units
     [ ${#restart[@]} -eq 0 ] || systemctl try-restart "${restart[@]}"
     systemctl stop --no-block sites-diag.service  # a run that hung (before its timeout existed) ends; the timer goes on
+  fi
+  if [ "$(cat "$STATE/tune" 2>/dev/null)" != "$(sha256sum "$ROOT/Home Page/deploy/tune.sh" | cut -d' ' -f1)" ]; then
+    bash "$ROOT/Home Page/deploy/tune.sh" && sha256sum "$ROOT/Home Page/deploy/tune.sh" | cut -d' ' -f1 > "$STATE/tune"
   fi
   if [ "$(cat "$STATE/keepalive" 2>/dev/null)" != "$(keepalive_stamp)" ]; then
     systemctl try-restart sites-keepalive.service  # runs the new keepalive.py; the server is left alone

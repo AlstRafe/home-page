@@ -1,0 +1,12 @@
+# Kernel settings for the small VM (deploy/tune.sh), at every boot.
+[Unit]
+Description=Tune the kernel for the sites (zswap, memory, TCP)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash "/srv/sites/Home Page/deploy/tune.sh"
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
