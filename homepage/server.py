@@ -553,7 +553,8 @@ def main(argv: list[str] | None = None) -> int:
         why = changed()
         if why:
             return why
-        if settings.listen == "network" and rounds % NETWORK_POLL_ROUNDS == 0:
+        # a site's own process listens on loopback only: a new address is nothing to it
+        if settings.listen == "network" and not only and rounds % NETWORK_POLL_ROUNDS == 0:
             new = next(
                 (item for item in addresses(settings) if item not in hosts and _bindable(item, settings.port)), None
             )
