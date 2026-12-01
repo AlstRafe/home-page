@@ -6,3 +6,5 @@ Description=Write the VM's state for maintenance (/_ops)
 Type=oneshot
 ExecStart=/usr/bin/python3 "/srv/sites/Home Page/deploy/diag.py"
 Nice=15
+# A run that hangs would stop the timer for good (it starts no run while one is going).
+TimeoutStartSec=170

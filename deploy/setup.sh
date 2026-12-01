@@ -270,8 +270,13 @@ install_units() {
 # written last: the server restarts into the new News Site only once its packages are in place.
 sync_changes() {
   if [ "$(cat "$STATE/units" 2>/dev/null)" != "$(units_stamp)" ]; then
+    # Only the services whose own unit changed start again (a new timer must not take the sites down).
+    local unit restart=()
+    for unit in homepage.service sites-keepalive.service; do
+      cmp -s "$ROOT/Home Page/deploy/systemd/$unit" "/etc/systemd/system/$unit" || restart+=("$unit")
+    done
     install_units
-    systemctl try-restart homepage.service sites-keepalive.service
+    [ ${#restart[@]} -eq 0 ] || systemctl try-restart "${restart[@]}"
   fi
   if [ "$(cat "$STATE/keepalive" 2>/dev/null)" != "$(keepalive_stamp)" ]; then
     systemctl try-restart sites-keepalive.service  # runs the new keepalive.py; the server is left alone

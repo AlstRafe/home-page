@@ -43,9 +43,19 @@ LINES = 80
 
 
 def run(*command: str, timeout: float = 20) -> str:
+    """A command's output. On timeout its whole process group is killed: a child left holding the pipe
+    would otherwise keep the read waiting, and the timer starts no new run while one is still going."""
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
-        return (done.stdout + done.stderr).strip()
+        with subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True
+        ) as process:
+            try:
+                out, _ = process.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, 9)
+                process.communicate()
+                return f"timeout after {timeout} s"
+        return (out or "").strip()
     except (OSError, subprocess.SubprocessError) as exc:
         return f"{type(exc).__name__}: {exc}"
 
@@ -245,6 +255,17 @@ def watchdog() -> dict:
         return {}
 
 
+def guarded(part) -> dict:
+    """One part of the report; a failure there is reported instead of losing the whole file."""
+    started = time.monotonic()
+    try:
+        found = part()
+    except Exception as exc:  # noqa: BLE001 - the rest of the report still matters
+        found = {"error": f"{type(exc).__name__}: {exc}"}
+    found["seconds"] = round(time.monotonic() - started, 1)
+    return found
+
+
 def collect(previous: dict | None = None) -> dict:
     disk = shutil.disk_usage("/")
     news_translation = translation()
@@ -262,7 +283,7 @@ def collect(previous: dict | None = None) -> dict:
         "news_databases": databases(),
         "news_translation": news_translation,
         "watchdog": watchdog(),
-        "system": system(),
+        "system": guarded(system),
         "backups": [
             f"{p.name} {p.stat().st_size // 1024} KB" for p in sorted((ROOT / "backup").glob("news-instance-*"))[-5:]
         ],
