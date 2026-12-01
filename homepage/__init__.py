@@ -133,6 +133,8 @@ class App:
     legacy: tuple | None = None
     version: Callable | None = None
     folder: Path | None = None
+    #: () -> (commit, when): the commit live now, when the site runs in a process of its own (split.Remote).
+    commit: Callable | None = None
 
 
 @dataclass
@@ -250,6 +252,7 @@ class Portal:
         self.started = datetime.now(JST)
         self.commit = status.git_head(HOME)
         self.app_commits = {item.mount: status.git_head(item.folder) for item in apps if item.folder}
+        self.live_commits = {item.mount: item.commit for item in apps if item.commit}
         #: callable() -> bool, set by the server: new Home Page code is waiting for its restart.
         self.restart_pending: Callable[[], bool] | None = None
         self._lock = threading.Lock()
@@ -579,6 +582,10 @@ class Portal:
         if site.folder is None:
             return "", None
         if site.files is None:
+            live = self.live_commits.get(site.mount)
+            if live is not None:  # its own process, which restarts by itself
+                commit, when = live()
+                return commit, datetime.fromisoformat(when) if isinstance(when, str) else when
             return self.app_commits.get(site.mount, ("", None))
         return status.git_head(site.folder)
 

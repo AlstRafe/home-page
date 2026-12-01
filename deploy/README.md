@@ -107,7 +107,7 @@ diag.py                  VM の状態を state/diag.json に（root、5 分ご�
 watchdog.py              サーバーが 3 分続けて答えないと再起動（root、1 分ごと、sites-watchdog.timer）
 keepalive.py             Always Free の VM が回収されないように（sites-keepalive.service）
 livecheck.py             公開アドレスを外から確かめる（GitHub Actions の Live site、15 分ごとの Uptime も）
-systemd/                 homepage.service（サーバー）、news-collector.timer（毎時の収集）ほか
+systemd/                 homepage.service（サーバー: 一覧と /infra）、homepage-news/-val.service（News・VAL を別プロセスで、homepage/split.py）、news-collector.timer（毎時の収集）ほか
 ```
 
 VM の中の配置は PC と同じ並び（`/srv/sites/Home Page`・`/srv/sites/News Site/work/app`・`/srv/sites/Infra Game`・`/srv/sites/VALORANT-Project`）なので、sites.toml はそのまま使える。Python のパッケージは `/srv/sites/venv`、API キーは sites アカウントだけが読めるファイル（keyrings.alt）。

@@ -100,19 +100,38 @@ def step(state: dict, now: float, age: float | None, deploying: bool, problem: s
     return state, "restart"
 
 
+#: The sites' own processes (homepage/split.py) and where each answers; checked the same way, each on its own.
+SITES = {
+    "homepage-news.service": "http://127.0.0.1:5001/robots.txt",
+    "homepage-val.service": "http://127.0.0.1:5002/robots.txt",
+}
+
+
+def check(unit: str, url: str, state: dict, deploying: bool) -> dict:
+    age = unit_age(unit)
+    problem = answers(url) if age is not None and age >= GRACE and not deploying else None
+    state, action = step(state, time.time(), age, deploying, problem)
+    if action == "count":
+        print(f"{unit} が答えません（{state['fails']} 回目）: {problem}", flush=True)
+    elif action == "restart":
+        print(f"{unit} が {FAILS} 分続けて答えないので再起動します: {problem}", flush=True)
+        systemctl("restart", unit)
+    return state
+
+
 def main() -> int:
     if systemctl("is-active", "caddy.service") not in ("active", "activating", "reloading"):
         print("Caddy が止まっていたので起動します", flush=True)
         systemctl("start", "caddy.service")
-    age = unit_age("homepage.service")
     deploying = systemctl("is-active", "sites-update.service") in ("active", "activating")
-    problem = answers() if age is not None and age >= GRACE and not deploying else None
-    state, action = step(load(), time.time(), age, deploying, problem)
-    if action == "count":
-        print(f"サーバーが答えません（{state['fails']} 回目）: {problem}", flush=True)
-    elif action == "restart":
-        print(f"サーバーが {FAILS} 分続けて答えないので再起動します: {problem}", flush=True)
-        systemctl("restart", "homepage.service")
+    state = load()
+    sites = state.pop("sites", {}) if isinstance(state.get("sites"), dict) else {}
+    state = check("homepage.service", URL, state, deploying)
+    state["sites"] = {
+        unit: check(unit, url, sites.get(unit) if isinstance(sites.get(unit), dict) else {}, deploying)
+        for unit, url in SITES.items()
+        if systemctl("is-enabled", unit) == "enabled"
+    }
     save(state)
     return 0
 

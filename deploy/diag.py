@@ -26,6 +26,8 @@ ROOT = Path("/srv/sites")
 NEWS = ROOT / "News Site" / "work" / "app" / "instance"
 UNITS = (
     "homepage.service",
+    "homepage-news.service",
+    "homepage-val.service",
     "news-collector.service",
     "sites-backup.service",
     "sites-update.service",
@@ -47,7 +49,12 @@ def run(*command: str, timeout: float = 20) -> str:
     would otherwise keep the read waiting, and the timer starts no new run while one is still going."""
     try:
         with subprocess.Popen(
-            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding="utf-8",
+            errors="replace",
+            start_new_session=True,
         ) as process:
             try:
                 out, _ = process.communicate(timeout=timeout)

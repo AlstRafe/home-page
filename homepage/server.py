@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
-from homepage import CONFIG, MOUNT, OWNER_KEY, PACKAGE, VISITOR_KEY, App, build, ops, owner_page
+from homepage import CONFIG, MOUNT, OWNER_KEY, PACKAGE, VISITOR_KEY, App, build, ops, owner_page, split
 from homepage.owner import Owner, without_cookie
 
 RESTART_EXIT_CODE = 75
@@ -492,18 +492,44 @@ def main(argv: list[str] | None = None) -> int:
         settings.port = args.port
     if args.local:
         settings.listen = "local"
+    if os.environ.get("HOME_PORT", "").isdigit():  # a site's own process (homepage/split.py)
+        settings.port = int(os.environ["HOME_PORT"])
+    # On the VM each Python site runs in a process of its own (homepage/split.py): HOME_ONLY in a site's,
+    # HOME_SPLIT ("/news=5001 /val=5002") in the main one. Without them (the PC), one process as before.
+    only = os.environ.get("HOME_ONLY", "").rstrip("/")
+    separate = {} if only else split.parse(os.environ.get("HOME_SPLIT"))
     found = tailscale() if settings.listen == "network" else (None, None)
     hosts = addresses(settings, found)
     names = Hosts([*hosts, found[1], socket.gethostname(), *settings.hosts], settings.public)
+    if only:  # the main server hands this site's requests over on loopback (Caddy too): no other address
+        hosts = [LOOPBACK]
     host = {
         "port": settings.port,
         "addresses": hosts,
         "names": sorted(names.names),
         "urls": [f"http://{item}:{settings.port}/" for item in hosts],
     }
-    apps, notes = load_python_sites(settings.python_sites, config.parent, host)
+    local = [
+        entry
+        for entry in settings.python_sites
+        if (str(entry.get("mount", "")) == only if only else str(entry.get("mount", "")) not in separate)
+    ]
+    apps, notes = load_python_sites(local, config.parent, host)
+    secret = split.key() if only or separate else ""
+    if only:
+        for app in apps:
+            split.write_info(app)
+    for entry in settings.python_sites:
+        mount = str(entry.get("mount", ""))
+        if mount in separate:
+            remote = split.Remote(
+                mount, separate[mount], (config.parent / str(entry.get("python", ""))).resolve(), secret
+            )
+            apps.append(remote.app_entry(str(entry.get("name") or "")))
     portal = build(apps, allowed_hosts=names.allowed, visitor_hosts=names.visitor, config=config, notes=notes)
-    portal.warm()
+    if not only:  # a site's own process: the main server asks for its previews
+        portal.warm()
+    listing = split.listing_stamp(separate)
     started = {"code": code_stamp(), "settings": settings_stamp(config), **{app.mount: _version(app) for app in apps}}
 
     def changed() -> str | None:
@@ -517,6 +543,8 @@ def main(argv: list[str] | None = None) -> int:
             now = _version(app)
             if now and now != started[app.mount]:
                 return f"{app.name} が更新されました（{now}）"
+        if separate and split.listing_stamp(separate) != listing:
+            return "別のプロセスのサイトの名前や説明が変わりました"
         return None
 
     portal.restart_pending = lambda: changed() is not None
@@ -533,9 +561,12 @@ def main(argv: list[str] | None = None) -> int:
                 return f"新しいアドレス {new} が使えるようになりました"
         return None
 
+    app = Public(portal, names.visitor, settings.moved_to, Owner())
+    if only:
+        app = split.FromMain(app, portal, apps, secret)
     try:
         return serve(
-            Public(portal, names.visitor, settings.moved_to, Owner()),
+            app,
             hosts,
             settings.port,
             supervised=os.environ.get("HOME_SUPERVISED") == "1",
