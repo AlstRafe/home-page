@@ -1,4 +1,4 @@
-# The sites' server (Home Page): /, /news, /infra on port 5000. Exit 75 means "start me again with
+# The sites' server (Home Page): / and /infra on port 5000 (News Site and VAL Tracker: homepage-news/-val). Exit 75 means "start me again with
 # the new code" (homepage/server.py), so it is always started again.
 [Unit]
 Description=Home Page server (the sites)
@@ -15,6 +15,11 @@ Environment=PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
 # glibc gives each of waitress's 16 threads its own malloc arena; big reads freed in one thread stayed
 # in its arena, so the server grew to 600 MB on the 1 GB VM and spilled into swap (2026-11-29).
 Environment=MALLOC_ARENA_MAX=2
+# News Site and VAL Tracker run in processes of their own (homepage-news/-val.service, homepage/split.py):
+# VAL's heavy work no longer holds up the list and News, and a site's deploy restarts only that site.
+Environment="HOME_SPLIT=/news=5001 /val=5002"
+# The list and its pages first when the CPU is short (the sites' processes have the default 100).
+CPUWeight=400
 ExecStart=/srv/sites/venv/bin/python -m homepage.server
 Restart=always
 # 75 is a planned restart, not a failure (the journal said "Failed with result 'exit-code'" on every deploy)

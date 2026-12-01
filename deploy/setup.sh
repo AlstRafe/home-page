@@ -227,7 +227,7 @@ install_python_packages() {
 # itself, possibly before its new packages are in): after a new repository or new packages, start it again.
 reload_server() {
   if [ -n "$LOAD_AGAIN" ] && systemctl is-active --quiet homepage.service; then
-    systemctl restart homepage.service
+    systemctl restart homepage.service homepage-news.service homepage-val.service
     echo "サーバーを再起動しました（新しいリポジトリかパッケージを読み込むため）"
   fi
   LOAD_AGAIN=""
@@ -260,7 +260,7 @@ install_units() {
     install -m 644 "$unit" /etc/systemd/system/
   done
   systemctl daemon-reload
-  systemctl enable --now homepage.service sites-keepalive.service \
+  systemctl enable --now homepage.service homepage-news.service homepage-val.service sites-keepalive.service \
     sites-update.timer news-collector.timer sites-backup.timer sites-duckdns.timer sites-diag.timer sites-watchdog.timer
   units_stamp > "$STATE/units"
 }
@@ -272,7 +272,7 @@ sync_changes() {
   if [ "$(cat "$STATE/units" 2>/dev/null)" != "$(units_stamp)" ]; then
     # Only the services whose own unit changed start again (a new timer must not take the sites down).
     local unit restart=()
-    for unit in homepage.service sites-keepalive.service; do
+    for unit in homepage.service homepage-news.service homepage-val.service sites-keepalive.service; do
       cmp -s "$ROOT/Home Page/deploy/systemd/$unit" "/etc/systemd/system/$unit" || restart+=("$unit")
     done
     install_units
@@ -441,11 +441,11 @@ import_data() {
   local staged="$STATE/import.tar.gz"
   install -o "$ACCOUNT" -g "$ACCOUNT" -m 600 "$file" "$staged"
   rm -f "$file"
-  systemctl stop news-collector.timer homepage.service
+  systemctl stop news-collector.timer homepage.service homepage-news.service
   systemctl stop news-collector.service 2>/dev/null || true
   as_site "$VENV/bin/python" "$ROOT/Home Page/deploy/import_news_data.py" "$staged" "$ROOT/News Site/work/app" "$ROOT/backup"
   rm -f "$staged"
-  systemctl start homepage.service news-collector.timer
+  systemctl start homepage.service homepage-news.service news-collector.timer
 }
 
 wait_until_answering() {

@@ -1,0 +1,30 @@
+# News Site in a process of its own (homepage/split.py), on 127.0.0.1:5001: Caddy sends /news/...
+# here, the main server (homepage.service) asks it for the list's card. Exit 75: new code, start again.
+[Unit]
+Description=Home Page server for /news
+After=network-online.target tailscaled.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=sites
+Group=sites
+WorkingDirectory=/srv/sites/Home Page
+Environment=HOME_SUPERVISED=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
+Environment=PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
+# glibc gives each of waitress's 16 threads its own malloc arena; big reads freed in one thread stayed
+# in its arena, so the server grew to 600 MB on the 1 GB VM and spilled into swap (2026-11-29).
+Environment=MALLOC_ARENA_MAX=2
+Environment=HOME_ONLY=/news HOME_PORT=5001
+CPUWeight=200
+ExecStart=/srv/sites/venv/bin/python -m homepage.server
+Restart=always
+# 75 is a planned restart, not a failure (the journal said "Failed with result 'exit-code'" on every deploy)
+SuccessExitStatus=75
+RestartSec=3
+# A stop (the watchdog's restart) waits this long for requests in flight, then kills: stuck threads
+# once held a graceful stop for 5 minutes (2026-11-29).
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

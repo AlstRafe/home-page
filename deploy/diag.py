@@ -26,6 +26,8 @@ ROOT = Path("/srv/sites")
 NEWS = ROOT / "News Site" / "work" / "app" / "instance"
 UNITS = (
     "homepage.service",
+    "homepage-news.service",
+    "homepage-val.service",
     "news-collector.service",
     "sites-backup.service",
     "sites-update.service",
