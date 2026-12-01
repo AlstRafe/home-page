@@ -277,6 +277,7 @@ sync_changes() {
     done
     install_units
     [ ${#restart[@]} -eq 0 ] || systemctl try-restart "${restart[@]}"
+    systemctl stop --no-block sites-diag.service  # a run that hung (before its timeout existed) ends; the timer goes on
   fi
   if [ "$(cat "$STATE/keepalive" 2>/dev/null)" != "$(keepalive_stamp)" ]; then
     systemctl try-restart sites-keepalive.service  # runs the new keepalive.py; the server is left alone
