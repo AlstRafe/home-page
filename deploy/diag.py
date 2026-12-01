@@ -176,6 +176,67 @@ def probe(found: dict, previous: dict) -> dict | None:
     return {"at": time.time(), **azure_probe(key, str(found.get("settings", {}).get("azure_region", "")).strip())}
 
 
+def read(path: str) -> str:
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return ""
+
+
+def system() -> dict:
+    """What tuning the VM needs: heaviest processes, memory/CPU pressure, swap traffic, kernel knobs, services."""
+    vm = {}
+    for line in read("/proc/vmstat").splitlines():
+        key, _, value = line.partition(" ")
+        if key in ("pswpin", "pswpout", "pgmajfault", "workingset_refault_anon", "workingset_refault_file"):
+            vm[key] = int(value)
+    cpu = read("/proc/stat").splitlines()[0].split()[1:] if read("/proc/stat") else []
+    knobs = {}
+    for name in (
+        "vm/swappiness",
+        "vm/vfs_cache_pressure",
+        "vm/page-cluster",
+        "vm/watermark_scale_factor",
+        "vm/min_free_kbytes",
+        "net/ipv4/tcp_congestion_control",
+        "net/core/default_qdisc",
+        "net/ipv4/tcp_fastopen",
+        "net/ipv4/tcp_slow_start_after_idle",
+        "net/core/somaxconn",
+    ):
+        knobs[name] = read(f"/proc/sys/{name}")
+    for name in ("enabled", "compressor", "zpool", "max_pool_percent", "shrinker_enabled"):
+        knobs[f"zswap/{name}"] = read(f"/sys/module/zswap/parameters/{name}")
+    knobs["lru_gen/enabled"] = read("/sys/kernel/mm/lru_gen/enabled")
+    knobs["lru_gen/min_ttl_ms"] = read("/sys/kernel/mm/lru_gen/min_ttl_ms")
+    knobs["thp"] = read("/sys/kernel/mm/transparent_hugepage/enabled")
+    cpu_units = {}
+    for name in UNITS + ("snapd.service", "multipathd.service", "tailscaled.service", "unattended-upgrades.service"):
+        shown = run("systemctl", "show", name, "-p", "CPUUsageNSec,MemoryCurrent,ActiveState")
+        cpu_units[name] = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+    return {
+        "kernel": run("uname", "-r"),
+        "nproc": run("nproc"),
+        "cpu_stat": cpu,
+        "pressure": {k: read(f"/proc/pressure/{k}").splitlines() for k in ("cpu", "memory", "io")},
+        "vmstat": vm,
+        "swaps": read("/proc/swaps").splitlines(),
+        "knobs": knobs,
+        "top_rss": tail(run("ps", "-eo", "pid,rss,pcpu,cputime,etime,comm,args", "--sort=-rss"), 400)[:25],
+        "top_cpu": tail(run("ps", "-eo", "pid,rss,pcpu,cputime,etime,comm", "--sort=-cputime"), 400)[:15],
+        "running_services": run(
+            "systemctl", "list-units", "--type=service", "--state=running", "--no-legend", "--plain"
+        ).splitlines(),
+        "timers": run("systemctl", "list-timers", "--no-legend", "--plain").splitlines(),
+        "unit_cpu": cpu_units,
+        "journal_disk": run("journalctl", "--disk-usage"),
+        "update_runs": tail(
+            run("journalctl", "-u", "sites-update.service", "--since", "-1h", "-o", "cat", "--no-pager"), 400
+        )[-12:],
+        "snaps": run("snap", "list").splitlines(),
+    }
+
+
 def watchdog() -> dict:
     """What deploy/watchdog.py last saw (failed checks in a row, restarts in the last hour)."""
     try:
@@ -201,6 +262,7 @@ def collect(previous: dict | None = None) -> dict:
         "news_databases": databases(),
         "news_translation": news_translation,
         "watchdog": watchdog(),
+        "system": system(),
         "backups": [
             f"{p.name} {p.stat().st_size // 1024} KB" for p in sorted((ROOT / "backup").glob("news-instance-*"))[-5:]
         ],
