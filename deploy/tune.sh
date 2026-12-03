@@ -7,6 +7,8 @@
 #   the sites stall for seconds (2026-11-29). page-cluster 0: no readahead of 8 swap pages at a time.
 # - MGLRU min_ttl_ms: when the working set of the last second cannot stay in memory, the kernel kills
 #   (the OOM killer: VAL Tracker's process first, OOMScoreAdjust) instead of thrashing for minutes.
+# - min_free_kbytes 16 MB and each service's MemoryHigh/MemoryMax (deploy/systemd): a site that grows is
+#   killed and restarted alone; the VM itself keeps answering (2026-12-02 it hung for two days).
 # - TCP: BBR + fq (faster on lossy mobile links), no slow start again after a pause on a kept-open
 #   connection, a longer accept queue.
 # - journald: at most 200 MB on disk (was 656 MB), fewer writes to the slow disk.
@@ -34,6 +36,9 @@ cat > /etc/sysctl.d/90-sites.conf <<'CONF'
 # deploy/tune.sh (Home Page) — do not edit here
 vm.page-cluster = 0
 vm.swappiness = 100
+# The kernel's own reserve (it was 2.4 MB): with too little free memory, reclaim itself stalls and the
+# VM stopped answering for two days (2026-12-02). 16 MB of 952 is left free for that.
+vm.min_free_kbytes = 16384
 net.core.default_qdisc = fq
 net.ipv4.tcp_congestion_control = bbr
 net.ipv4.tcp_slow_start_after_idle = 0

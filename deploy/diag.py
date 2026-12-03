@@ -273,6 +273,23 @@ def guarded(part) -> dict:
     return found
 
 
+#: Kernel lines that say why a boot ended badly (the VM hung for 2 days from 2026-12-02 01:30 JST and
+#: only a reboot from the OCI console brought it back; the journal of that boot is what tells why).
+TROUBLE = "Out of memory|oom-kill|Killed process|blocked for more than|hung_task|soft lockup|Kernel panic|BUG:"
+
+
+def previous_boot() -> dict:
+    """The boot before this one: when it started and ended, its kernel trouble lines and its last lines."""
+    return {
+        "boots": tail(run("journalctl", "--list-boots", "--no-pager"), 3),
+        "kernel_trouble": tail(
+            run("journalctl", "-b", "-1", "-k", "--grep", TROUBLE, "-o", "short-iso", "--no-pager"), 40
+        ),
+        "warnings": tail(run("journalctl", "-b", "-1", "-p", "warning", "-o", "short-iso", "--no-pager"), 40),
+        "last": tail(run("journalctl", "-b", "-1", "-o", "short-iso", "--no-pager", "-n", "40"), 40),
+    }
+
+
 def collect(previous: dict | None = None) -> dict:
     disk = shutil.disk_usage("/")
     news_translation = translation()
@@ -287,6 +304,7 @@ def collect(previous: dict | None = None) -> dict:
         "failed_units": run("systemctl", "--failed", "--no-legend", "--plain"),
         "errors_24h": tail(run("journalctl", "-p", "err", "--since", "-24h", "-o", "short-iso", "--no-pager"), 120),
         "units": {name: unit(name) for name in UNITS},
+        "previous_boot": previous_boot(),
         "news_databases": databases(),
         "news_translation": news_translation,
         "watchdog": watchdog(),
