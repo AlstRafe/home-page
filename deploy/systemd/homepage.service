@@ -20,6 +20,13 @@ Environment=MALLOC_ARENA_MAX=2
 Environment="HOME_SPLIT=/news=5001 /val=5002"
 # The list and its pages first when the CPU is short (the sites' processes have the default 100).
 CPUWeight=400
+# Memory cap (2026-12-03): on 2026-12-02 the whole VM thrashed in swap for two days (no page, no SSH)
+# until it was rebooted from the OCI console. Above MemoryHigh this service alone is slowed down and
+# pushed to swap; at MemoryMax (or its swap share full) the kernel kills only this service and systemd
+# starts it again in a few seconds, while the other sites and SSH keep answering.
+MemoryHigh=150M
+MemoryMax=200M
+MemorySwapMax=100M
 ExecStart=/srv/sites/venv/bin/python -m homepage.server
 Restart=always
 # 75 is a planned restart, not a failure (the journal said "Failed with result 'exit-code'" on every deploy)

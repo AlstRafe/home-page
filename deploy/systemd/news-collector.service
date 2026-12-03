@@ -11,6 +11,13 @@ Group=sites
 WorkingDirectory=/srv/sites/News Site/work/app
 Environment=PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 Environment=PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
+# Memory cap (2026-12-03): on 2026-12-02 the whole VM thrashed in swap for two days (no page, no SSH)
+# until it was rebooted from the OCI console. Above MemoryHigh this service alone is slowed down and
+# pushed to swap; at MemoryMax (or its swap share full) the kernel kills only this service and systemd
+# starts it again in a few seconds, while the other sites and SSH keep answering.
+MemoryHigh=200M
+MemoryMax=260M
+MemorySwapMax=150M
 ExecStart=/srv/sites/venv/bin/python collector.py --once
 # Lowest priority: on the 1/8-OCPU VM every CPU-second the collector takes is one the sites wait for.
 Nice=19
