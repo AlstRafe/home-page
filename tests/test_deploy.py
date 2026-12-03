@@ -268,6 +268,22 @@ class WatchdogTest(unittest.TestCase):
 
 
 class UptimeTest(unittest.TestCase):
+    def test_after_an_address_gave_no_answer_the_next_pages_are_asked_once_and_briefly(self):
+        calls = []
+
+        def urlopen(request, timeout):
+            calls.append((request.full_url, timeout))
+            raise TimeoutError("timed out")
+
+        with (
+            mock.patch.object(livecheck.urllib.request, "urlopen", urlopen),
+            mock.patch.object(livecheck.time, "sleep"),
+            mock.patch.object(livecheck, "_down", set()),
+        ):
+            lines, down = uptime.pages("https://example.org")
+        self.assertEqual(down, list(uptime.PAGES))
+        self.assertEqual([t for _, t in calls], [livecheck.TIMEOUT] * livecheck.TRIES + [livecheck.DOWN_TIMEOUT] * 4)
+
     def test_a_page_that_does_not_answer_is_down_and_a_slow_one_is_not(self):
         def fetch(url):
             if url.endswith("/val/"):
