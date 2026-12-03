@@ -32,6 +32,11 @@ OLD = "https://haruxera.tail5d96b9.ts.net"
 SLOW_SECONDS = 8.0
 TIMEOUT = 30
 TRIES = 3
+#: After one address gave no answer at all (all TRIES failed), the next pages there are asked once with
+#: this short timeout: when the VM itself is stopped every page would otherwise wait 3 × 30 s, and the
+#: run is cancelled by its time limit before it can report (Uptime never opened its issue, 2026-12-02).
+DOWN_TIMEOUT = 10
+_down: set[str] = set()
 #: How long --expect waits for the commit (a pull is at most a minute, a restart about one more).
 WAIT_SECONDS = 8 * 60
 WAIT_STEP = 10
@@ -41,20 +46,26 @@ HEADERS = {"Accept": "text/html,*/*", "Accept-Encoding": "gzip", "Accept-Languag
 def fetch(url: str) -> tuple[int, dict, bytes, float]:
     """(status, headers, body, seconds), tried again after a pause when it fails (the VM may be busy)."""
     last: Exception | None = None
-    for attempt in range(TRIES):
+    host = url.split("://", 1)[-1].split("/", 1)[0]
+    down = host in _down
+    for attempt in range(1 if down else TRIES):
         start = time.monotonic()
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=TIMEOUT) as answer:
+            request = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(request, timeout=DOWN_TIMEOUT if down else TIMEOUT) as answer:
                 body, status, headers = answer.read(), answer.status, dict(answer.headers)
         except urllib.error.HTTPError as error:
             body, status, headers = error.read(), error.code, dict(error.headers)
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             last = error
-            time.sleep(5 * (attempt + 1))
+            if not down:
+                time.sleep(5 * (attempt + 1))
             continue
+        _down.discard(host)
         if headers.get("Content-Encoding") == "gzip":
             body = gzip.decompress(body)
         return status, headers, body, time.monotonic() - start
+    _down.add(host)
     raise ConnectionError(f"{url}: {last}")
 
 
