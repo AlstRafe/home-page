@@ -54,7 +54,6 @@ TEXTS = {
     "検索するサイト": {"ko": "검색할 사이트", "en-GB": "Site to search", "zh-TW": "要搜尋的網站"},
     "サイトを選んで検索": {"ko": "사이트를 골라 검색", "en-GB": "Pick a site, then search", "zh-TW": "選擇網站後搜尋"},
     "検索する言葉": {"ko": "검색어", "en-GB": "Search words", "zh-TW": "搜尋字詞"},
-    "サイト {count} 件": {"ko": "사이트 {count}개", "en-GB": "{count} sites", "zh-TW": "共 {count} 個網站"},
     "エラー {status}": {"ko": "오류 {status}", "en-GB": "Error {status}", "zh-TW": "錯誤 {status}"},
     "ページが見つかりません": {"ko": "페이지를 찾을 수 없습니다", "en-GB": "Page not found", "zh-TW": "找不到這個頁面"},
     "アドレスが変わったか、なくなった可能性があります。": {
@@ -156,6 +155,28 @@ TEXTS = {
         "en-GB": "Nothing here yet.",
         "zh-TW": "目前還沒有內容。",
     },
+    "種類で絞り込む": {"ko": "종류별로 보기", "en-GB": "Show one kind", "zh-TW": "依類型篩選"},
+    "この条件の変更はありません。": {
+        "ko": "이 조건에 맞는 변경 사항이 없습니다.",
+        "en-GB": "No changes match.",
+        "zh-TW": "沒有符合條件的更動。",
+    },
+    "{name} のソースコード（GitHub）": {
+        "ko": "{name} 소스 코드 (GitHub)",
+        "en-GB": "{name} source code (GitHub)",
+        "zh-TW": "{name} 原始碼（GitHub）",
+    },
+    # 一覧の下
+    "ソースコード（GitHub）": {
+        "ko": "소스 코드 (GitHub)",
+        "en-GB": "Source code (GitHub)",
+        "zh-TW": "原始碼（GitHub）",
+    },
+    "リリースノートとソースコード": {
+        "ko": "릴리스 노트와 소스 코드",
+        "en-GB": "Release notes and source code",
+        "zh-TW": "版本資訊與原始碼",
+    },
     "{name} のリリースノート": {
         "ko": "{name} 릴리스 노트",
         "en-GB": "{name} release notes",
@@ -181,8 +202,6 @@ _EN_MONTHS = (
 
 def text(lang: str, ja: str, **values) -> str:
     """``ja`` in ``lang`` (Japanese when there is no translation), with ``{name}`` filled in."""
-    if lang == "en-GB" and values.get("count") == 1 and ja == "サイト {count} 件":
-        return "1 site"
     return TEXTS.get(ja, {}).get(lang, ja).format(**values)
 
 

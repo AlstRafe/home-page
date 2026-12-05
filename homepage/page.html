@@ -23,6 +23,7 @@
 <link rel="icon" href="{{ icon }}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{{ touch_icon }}">
 <link rel="manifest" href="{{ manifest }}">
+<link rel="alternate" type="application/atom+xml" title="{{ feed_title }}" href="{{ feed }}">
 <link rel="stylesheet" href="{{ css }}">
 </head>
 <body>
@@ -46,7 +47,7 @@
 <footer class="foot">
 <div>
 {{ about }}
-<p class="count">{{ count }}</p>
+{{ footnav }}
 {{ owner }}
 </div>
 </footer>

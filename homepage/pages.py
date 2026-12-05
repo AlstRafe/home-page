@@ -192,9 +192,10 @@ def owner_page(environ, start_response, state: str, problem: str = "", extra=(),
     )
 
 
-def not_found(environ, start_response, site: str = ""):
+def not_found(environ, start_response, site: str = "", others=()):
     """404: a page in the visitor's language with the way back for browsers, two words for the rest.
-    site: the name of the site the address is under (a link to its top comes first)."""
+    site: the name of the site the address is under (a link to its top comes first).
+    others: (name, address) of the sites the visitor may have meant (on the list's own addresses)."""
     if "text/html" not in environ.get("HTTP_ACCEPT", ""):
         return web.plain(start_response, "404 Not Found", b"Not Found")
     lang = i18n.chosen(environ)
@@ -214,6 +215,14 @@ def not_found(environ, start_response, site: str = ""):
         f'<p class="lead">{mark(i18n.text(lang, "アドレスが変わったか、なくなった可能性があります。"), lang)}</p>'
         f'<p class="go">{links}</p>'
     )
+    if others:
+        main += (
+            f'<nav class="others" aria-label="{e(i18n.text(lang, "サイトへ移動"))}"><ul>'
+            + "".join(
+                f'<li><a href="{e(href)}">{e(name)}<span aria-hidden="true">›</span></a></li>' for name, href in others
+            )
+            + "</ul></nav>"
+        )
     return send(
         start_response,
         "text/html; charset=utf-8",

@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import html
 from datetime import date
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, urlencode
 from xml.sax.saxutils import escape as xml_escape
 
 from homepage import changes, i18n, status, web
@@ -47,6 +47,19 @@ def chosen(environ, sources: list[Source]) -> Source | None:
     return next((source for source in sources if source.mount.rstrip("/") == asked.rstrip("/") and asked), None)
 
 
+def chosen_kind(environ) -> str:
+    """The kind ``?kind=fix`` names (changes.KINDS), or "" (every kind)."""
+    asked = dict(parse_qsl(web.wsgi_text(environ.get("QUERY_STRING", "")))).get("kind", "")
+    return asked if asked in changes.KINDS else ""
+
+
+def _query(site: Source | None, kind: str) -> str:
+    """``?site=…&kind=…`` for the filters given ("" without any)."""
+    pairs = [("site", site.mount)] if site else []
+    pairs += [("kind", kind)] if kind else []
+    return ("?" + urlencode(pairs, safe="/")) if pairs else ""
+
+
 def page(environ, sources: list[Source], title: str) -> str:
     """The /changes page in the visitor's language. ``title``: the portal's name (sites.toml), for its own lines."""
     lang = i18n.chosen(environ)
@@ -54,26 +67,45 @@ def page(environ, sources: list[Source], title: str) -> str:
     say = lambda ja, **values: e(i18n.text(lang, ja, **values))  # noqa: E731
     home = environ.get("SCRIPT_NAME", "") + "/"
     only = chosen(environ, sources)
+    kind = chosen_kind(environ)
     shown = [only] if only else sources
-    lines = gather(shown)
+    every = gather(shown)
+    lines = [line for line in every if line["kind"] == kind] if kind else every
     heading = changes.TITLE[lang]
-    names = [source.name(lang) for source in sources if source.mount != "/"]
+    names = [source.name(lang) for source in shown]  # the portal's own too (its tab is there)
     lead = i18n.text(
         lang,
         "{names} で変わったことを、新しい順に載せています。番号は GitHub の変更（プルリクエスト）です。",
         names=(" · " if lang != "ja" else "・").join(names) if names else title,
     )
     current = ' aria-current="page"'
-    links = [f'<a href="{e(home)}changes"{"" if only else current}>{say("すべて")}</a>']
+    links = [f'<a href="{e(home)}changes{e(_query(None, kind))}"{"" if only else current}>{say("すべて")}</a>']
     links += [
-        f'<a href="{e(home)}changes?site={e(source.mount)}"{current if source is only else ""}>{e(source.name(lang))}</a>'
+        f'<a href="{e(home)}changes{e(_query(source, kind))}"{current if source is only else ""}>'
+        f"{e(source.name(lang))}</a>"
         for source in sources
         if source.lines()
     ]
+    counts = {name: sum(line["kind"] == name for line in every) for name in changes.KINDS}
+    kinds = [
+        f'<a href="{e(home)}changes{e(_query(only, ""))}"{"" if kind else current}>{say("すべて")}'
+        f'<span class="n">{len(every)}</span></a>'
+    ]
+    kinds += [
+        f'<a href="{e(home)}changes{e(_query(only, name))}"{current if name == kind else ""}>'
+        f'{e(changes.KIND_NAMES[name][lang])}<span class="n">{counts[name]}</span></a>'
+        for name in changes.KINDS
+        if counts[name]
+    ]
+    code = ""
+    if only and only.repository:
+        code = f' · <a href="{e(only.repository)}">{say("{name} のソースコード（GitHub）", name=only.name(lang))}</a>'
+
     days = "".join(_day(day, found, lang, home, show_site=only is None) for day, found in changes.by_day(lines))
     if not days:
-        days = f'<p class="lead">{say("まだ何も載っていません。")}</p>'
-    feed = f"{home}changes.atom"
+        empty = "この条件の変更はありません。" if every else "まだ何も載っていません。"
+        days = f'<p class="lead">{say(empty)}</p>'
+    feed = f"{home}changes.atom{_query(only, kind)}"
     page_title = f"{heading} · {only.name(lang)}" if only else f"{heading} · {title}"
     return (
         f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
@@ -88,7 +120,8 @@ def page(environ, sources: list[Source], title: str) -> str:
         f'<div class="tools">{theme_button(lang)}{i18n.menu(lang)}</div></header>'
         f'<main><div class="notes-head"><h1>{mark(heading, lang)}</h1><p class="lead">{mark(lead, lang)}</p>'
         f'<nav class="notes-sites" aria-label="{say("サイトで絞り込む")}">{"".join(links)}</nav>'
-        f'<p class="notes-feed"><a href="{e(feed)}">{say("フィード（Atom）")}</a></p></div>'
+        f'<nav class="notes-kinds" aria-label="{say("種類で絞り込む")}">{"".join(kinds)}</nav>'
+        f'<p class="notes-feed"><a href="{e(feed)}">{say("フィード（Atom）")}</a>{code}</p></div>'
         f'<div class="notes-days">{days}</div></main>'
         f'<footer class="foot"><div><p><a class="back" href="{e(home)}"><span class="arrow-back" aria-hidden="true">←</span>'
         f"{say('サイト一覧')}</a></p></div></footer></body></html>"
@@ -133,10 +166,11 @@ def feed(environ, sources: list[Source], title: str) -> bytes:
     home = environ.get("SCRIPT_NAME", "") + "/"
     origin = f"{scheme}://{host}"
     only = chosen(environ, sources)
-    lines = gather([only] if only else sources)[:FEED_LINES]
+    kind = chosen_kind(environ)
+    lines = [line for line in gather([only] if only else sources) if not kind or line["kind"] == kind][:FEED_LINES]
     x = xml_escape
     heading = changes.TITLE[lang]
-    page_url = f"{origin}{home}changes" + (f"?site={only.mount}" if only else "")
+    page_url = f"{origin}{home}changes" + _query(only, kind)
     updated = (lines[0]["day"] if lines else date(2026, 1, 1)).isoformat() + "T00:00:00+09:00"
     entries = []
     for line in lines:
@@ -157,7 +191,7 @@ def feed(environ, sources: list[Source], title: str) -> bytes:
         f'<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{lang}">'
         f"<id>{x(page_url)}</id><title>{x(heading)} · {x(only.name(lang) if only else title)}</title>"
         f'<updated>{updated}</updated><link rel="alternate" href="{x(page_url)}"/>'
-        f'<link rel="self" href="{x(origin + home)}changes.atom"/><author><name>{x(title)}</name></author>'
+        f'<link rel="self" href="{x(origin + home)}changes.atom{x(_query(only, kind))}"/><author><name>{x(title)}</name></author>'
         + "".join(entries)
         + "</feed>"
     ).encode("utf-8")

@@ -106,6 +106,8 @@ PREVIEW_SECONDS = 60.0
 SEARCH_CHARACTERS = 200
 #: How many lines of the sites' release notes (changes.json, homepage/notes.py) the opening shows
 CHANGES_SHOWN = 6
+#: ...and at most this many of them from one site, so that one busy site does not fill the box.
+CHANGES_PER_SITE = 2
 #: The page colour (portal.css --paper), for the phone's bar and the app's splash screen.
 PAPER = "#fbfbfa"
 
@@ -483,10 +485,55 @@ class Portal:
         if legacy is not None:
             if path.startswith(legacy.legacy) or method not in ("GET", "HEAD"):
                 return legacy.app(environ, start_response)
+            # Only an address that site still knows: a typo on the list's own address gets the list's 404
+            # (not that site's "article not found" with its way back to its articles).
+            if not self._knows(legacy, environ, path):
+                return self._missing(environ, start_response, visitor)
             # Not permanent: a browser keeps a permanent redirect for good, so an address that is
             # unknown today (a typo, or a site added later) would keep going to News Site.
             return web.redirect(start_response, outer + legacy.mount + path, environ)
-        return not_found(environ, start_response)
+        return self._missing(environ, start_response, visitor)
+
+    def _missing(self, environ, start_response, visitor: bool):
+        """The list's own 404, with the way to each site the visitor may see."""
+        lang = i18n.chosen(environ)
+        outer = environ.get("SCRIPT_NAME", "")
+        others = [
+            (site.say(lang, "name"), f"{outer}{site.mount}/")
+            for site in self.sites
+            if site.listed and (site.public or not visitor)
+        ]
+        return not_found(environ, start_response, others=others)
+
+    @staticmethod
+    def _knows(app: App, environ, path: str) -> bool:
+        """Whether ``app`` has a page at ``path`` under its mount (asked with HEAD; anything but a 404 counts,
+        and so does a site that cannot be asked: the old way, the redirect, then stays)."""
+        seen = {}
+
+        def start_response(status, headers, exc_info=None):
+            seen["status"] = status
+            return lambda data: None
+
+        asked = dict(
+            environ,
+            REQUEST_METHOD="HEAD",
+            SCRIPT_NAME=environ.get("SCRIPT_NAME", "") + app.mount,
+            PATH_INFO=path,
+            HTTP_ACCEPT="*/*",
+        )
+        try:
+            body = app.app(asked, start_response)
+            try:
+                for _ in body:
+                    pass
+            finally:
+                close = getattr(body, "close", None)
+                if close:
+                    close()
+        except Exception:  # a broken site keeps the old redirect
+            return True
+        return not str(seen.get("status", "")).startswith("404")
 
     def _own(self, environ, start_response, path: str, method: str, visitor: bool):
         """The portal's own addresses (OWN)."""
@@ -636,6 +683,10 @@ class Portal:
         origin = f"{scheme}://{host}" if host else ""
         e = html.escape
         say = _sayer(lang)
+        sources = self._sources(visitor)
+        latest: dict = {}
+        for line in notes.gather(sources):  # each site's newest line, for its own section
+            latest.setdefault(line["source"].mount, line)
         jump = ""
         if len(shown) > 1:
             jump = (
@@ -666,8 +717,12 @@ class Portal:
             else "",
             "find": self._find_all(shown, lang, home),
             "log": self._log(shown, lang, visitor, home),
-            "sites": "\n".join(self._section(site, n, visitor, lang, home) for n, site in enumerate(shown, 1)),
-            "count": e(i18n.text(lang, "サイト {count} 件", count=len(shown))),
+            "sites": "\n".join(
+                self._section(site, n, visitor, lang, home, latest.get(site.mount)) for n, site in enumerate(shown, 1)
+            ),
+            "footnav": self._foot_nav(sources, lang, home),
+            "feed": e(f"{home}changes.atom"),
+            "feed_title": e(notes.changes.TITLE[lang]),
             "about": f"<p>{mark(about, lang)}</p>" if about else "",
             "owner": "" if visitor else self._owner_note(lang, environ.get(OWNER_KEY) is True),
         }
@@ -675,10 +730,13 @@ class Portal:
         return re.sub(r"\{\{ (\w+) \}\}", lambda m: values.get(m.group(1), ""), page)
 
     def _sources(self, visitor: bool) -> list[notes.Source]:
-        """Whose release notes the visitor may read: Home Page's own (under the list's name) and every site they see."""
-        title = lambda lang: _setting(
-            {**self.settings, **self.page_texts.get(lang, {})}, "title", i18n.text(lang, "サイト一覧")
-        )  # noqa: E731
+        """Whose release notes the visitor may read: Home Page's own (under the list's headline, else its title:
+        the title "サイト一覧" read as a way back among the site names) and every site they see."""
+
+        def title(lang: str) -> str:
+            settings = {**self.settings, **self.page_texts.get(lang, {})}
+            return _setting(settings, "headline", "") or _setting(settings, "title", i18n.text(lang, "サイト一覧"))
+
         found = [notes.Source("/", title, HOME)]
         found += [
             notes.Source(site.mount, lambda lang, site=site: site.say(lang, "name"), site.folder)
@@ -696,9 +754,10 @@ class Portal:
         then the way to all of them (/changes)."""
         e = html.escape
         rows = []
-        for line in notes.gather(self._sources(visitor))[:CHANGES_SHOWN]:
+        for line in _spread(notes.gather(self._sources(visitor))):
             source = line["source"]
-            where = "" if source.mount == "/" else f'<a href="{e(source.mount)}/">{e(source.name(lang))}</a>'
+            target = f"{home}changes?site=/" if source.mount == "/" else f"{source.mount}/"
+            where = f'<a href="{e(target)}">{e(source.name(lang))}</a>'
             rows.append(
                 f'<li><time datetime="{line["day"].isoformat()}">{e(i18n.month_day(lang, line["day"]))}</time>'
                 f"{where}<p>{mark(notes.changes.text(line, lang), lang)}</p></li>"
@@ -733,9 +792,12 @@ class Portal:
             hint = i18n.text(lang, "サイトを選んで検索")
         return _search_form(home, where, hint, i18n.text(lang, "検索する言葉"), lang)
 
-    def _section(self, site: Site, number: int, visitor: bool, lang: str = i18n.DEFAULT, home: str = "/") -> str:
+    def _section(
+        self, site: Site, number: int, visitor: bool, lang: str = i18n.DEFAULT, home: str = "/", latest=None
+    ) -> str:
         """One site's screen: its name, the headline, what it is, how to go in, a framed preview
-        (its own search, what it has now or its most used pages) and its facts."""
+        (its own search, what it has now or its most used pages), its facts and what changed in it last
+        (``latest``: its newest release-notes line)."""
         e = html.escape
         say = _sayer(lang)
         href = e(site.mount + "/")
@@ -812,9 +874,35 @@ class Portal:
             )
         # Odd sections on the light grey band, even ones beside their preview (on a computer); one may be the dark plate
         look = (" plate" if site.dark else " band" if number % 2 else "") + ("" if number % 2 else " side")
+        if latest:
+            day = latest["day"]
+            extra += (
+                f'<p class="last"><span class="last-head">{say("最近の変更")}</span>'
+                f'<time datetime="{day.isoformat()}">{e(i18n.month_day(lang, day))}</time>'
+                f'<span class="last-text">{mark(notes.changes.text(latest, lang), lang)}</span>'
+                f'<a href="{e(home)}changes?site={e(site.mount)}">{say("{name} のリリースノート", name=name)}'
+                '<span aria-hidden="true">›</span></a></p>\n'
+            )
         return (
             f'<section class="site accent-{site.accent}{look}" id="{anchor}" aria-labelledby="{anchor}-name">\n'
             f"{intro}{go}{screen}{extra}</section>"
+        )
+
+    @staticmethod
+    def _foot_nav(sources: list[notes.Source], lang: str, home: str) -> str:
+        """The page's end: the release notes, their feed, and where each site's code is (its GitHub page)."""
+        e = html.escape
+        say = _sayer(lang)
+        code = "".join(
+            f'<li><a href="{e(source.repository)}" rel="noopener">{e(source.name(lang))}</a></li>'
+            for source in sources
+            if source.repository
+        )
+        code = f'<div class="code"><span>{say("ソースコード（GitHub）")}</span><ul>{code}</ul></div>' if code else ""
+        return (
+            f'<nav class="foot-nav" aria-label="{say("リリースノートとソースコード")}"><ul>'
+            f'<li><a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></li>'
+            f'<li><a href="{e(home)}changes.atom">{say("フィード（Atom）")}</a></li></ul>{code}</nav>'
         )
 
     def _left_notes(self) -> list[str]:
@@ -891,6 +979,22 @@ class Portal:
         table = f'<table class="running"><caption>{say("動いている版")}</caption>{lines}</table>' if lines else ""
         # each fact on one line ("16 GB" never splits), a line may break between them
         return f'{table}<p class="machine">{" · ".join(f"<span>{fact}</span>" for fact in facts)}</p>'
+
+
+def _spread(lines: list[dict]) -> list[dict]:
+    """The newest CHANGES_SHOWN lines, with at most CHANGES_PER_SITE from one site (then the rest, if few sites)."""
+    picked, count = [], {}
+    for line in lines:
+        mount = line["source"].mount
+        if count.get(mount, 0) < CHANGES_PER_SITE:
+            count[mount] = count.get(mount, 0) + 1
+            picked.append(line)
+        if len(picked) == CHANGES_SHOWN:
+            return picked
+    rest = [line for line in lines if not any(line is other for other in picked)]
+    picked += rest[: CHANGES_SHOWN - len(picked)]
+    picked.sort(key=lambda line: line["day"], reverse=True)
+    return picked
 
 
 def build(apps=(), allowed_hosts=None, visitor_hosts=None, config: Path | None = None, notes=()) -> Portal:

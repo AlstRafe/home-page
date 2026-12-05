@@ -75,7 +75,7 @@ moved_to = "haruxera.duckdns.org" # 公開の名前のうちこれ以外（Funne
 mount = "/news"
 python = "../News Site/work/app"
 entry = "newsreader.hosting:site" # 名前と副題は News Site 側が返す
-description = "BBC・中央社・聯合ニュース・InfoQ・iThome など 8 媒体の記事を 1 時間ごとに集めて日本語に訳し、原文と並べて出します。同じ話題を何社かが書いていれば、まとめて読み比べられます。"
+description = "BBC・中央社・聯合ニュース・InfoQ・iThome など 7 媒体の記事を 1 時間ごとに集めて日本語に訳し、原文と並べて出します。同じ話題を何社かが書いていれば、まとめて読み比べられます。"
 icon = "news"
 accent = "red"
 search = "/?q={q}"
@@ -84,19 +84,19 @@ links = [["今日のまとめ", "/digest"], ["読み比べ一覧", "/stories"]]
 
 [site.ko]
 subtitle = "번역해서 비교해 읽는 뉴스"
-description = "BBC·중앙통신사·InfoQ·iThome 등의 기사를 1시간마다 모아 한국어로 옮기고, 원문과 나란히 보여 줍니다. 같은 소식을 여러 매체가 썼다면 한데 모아 비교해 읽을 수 있습니다."
+description = "BBC·중앙통신사·연합뉴스·InfoQ·iThome 등 7개 매체의 기사를 1시간마다 모아 한국어로 옮기고, 원문과 나란히 보여 줍니다. 같은 소식을 여러 매체가 썼다면 한데 모아 비교해 읽을 수 있습니다."
 search_hint = "기사 검색 (한국어도 가능)"
 links = ["오늘의 요약", "비교 읽기 목록"]
 
 [site.en-GB]
 subtitle = "The news, translated and compared"
-description = "Every hour it collects articles from CNA, Yonhap, iThome and others, translates the Chinese and Korean ones into English and shows each beside its original. When several outlets cover the same story, they are grouped so you can compare them."
+description = "Every hour it collects articles from seven outlets, among them the BBC, CNA, Yonhap, InfoQ and iThome, translates the Chinese and Korean ones into English and shows each beside its original. When several outlets cover the same story, they are grouped so you can compare them."
 search_hint = "Search articles (any language)"
 links = ["Today's digest", "All comparisons"]
 
 [site.zh-TW]
 subtitle = "翻譯後比較閱讀的新聞"
-description = "每小時收集 BBC、韓聯社、InfoQ、iThome 等媒體的報導，翻成中文，與原文並列。好幾家都報了同一件事時，會集中在一起方便比較。"
+description = "每小時收集 BBC、中央社、韓聯社、InfoQ、iThome 等 7 家媒體的報導，翻成中文，與原文並列。好幾家都報了同一件事時，會集中在一起方便比較。"
 search_hint = "搜尋文章（可用中文）"
 links = ["今日摘要", "比較閱讀列表"]
 

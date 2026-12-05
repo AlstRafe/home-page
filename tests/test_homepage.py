@@ -44,7 +44,10 @@ def call(app, path, method="GET", host=H, raw=False, **headers):
 
 
 def news(environ, start_response):
-    """A stand-in for News Site: says where it was called."""
+    """A stand-in for News Site: says where it was called (it has no page at /nope)."""
+    if environ["PATH_INFO"].startswith("/nope"):
+        start_response("404 NOT FOUND", [("Content-Type", "text/plain")])
+        return [b"no such article"]
     body = f"news {environ['SCRIPT_NAME']} {environ['PATH_INFO']} {environ['REQUEST_METHOD']}".encode()
     start_response("200 OK", [("Content-Type", "text/plain"), ("Content-Length", str(len(body)))])
     return [body]
@@ -376,7 +379,7 @@ name = "Gone"
         self.assertIn("非公開", owner)
         visitor = call(self.portal, "/", host=PUBLIC)[2]
         self.assertNotIn("/infra/", visitor)
-        self.assertIn("サイト 1 件", visitor)
+        self.assertEqual(visitor.count('<section class="site '), 1)
         self.assertEqual(call(self.portal, "/infra/", host=PUBLIC)[0], 404)
         self.assertEqual(call(self.portal, "/infra/")[0], 200)
 
@@ -385,6 +388,12 @@ name = "Gone"
         self.assertEqual(call(self.portal, "/news")[1]["Location"], "/news/")
         status, headers, _ = call(self.portal, "/a/7?tr=ja")
         self.assertEqual((status, headers["Location"]), (302, "/news/a/7?tr=ja"))  # not kept: /memo may come later
+        # A typo on the list's own address: the list's 404, not News Site's "article not found"
+        status, _, page = call(self.portal, "/nope", HTTP_ACCEPT="text/html")
+        self.assertEqual(status, 404)
+        self.assertIn("ページが見つかりません", page)
+        self.assertNotIn("no such article", page)
+        self.assertIn('<li><a href="/news/">NewsBridge<span aria-hidden="true">›</span></a></li>', page)
         self.assertEqual(call(self.portal, "/relay/v1/ping", method="POST")[2], "news  /relay/v1/ping POST")
         self.assertEqual(call(self.portal, "/api/saved", method="POST")[2], "news  /api/saved POST")
         robots = call(self.portal, "/robots.txt")[2]
@@ -400,7 +409,7 @@ name = "Gone"
         alone._checked = 0.0
         page = call(alone, "/")[2]
         self.assertNotIn("/news/", page)
-        self.assertIn("サイト 1 件", page)
+        self.assertEqual(page.count('<section class="site '), 1)
         self.assertEqual(call(alone, "/a/7")[0], 404)
 
     def test_mounts_that_would_clash_are_refused(self):
@@ -473,7 +482,7 @@ name = "Gone"
         self.assertIn('<p class="desc">인프라 운영 트레이닝 게임</p>', page)  # no description: the subtitle
         self.assertIn("<li>설치 불필요</li>", page)
         self.assertIn("CoreLab 열기", page)
-        self.assertIn("사이트 2개", page)
+        self.assertIn('<li><a href="/changes">릴리스 노트</a></li>', page)  # the way to the release notes, below
         self.assertIn('<a href="?lang=ko" lang="ko" hreflang="ko" aria-current="true">한국어</a>', page)
         self.assertIn('<a href="?lang=en-GB" lang="en-GB" hreflang="en-GB">English (UK)</a>', page)
         self.assertIn("Cookie", headers["Vary"])
@@ -483,7 +492,7 @@ name = "Gone"
         english = call(self.portal, "/", HTTP_ACCEPT_LANGUAGE="en-US,en;q=0.9,ja;q=0.5")[2]
         self.assertIn('<html lang="en-GB">', english)
         self.assertIn("Open CoreLab", english)
-        self.assertIn("2 sites", english)
+        self.assertIn('<li><a href="/changes">Release notes</a></li>', english)
         self.assertIn('<html lang="ja">', call(self.portal, "/", HTTP_COOKIE="lang=ja", HTTP_ACCEPT_LANGUAGE="ko")[2])
         self.write(self.config.read_text(encoding="utf-8") + '\n[en-GB]\npoints = "Free"\n')
         self.assertIn("[en-GB] の points は文字列の並び", call(self.portal, "/")[2])
@@ -765,6 +774,66 @@ public = false
         # A broken file is no page error: that site has no lines
         (self.game / "changes.json").write_text("{", encoding="utf-8")
         self.assertEqual(call(self.portal, "/changes")[0], 200)
+
+    def test_one_busy_site_does_not_fill_the_recent_changes(self):
+        self.notes([{"day": f"2099-01-0{n}", "kind": "fix", "ja": f"直した {n}。"} for n in range(9, 0, -1)])
+        page = call(self.portal, "/")[2]
+        log = page[page.index('<aside class="log"') : page.index("</aside>")]
+        # CoreLab's lines are newer than all of the portal's own, yet the portal keeps its share (its own lines
+        # also say whose they are); with only two sources the rest of the box is CoreLab's again
+        self.assertEqual(log.count('<a href="/changes?site=/">'), homepage.CHANGES_PER_SITE)
+        self.assertEqual(log.count('<a href="/infra/">CoreLab</a>'), homepage.CHANGES_SHOWN - homepage.CHANGES_PER_SITE)
+        self.assertLess(log.index("2099-01-09"), log.index("2099-01-06"))  # still newest first
+
+    def test_each_site_shows_its_newest_change_and_the_way_to_all_of_them(self):
+        self.notes(
+            [
+                {"day": "2099-01-02", "kind": "new", "ja": "新しいミッション。", "ko": "새 미션."},
+                {"day": "2099-01-01", "kind": "fix", "ja": "古い修正。"},
+            ]
+        )
+        page = call(self.portal, "/")[2]
+        section = page[page.index('id="infra"') :]
+        section = section[: section.index("</section>")]
+        self.assertIn('<time datetime="2099-01-02">1月2日</time>', section)
+        self.assertIn("新しい<wbr>ミッション。", section)
+        self.assertNotIn("古い", section)
+        self.assertIn('<a href="/changes?site=/infra">CoreLab のリリースノート', section)
+        self.assertIn("새 미션.", call(self.portal, "/", HTTP_COOKIE="lang=ko")[2])
+
+    def test_the_page_end_has_the_release_notes_the_feed_and_the_code(self):
+        self.notes([{"day": "2099-01-02", "kind": "new", "ja": "a"}])
+        page = call(self.portal, "/")[2]
+        self.assertIn(
+            '<link rel="alternate" type="application/atom+xml" title="リリースノート" href="/changes.atom">', page
+        )
+        foot = page[page.index('<footer class="foot">') :]
+        self.assertIn('<li><a href="/changes">リリースノート</a></li>', foot)
+        self.assertIn('<li><a href="/changes.atom">フィード（Atom）</a></li>', foot)
+        self.assertIn('<a href="https://github.com/someone/infra-game" rel="noopener">CoreLab</a>', foot)
+
+    def test_the_release_notes_filter_by_kind_with_the_site_kept(self):
+        self.notes(
+            [
+                {"day": "2099-01-03", "kind": "new", "ja": "足しました。"},
+                {"day": "2099-01-02", "kind": "fix", "ja": "直しました。"},
+                {"day": "2099-01-01", "kind": "fix", "ja": "また直しました。"},
+            ]
+        )
+        page = call(self.portal, "/changes?site=/infra&kind=fix")[2]
+        self.assertIn("直しました。", page)
+        self.assertNotIn("足しました。", page)
+        self.assertIn(
+            '<a href="/changes?site=/infra&amp;kind=fix" aria-current="page">修正<span class="n">2</span></a>', page
+        )
+        self.assertIn('<a href="/changes?site=/infra">すべて<span class="n">3</span></a>', page)
+        self.assertIn('<a href="/changes?kind=fix">すべて</a>', page)  # every site, the kind kept
+        self.assertIn('href="/changes.atom?site=/infra&amp;kind=fix"', page)
+        self.assertIn('<a href="https://github.com/someone/infra-game">CoreLab のソースコード（GitHub）</a>', page)
+        self.assertIn("<title>CoreLab: 修正</title>", call(self.portal, "/changes.atom?site=/infra&kind=fix")[2])
+        self.assertNotIn("CoreLab: 新機能", call(self.portal, "/changes.atom?site=/infra&kind=fix")[2])
+        self.assertIn("この条件の変更はありません。", call(self.portal, "/changes?site=/infra&kind=better")[2])
+        self.assertIn("足しました。", call(self.portal, "/changes?site=/infra&kind=nonsense")[2])  # unknown: all
 
     def test_this_repositorys_release_notes_are_well_formed(self):
         from homepage import changes
