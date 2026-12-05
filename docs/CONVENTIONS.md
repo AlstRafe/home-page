@@ -220,7 +220,7 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 - 新しい順。`kind` は `new`（できるようになったこと）・`better`（良くなったこと）・`fix`（直した不具合）。`day` は日本時間でマージした日
 - 1 行は訪問者が気づく変更 1 つを、何がどう変わったかの普通の文で（「〜を足しました」「〜を直しました」）。CI・整形・保守・コードの整理だけの変更は書かない。宣伝文句・「大幅に」などの飾りは書かない（上の「AI っぽく見せない」）
 - 4 言語とも書く。`pr` は PR 番号の並び（GitHub のリンクになる）。VAL Tracker の PC アプリだけの変更は `"app": true`
-- 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`/changes.atom`）とトップの「最近の変更」、NewsBridge `/news/changes`、CoreLab `#/changes`、VAL Tracker `/val/changes`。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
+- 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`?kind=new|better|fix` で種類、両方とも `/changes.atom` にも効く）とトップの「最近の変更」（1 サイト 2 行まで）・各サイトの区画の最新 1 行、NewsBridge `/news/changes`、CoreLab `#/changes`、VAL Tracker `/val/changes`。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
 - 読み込みと形の検査は Home Page・News Site・VAL Tracker で同じ `changes.py`（Home Page は `homepage/changes.py`）、CoreLab は `js/ui/changes.js`。各リポジトリのテストが自分の `changes.json` を検査する（4 言語の抜け・日付の順・`kind`）
 
 ### リンクのプレビューとアイコン
