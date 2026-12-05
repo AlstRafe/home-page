@@ -106,7 +106,7 @@ folder = "../Infra Game"
 name = "CoreLab"
 subtitle = "インフラ運用トレーニングゲーム"
 dark = true
-description = "壊れたサーバーやクラスタを、ブラウザの中のターミナルで直すゲームです。Linux の基礎から Docker・Kubernetes・AWS まで 25 ミッション。中身はすべて作り物なので、何を打っても壊れて困るものはありません。"
+description = "壊れたサーバーやクラスタを、ブラウザの中のターミナルで直すゲームです。Linux の基礎から Docker・Kubernetes・AWS まで 27 ミッション。中身はすべて作り物なので、何を打っても壊れて困るものはありません。"
 icon = "terminal"
 accent = "orange"
 home_link = "own"
@@ -117,19 +117,19 @@ links = [["ラーニング", "/#/learn"], ["コマンド辞典", "/#/ref"], ["�
 
 [site.ko]
 subtitle = "인프라 운영 트레이닝 게임"
-description = "고장 난 서버와 클러스터를 브라우저 속 터미널에서 고치는 게임입니다. Linux 기초부터 Docker·Kubernetes·AWS까지 25개 미션. 전부 가짜 환경이라 무엇을 입력해도 망가질 걱정이 없습니다."
+description = "고장 난 서버와 클러스터를 브라우저 속 터미널에서 고치는 게임입니다. Linux 기초부터 Docker·Kubernetes·AWS까지 27개 미션. 전부 가짜 환경이라 무엇을 입력해도 망가질 걱정이 없습니다."
 search_hint = "명령어 검색 (예: kubectl)"
 links = ["학습", "명령어 사전", "프리 랩"]
 
 [site.en-GB]
 subtitle = "Infrastructure operations training game"
-description = "A game where you fix broken servers and clusters in a terminal inside your browser: 25 missions, from Linux basics to Docker, Kubernetes and AWS. Everything in it is made up, so nothing you type can break anything real."
+description = "A game where you fix broken servers and clusters in a terminal inside your browser: 27 missions, from Linux basics to Docker, Kubernetes and AWS. Everything in it is made up, so nothing you type can break anything real."
 search_hint = "Search commands (e.g. kubectl)"
 links = ["Learning", "Command reference", "Free lab"]
 
 [site.zh-TW]
 subtitle = "基礎架構維運訓練遊戲"
-description = "在瀏覽器裡的終端機修好壞掉的伺服器和叢集的遊戲。從 Linux 基礎到 Docker、Kubernetes、AWS，共 25 個任務。裡面全是虛構的，輸入什麼都不會弄壞真的東西。"
+description = "在瀏覽器裡的終端機修好壞掉的伺服器和叢集的遊戲。從 Linux 基礎到 Docker、Kubernetes、AWS，共 27 個任務。裡面全是虛構的，輸入什麼都不會弄壞真的東西。"
 search_hint = "搜尋指令（例：kubectl）"
 links = ["學習", "指令辭典", "自由實驗室"]
 
