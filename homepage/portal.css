@@ -16,6 +16,10 @@
   /* The dark plate: one section of the page set white on near-black in both themes */
   --plate: #121315;
   --warn: #8a4b00;
+  /* Status (/status): answered, a little missed, down */
+  --up: #1a7f37;
+  --minor: #b7791f;
+  --down: #c4291c;
   --r: 2px;
   --t: 240ms;
   /* Starts briskly and settles gently (hover changes, the opening's entrance, the scroll-linked parts) */
@@ -43,6 +47,12 @@
     --on-link: #0f0f10;
     --plate: #0b0b0c;
     --warn: #e8b866;
+    --up: #3fb950;
+    --minor: #d29922;
+    --down: #f0605a;
+    --up: #3fb950;
+    --minor: #d29922;
+    --down: #f0605a;
   }
 }
 :root[data-theme="dark"] {
@@ -1317,6 +1327,165 @@ button.open {
     position: sticky;
     top: calc(var(--nav) + 1.5rem);
     align-self: start;
+  }
+}
+
+/* Status (/status, homepage/health.py): the overall line, then one block per site with its 90 days as thin bars */
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--soft);
+}
+.dot.up {
+  background: var(--up);
+}
+.dot.down {
+  background: var(--down);
+}
+.overall {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 2rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.health {
+  margin: 0 0 clamp(2rem, 1rem + 3vw, 4rem);
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ink);
+}
+.health-row {
+  padding: 1.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.h-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.h-name {
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+.h-name:hover {
+  text-decoration: underline;
+}
+.h-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 700;
+}
+.h-state.down {
+  color: var(--down);
+}
+.h-state.unknown {
+  color: var(--soft);
+}
+.h-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.25rem;
+  margin: 0.4rem 0 0.9rem;
+  color: var(--soft);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.h-facts:empty {
+  display: none;
+}
+.bars {
+  display: flex;
+  gap: 2px;
+  height: 2rem;
+}
+.bars .d {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 1px;
+  background: var(--line);
+}
+.bars .ok {
+  background: var(--up);
+}
+.bars .minor {
+  background: var(--minor);
+}
+.bars .major {
+  background: var(--down);
+}
+.bars .gap {
+  opacity: 0.45;
+}
+.bars-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.35rem;
+  color: var(--soft);
+  font-size: 0.75rem;
+}
+.bars-scale .near {
+  display: none;
+}
+.outages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.outages li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+.o-when,
+.o-len {
+  font-variant-numeric: tabular-nums;
+}
+.o-names {
+  font-weight: 700;
+}
+.o-why {
+  color: var(--soft);
+}
+.gap-note {
+  margin: 1rem 0 0;
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+/* A site's section on the list while its server does not answer */
+.down-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 1rem 0 0;
+  font-weight: 600;
+}
+/* Phones: only the last 30 days fit as bars; the opening's recent changes stop at three (the link has all) */
+@media (max-width: 40rem) {
+  .bars .d:nth-child(-n + 60) {
+    display: none;
+  }
+  .bars-scale .far {
+    display: none;
+  }
+  .bars-scale .near {
+    display: inline;
+  }
+  .hero .log li:nth-child(n + 4) {
+    display: none;
   }
 }
 

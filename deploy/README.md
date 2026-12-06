@@ -104,7 +104,8 @@ update.sh                1 分ごとに GitHub から取り込む（sites-update
 import_news_data.py      PC から来た News Site のデータを取り込む
 backup.py                News Site の instance/ を毎日保存（sites-backup.timer）
 diag.py                  VM の状態を state/diag.json に（root、5 分ごと、sites-diag.timer）。/_ops が合言葉つきで返す
-watchdog.py              サーバーが 3 分続けて答えないと再起動（root、1 分ごと、sites-watchdog.timer）
+watchdog.py              サーバーが 3 分続けて答えないと再起動（root、1 分ごと、sites-watchdog.timer）。答えた・答えないを
+                         state/uptime.json に日ごとに数える（公開の稼働状況 /status の元）
 keepalive.py             Always Free の VM が回収されないように（sites-keepalive.service）
 livecheck.py             公開アドレスを外から確かめる（GitHub Actions の Live site、15 分ごとの Uptime も）
 systemd/                 homepage.service（サーバー: 一覧と /infra）、homepage-news/-val.service（News・VAL を別プロセスで、homepage/split.py）、news-collector.timer（毎時の収集）ほか
