@@ -177,6 +177,15 @@ def check(base: str) -> list[str]:
     # What runs (for --expect), the list as a phone app, and a card's search box (Riot IDs carry a #).
     get("/version.json", "application/json", '"versions"')
     get("/portal.webmanifest", "application/manifest+json", '"icons"')
+    # The VM's own minute-by-minute view (watchdog → state/uptime.json → /status): a site it saw down
+    get("/status", "text/html", "<h1>")
+    _, report = get("/status.json", "application/json", '"sites"')
+    try:
+        down = [item["mount"] for item in json.loads(report)["sites"] if item.get("state") == "down"]
+    except (ValueError, KeyError, TypeError):
+        down = []
+    for mount in down:
+        print(f"::warning::/status.json: VM の見張りから見て {mount} が答えていません")
     problems += goes(base + "/search?site=/val&q=Name%23JP1", "/val/search?q=Name%23JP1")
     return problems
 

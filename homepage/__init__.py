@@ -32,7 +32,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
-from homepage import i18n, notes, ops, status, web
+from homepage import health, i18n, notes, ops, status, web
 from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, send, theme_button
 from homepage.phrases import mark
 from homepage.static import StaticFiles
@@ -89,6 +89,8 @@ OWN = (
     "/search",
     "/changes",
     "/changes.atom",
+    "/status",
+    "/status.json",
     "/version.json",
     "/portal.webmanifest",
     "/_ops",
@@ -569,6 +571,12 @@ class Portal:
         if path == "/changes.atom":
             body = notes.feed(environ, self._sources(visitor), self._title(environ))
             return send(start_response, "application/atom+xml", body, "public, max-age=600", vary=True, environ=environ)
+        if path == "/status":
+            body = health.page(environ, self._health_rows(environ, visitor), self._title(environ)).encode("utf-8")
+            return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
+        if path == "/status.json":
+            body = json.dumps(health.report(self._health_rows(environ, visitor)), ensure_ascii=False, indent=1).encode()
+            return send(start_response, "application/json", body, "no-store")
         if path == "/version.json":
             body = json.dumps(self.versions(visitor), ensure_ascii=False, indent=1).encode()
             return send(start_response, "application/json", body, "no-store")
@@ -687,6 +695,8 @@ class Portal:
         latest: dict = {}
         for line in notes.gather(sources):  # each site's newest line, for its own section
             latest.setdefault(line["source"].mount, line)
+        uptime = health.read()
+        downs = {row.mount: health.down_note(row, uptime, lang, home) for row in self._health_rows(environ, visitor)}
         jump = ""
         if len(shown) > 1:
             jump = (
@@ -718,7 +728,8 @@ class Portal:
             "find": self._find_all(shown, lang, home),
             "log": self._log(shown, lang, visitor, home),
             "sites": "\n".join(
-                self._section(site, n, visitor, lang, home, latest.get(site.mount)) for n, site in enumerate(shown, 1)
+                self._section(site, n, visitor, lang, home, latest.get(site.mount), downs.get(site.mount, ""))
+                for n, site in enumerate(shown, 1)
             ),
             "footnav": self._foot_nav(sources, lang, home),
             "feed": e(f"{home}changes.atom"),
@@ -744,6 +755,32 @@ class Portal:
             if site.public or not visitor
         ]
         return found
+
+    def _health_rows(self, environ, visitor: bool) -> list[health.Row]:
+        """The /status lines: the list itself, then every site the visitor sees, each with what serves it."""
+        lang = i18n.chosen(environ)
+        home = environ.get("SCRIPT_NAME", "") + "/"
+        commit, when = self._home_commit()
+        sources = {source.mount: source for source in self._sources(visitor)}
+        rows = [health.Row("/", sources["/"].name(lang), home, health.MAIN, commit, when, sources["/"].repository)]
+        for site in self.sites:
+            if not (site.public or not visitor):
+                continue
+            commit, when = self._commit(site)
+            source = sources.get(site.mount)
+            own = site.mount in self.live_commits  # its own process (homepage/split.py)
+            rows.append(
+                health.Row(
+                    site.mount,
+                    site.say(lang, "name"),
+                    environ.get("SCRIPT_NAME", "") + site.mount + "/",
+                    health.unit_for(site.mount, own),
+                    commit,
+                    when,
+                    source.repository if source else "",
+                )
+            )
+        return rows
 
     def _title(self, environ) -> str:
         lang = i18n.chosen(environ)
@@ -793,7 +830,7 @@ class Portal:
         return _search_form(home, where, hint, i18n.text(lang, "検索する言葉"), lang)
 
     def _section(
-        self, site: Site, number: int, visitor: bool, lang: str = i18n.DEFAULT, home: str = "/", latest=None
+        self, site: Site, number: int, visitor: bool, lang: str = i18n.DEFAULT, home: str = "/", latest=None, down=""
     ) -> str:
         """One site's screen: its name, the headline, what it is, how to go in, a framed preview
         (its own search, what it has now or its most used pages), its facts and what changed in it last
@@ -809,6 +846,7 @@ class Portal:
             f'<h2 class="name" id="{anchor}-name">{self._icon(site)}<span>{e(name)}</span>{private}</h2>\n'
             + (f'<p class="headline">{mark(headline, lang)}</p>\n' if headline else "")
             + (f'<p class="desc">{mark(description or subtitle, lang)}</p>\n' if description or subtitle else "")
+            + down  # いま答えていない（health.down_note）
         )
         now = site.now(lang)
         items = "".join(
@@ -902,7 +940,8 @@ class Portal:
         return (
             f'<nav class="foot-nav" aria-label="{say("リリースノートとソースコード")}"><ul>'
             f'<li><a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></li>'
-            f'<li><a href="{e(home)}changes.atom">{say("フィード（Atom）")}</a></li></ul>{code}</nav>'
+            f'<li><a href="{e(home)}changes.atom">{say("フィード（Atom）")}</a></li>'
+            f'<li><a href="{e(home)}status">{say("稼働状況")}</a></li></ul>{code}</nav>'
         )
 
     def _left_notes(self) -> list[str]:
