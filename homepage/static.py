@@ -133,6 +133,8 @@ class StaticFiles:
 
     def _file(self, parts: list[str]) -> Path | None:
         """The file these address parts name, or None when it is not one this site serves."""
+        if any("\0" in part for part in parts):  # a NUL in the address (%00) cannot name a file (resolve() raises)
+            return None
         file = self.root.joinpath(*parts).resolve()
         # The resolved path is checked too: on Windows a short name (CLAUDE~1) or a link reaches a
         # dot folder that the address never names.

@@ -156,14 +156,24 @@ class SplitTest(unittest.TestCase):
         original = split.WAIT_SECONDS
         split.WAIT_SECONDS = 0.3
         self.addCleanup(setattr, split, "WAIT_SECONDS", original)
-        body = b"".join(
-            remote(
-                {"REQUEST_METHOD": "GET", "PATH_INFO": "/val/", "wsgi.input": io.BytesIO()},
-                lambda status, headers, exc_info=None: said.update(status=status),
-            )
-        )
+
+        def ask(**environ):
+            return b"".join(
+                remote(
+                    {"REQUEST_METHOD": "GET", "PATH_INFO": "/val/", "wsgi.input": io.BytesIO(), **environ},
+                    lambda status, headers, exc_info=None: said.update(status=status, headers=dict(headers)),
+                )
+            ).decode()
+
+        body = ask()  # a script's call: two words
         self.assertEqual(said["status"], "503 Service Unavailable")
-        self.assertIn("再起動中".encode(), body)
+        self.assertEqual(said["headers"]["Retry-After"], "30")
+        self.assertEqual(body, "Service Unavailable")
+        # a browser: the page in the visitor's language (it was Japanese for everyone)
+        body = ask(HTTP_ACCEPT="text/html", HTTP_COOKIE="lang=en-GB")
+        self.assertIn("Restarting", body)
+        self.assertIn('<html lang="en-GB">', body)
+        self.assertIn("再起動中", ask(HTTP_ACCEPT="text/html", HTTP_COOKIE="lang=ja"))
 
 
 if __name__ == "__main__":

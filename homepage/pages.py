@@ -192,6 +192,49 @@ def owner_page(environ, start_response, state: str, problem: str = "", extra=(),
     )
 
 
+#: The two answers for when something went wrong on our side: (heading, what to do).
+TROUBLE = {
+    "500": (
+        "問題が起きました",
+        "このページを表示する途中で、サーバー側に問題が起きました。少し待ってから、もう一度開いてください。",
+    ),
+    "503": ("ただいま再起動中です", "数十秒で戻ります。少し待ってから、もう一度開いてください。"),
+}
+
+
+def server_error(environ, start_response, code: str = "500", exc_info=None):
+    """500 (a bug: something raised) or 503 (a site's process is restarting), in the visitor's language
+    for browsers and two words for the rest, as not_found. Never cached; 503 says when to come back.
+    exc_info: given when the failure came after the answer had begun (start_response re-raises then)."""
+    status = "500 Internal Server Error" if code == "500" else "503 Service Unavailable"
+    extra = [("Retry-After", "30")] if code == "503" else []
+    if "text/html" not in environ.get("HTTP_ACCEPT", ""):
+        body = status[4:].encode()
+        start_response(
+            status,
+            [
+                ("Content-Type", "text/plain; charset=utf-8"),
+                ("Content-Length", str(len(body))),
+                ("Cache-Control", "no-store"),
+                *extra,
+            ],
+            exc_info,
+        )
+        return [body]
+    lang = i18n.chosen(environ)
+    e = html.escape
+    home = environ.get("homepage.home", "/")
+    heading, lead = (i18n.text(lang, words) for words in TROUBLE[code])
+    main = (
+        f'<p class="date">{e(i18n.text(lang, "エラー {status}", status=code))}</p><h1>{mark(heading, lang)}</h1>'
+        f'<p class="lead">{mark(lead, lang)}</p><p class="go"><a class="back" href="{e(home)}">'
+        f'<span class="arrow-back" aria-hidden="true">←</span>{e(i18n.text(lang, "サイト一覧"))}</a></p>'
+    )
+    body = small_page(lang, home, e(heading), main)
+    start_response(status, [*headers("text/html; charset=utf-8", len(body), "no-store"), *extra], exc_info)
+    return [body]
+
+
 def not_found(environ, start_response, site: str = "", others=()):
     """404: a page in the visitor's language with the way back for browsers, two words for the rest.
     site: the name of the site the address is under (a link to its top comes first).

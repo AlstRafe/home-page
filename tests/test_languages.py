@@ -1,0 +1,265 @@
+"""日本語の漏れ: ko / en-GB / zh-TW で開いた portal のページに日本語（かな、ko と en-GB では漢字も）が出ないこと。
+
+描画したページの見える文字（本文、title・aria-label・placeholder・alt、<title>）を調べる。言語メニューの
+「日本語」「中文（台灣）」はその言語自身の名前なので除く。リリースノートは他言語の用語を引用することがあるので
+（「'政策'·'指令碼'」など）かなだけを見る。ほかに、コードの中の訳す文（text(lang, "…") と say("…")）すべてに
+3 言語の訳があること、sites.toml と changes.json の文がそろっていることも確かめる。"""
+
+from __future__ import annotations
+
+import ast
+import io
+import json
+import re
+import shutil
+import sys
+import tempfile
+import tomllib
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "deploy"))
+from test_health import NOW, history  # noqa: E402
+from test_homepage import PUBLIC, call  # noqa: E402
+
+import homepage  # noqa: E402
+from homepage import health, i18n, server, split  # noqa: E402
+
+OTHERS = ("ko", "en-GB", "zh-TW")
+KANA = re.compile(r"[぀-ヿ]")  # ひらがな・カタカナ（「・」「ー」も）
+HAN = re.compile(r"[㐀-鿿]")
+MENU_NAMES = ("日本語", "中文（台灣）")
+
+
+class Visible(HTMLParser):
+    """The text a visitor reads: the body's words, the attributes read out or shown, and the <title>."""
+
+    ATTRIBUTES = ("title", "aria-label", "placeholder", "alt")
+
+    def __init__(self):
+        super().__init__()
+        self.hidden = 0
+        self.found: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.hidden += 1
+        for name, value in attrs:
+            if value and name in self.ATTRIBUTES:
+                self.found.append(value)
+            if tag == "meta" and name == "content" and value and dict(attrs).get("name") == "description":
+                self.found.append(value)
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.hidden -= 1
+
+    def handle_data(self, data):
+        if not self.hidden and data.strip():
+            self.found.append(data.strip())
+
+
+def leaks(page: str, lang: str, kana_only: bool = False) -> list[str]:
+    reader = Visible()
+    reader.feed(page)
+    bad = []
+    for words in reader.found:
+        for name in MENU_NAMES:
+            words = words.replace(name, "")
+        if KANA.search(words) or (not kana_only and lang != "zh-TW" and HAN.search(words)):
+            bad.append(words)
+    return bad
+
+
+SITES = """
+title = "サイト一覧"
+headline = "Hangar"
+lead = "小さなサイトの入口です。"
+about = "個人の試験的な公開です。"
+points = ["登録不要", "無料"]
+
+[ko]
+title = "사이트 목록"
+lead = "작은 사이트의 입구입니다."
+about = "개인의 시험적인 공개입니다."
+points = ["가입 불필요", "무료"]
+
+[en-GB]
+title = "All sites"
+lead = "The way into a few small sites."
+about = "A personal experiment."
+points = ["No sign-up", "Free"]
+
+[zh-TW]
+title = "網站列表"
+lead = "幾個小網站的入口。"
+about = "個人試驗性公開。"
+points = ["免註冊", "免費"]
+
+[[site]]
+mount = "/infra"
+folder = "Infra Game"
+name = "CoreLab"
+subtitle = "インフラ運用トレーニングゲーム"
+headline = "壊れたサーバーを直す"
+description = "ブラウザの中のターミナルで直すゲームです。"
+facts = [["28", "ミッション"], ["無料", "インストール不要"]]
+icon = "terminal"
+accent = "orange"
+preview = "portal.json"
+search = "/#/ref?q={q}"
+search_hint = "コマンドを検索"
+links = [["ラーニング", "/#/learn"], ["コマンド辞典", "/#/ref"]]
+open = "遊んでみる"
+
+[site.ko]
+subtitle = "인프라 운영 트레이닝 게임"
+headline = "고장 난 서버를 고친다"
+description = "브라우저 속 터미널에서 고치는 게임입니다."
+facts = [["28", "미션"], ["무료", "설치 불필요"]]
+search_hint = "명령어 검색"
+links = ["학습", "명령어 사전"]
+open = "해 보기"
+
+[site.en-GB]
+subtitle = "Infrastructure operations training game"
+headline = "Fix broken servers"
+description = "A game where you fix things in a terminal in your browser."
+facts = [["28", "missions"], ["Free", "Nothing to install"]]
+search_hint = "Search commands"
+links = ["Learning", "Command reference"]
+open = "Try it"
+
+[site.zh-TW]
+subtitle = "基礎架構維運訓練遊戲"
+headline = "修好壞掉的伺服器"
+description = "在瀏覽器裡的終端機修東西的遊戲。"
+facts = [["28", "個任務"], ["免費", "免安裝"]]
+search_hint = "搜尋指令"
+links = ["學習", "指令辭典"]
+open = "試試看"
+"""
+
+PREVIEW = {
+    "title": {"ja": "すぐ遊べるミッション", "ko": "바로 할 수 있는 미션", "en-GB": "Missions", "zh-TW": "馬上玩的任務"},
+    "items": [[{"ja": "ディスクが一杯", "ko": "디스크가 꽉 참", "en-GB": "Disk full", "zh-TW": "磁碟已滿"}, "/#/m/1"]],
+}
+
+
+class LeakTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        game = self.tmp / "Infra Game"
+        game.mkdir()
+        (game / "index.html").write_text("<!doctype html><title>CoreLab</title><p>x</p>", encoding="utf-8")
+        (game / "portal.json").write_text(json.dumps(PREVIEW, ensure_ascii=False), encoding="utf-8")
+        shutil.copy(ROOT / "changes.json", game / "changes.json")
+        self.config = self.tmp / "sites.toml"
+        self.config.write_text(SITES, encoding="utf-8")
+        self.portal = homepage.build(
+            [],
+            allowed_hosts=lambda host: host in ("localhost", PUBLIC),
+            visitor_hosts=lambda host: host == PUBLIC,
+            config=self.config,
+        )
+        data = history(10, down_from=3, unit="homepage.service")
+        data["outages"] = [{"unit": "homepage.service", "start": NOW - 7200, "end": NOW - 6000, "why": "HTTP 502"}]
+        patches = (
+            mock.patch.object(health, "read", return_value=data),
+            mock.patch.object(health.time, "time", return_value=NOW),
+        )
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def check(self, path: str, host: str = PUBLIC, kana_only: bool = False, status: int = 200, app=None):
+        for lang in OTHERS:
+            with self.subTest(path=path, host=host, lang=lang):
+                got, _, page = call(
+                    app or self.portal, path, host=host, HTTP_COOKIE=f"lang={lang}", HTTP_ACCEPT="text/html"
+                )
+                self.assertEqual(got, status)
+                self.assertIn(f'<html lang="{lang}"', page)
+                self.assertEqual(leaks(page, lang, kana_only), [])
+
+    def test_the_list_for_visitors_and_for_the_owner(self):
+        self.check("/")
+        self.check("/", host="localhost")  # the owner's box at the bottom too
+
+    def test_status_and_release_notes(self):
+        self.check("/status")
+        self.check("/changes", kana_only=True)
+        self.check("/changes?kind=fix&site=/infra", kana_only=True)
+
+    def test_error_pages(self):
+        self.check("/nope", status=404)
+        self.check("/infra/nope", status=404)
+
+        def broken(environ, start_response):
+            raise RuntimeError("bug")
+
+        guard = server.Guard(broken)
+        with mock.patch("sys.stderr", io.StringIO()):
+            self.check("/x", app=guard, status=500)
+        remote = split.Remote("/val", 9, None, "s")
+        with mock.patch.object(split, "WAIT_SECONDS", 0.0):
+            self.check("/val/", app=remote, status=503)
+
+    def test_owner_login_page(self):
+        public = server.Public(self.portal, lambda host: host == PUBLIC)
+        self.check("/owner", app=public)
+
+    def test_manifest_is_in_the_language(self):
+        for lang in OTHERS:
+            _, _, body = call(self.portal, "/portal.webmanifest", host=PUBLIC, HTTP_COOKIE=f"lang={lang}")
+            manifest = json.loads(body)
+            words = " ".join(str(manifest.get(key, "")) for key in ("name", "short_name", "description"))
+            self.assertFalse(KANA.search(words), (lang, words))
+
+
+class SourceTests(unittest.TestCase):
+    def test_every_text_in_the_code_has_three_translations(self):
+        """text(lang, "…") / say("…") with Japanese: a missing entry shows Japanese to every visitor."""
+        missing = []
+        for file in sorted((ROOT / "homepage").glob("*.py")):
+            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                if not isinstance(node, ast.Call):
+                    continue
+                name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+                args = node.args[1:2] if name == "text" else node.args[:1] if name == "say" else []
+                for arg in args:
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and KANA.search(arg.value):
+                        if set(i18n.TEXTS.get(arg.value, {})) != set(OTHERS):
+                            missing.append(f"{file.name}:{node.lineno} {arg.value}")
+        self.assertEqual(missing, [])
+
+    def test_sites_toml_has_every_text_in_every_language(self):
+        data = tomllib.loads((ROOT / "sites.toml").read_text(encoding="utf-8"))
+        for lang in OTHERS:
+            for key in homepage.PAGE_TEXTS:
+                if key in data and key != "headline":
+                    self.assertIn(key, data.get(lang, {}), (lang, key))
+            for site in data["site"]:
+                own = site.get(lang, {})
+                for key in homepage.SITE_TEXTS:
+                    if key in site and KANA.search(json.dumps(site[key], ensure_ascii=False)):
+                        self.assertIn(key, own, (site["mount"], lang, key))
+                for key, value in own.items():
+                    self.assertFalse(KANA.search(json.dumps(value, ensure_ascii=False)), (site["mount"], lang, key))
+
+    def test_release_notes_have_every_language_without_japanese(self):
+        for line in json.loads((ROOT / "changes.json").read_text(encoding="utf-8"))["changes"]:
+            for lang in OTHERS:
+                self.assertTrue(line.get(lang), (line["ja"], lang))
+                self.assertFalse(KANA.search(line[lang]), (lang, line[lang]))
+
+
+if __name__ == "__main__":
+    unittest.main()
