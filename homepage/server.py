@@ -34,11 +34,12 @@ import sys
 import threading
 import time
 import tomllib
+import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
-from homepage import CONFIG, MOUNT, OWNER_KEY, PACKAGE, VISITOR_KEY, App, build, ops, owner_page, split
+from homepage import CONFIG, MOUNT, OWNER_KEY, PACKAGE, VISITOR_KEY, App, build, ops, owner_page, pages, split
 from homepage.owner import Owner, without_cookie
 
 RESTART_EXIT_CODE = 75
@@ -231,6 +232,26 @@ class Hosts:
     def visitor(self, host: str) -> bool:
         host = host_without_port(host)
         return host in self.public or host.endswith(FUNNEL_SUFFIX)
+
+
+class Guard:
+    """WSGI around everything: a request that raises (a bug in the portal or a site) gets the 500 page in
+    the visitor's language instead of the server's bare English text, and the traceback goes to the log
+    (the VM's journal) with the address, as before."""
+
+    def __init__(self, app):
+        self.app = app
+
+    def __call__(self, environ, start_response):
+        try:
+            return self.app(environ, start_response)
+        except Exception:
+            address = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
+            print(
+                f"{environ.get('REQUEST_METHOD', 'GET')} {address!r} で例外が起きました:", file=sys.stderr, flush=True
+            )
+            traceback.print_exc()
+            return pages.server_error(environ, start_response, "500", sys.exc_info())
 
 
 class Public:
@@ -565,6 +586,7 @@ def main(argv: list[str] | None = None) -> int:
     app = Public(portal, names.visitor, settings.moved_to, Owner())
     if only:
         app = split.FromMain(app, portal, apps, secret)
+    app = Guard(app)
     try:
         return serve(
             app,

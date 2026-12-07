@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from homepage import HOME, OWNER_KEY, VISITOR_KEY, App, status
+from homepage import HOME, OWNER_KEY, VISITOR_KEY, App, pages, status
 
 FOLDER = HOME / "instance"
 KEY = FOLDER / "split.key"
@@ -207,10 +207,7 @@ class Remote:
             )
             answer = connection.getresponse()
         except (OSError, http.client.HTTPException):
-            start_response(
-                "503 Service Unavailable", [("Content-Type", "text/plain; charset=utf-8"), ("Retry-After", "30")]
-            )
-            return ["再起動中です。少し待ってからもう一度開いてください。\n".encode()]
+            return pages.server_error(environ, start_response, "503")  # its process is restarting
         start_response(
             f"{answer.status} {answer.reason}",
             [(name, value) for name, value in answer.getheaders() if name.lower() not in HOP],

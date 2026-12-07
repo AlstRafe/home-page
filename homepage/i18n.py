@@ -55,6 +55,18 @@ TEXTS = {
     "サイトを選んで検索": {"ko": "사이트를 골라 검색", "en-GB": "Pick a site, then search", "zh-TW": "選擇網站後搜尋"},
     "検索する言葉": {"ko": "검색어", "en-GB": "Search words", "zh-TW": "搜尋字詞"},
     "エラー {status}": {"ko": "오류 {status}", "en-GB": "Error {status}", "zh-TW": "錯誤 {status}"},
+    "問題が起きました": {"ko": "문제가 생겼습니다", "en-GB": "Something went wrong", "zh-TW": "發生問題"},
+    "このページを表示する途中で、サーバー側に問題が起きました。少し待ってから、もう一度開いてください。": {
+        "ko": "이 페이지를 표시하는 중에 서버 쪽에서 문제가 생겼습니다. 잠시 후 다시 열어 주세요.",
+        "en-GB": "Something went wrong on our side while showing this page. Please wait a moment and try again.",
+        "zh-TW": "顯示這個頁面時，伺服器端發生了問題。請稍候再重新開啟。",
+    },
+    "ただいま再起動中です": {"ko": "지금 다시 시작하는 중입니다", "en-GB": "Restarting", "zh-TW": "正在重新啟動"},
+    "数十秒で戻ります。少し待ってから、もう一度開いてください。": {
+        "ko": "수십 초 안에 돌아옵니다. 잠시 후 다시 열어 주세요.",
+        "en-GB": "It will be back in under a minute. Please wait a moment and try again.",
+        "zh-TW": "幾十秒內就會恢復。請稍候再重新開啟。",
+    },
     "ページが見つかりません": {"ko": "페이지를 찾을 수 없습니다", "en-GB": "Page not found", "zh-TW": "找不到這個頁面"},
     "アドレスが変わったか、なくなった可能性があります。": {
         "ko": "주소가 바뀌었거나 페이지가 없어졌을 수 있습니다.",
