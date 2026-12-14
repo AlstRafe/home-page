@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from homepage import HOME, OWNER_KEY, VISITOR_KEY, App, pages, status
+from homepage import HOME, OWNER_KEY, VISITOR_KEY, App, ops, pages, status
 
 FOLDER = HOME / "instance"
 KEY = FOLDER / "split.key"
@@ -157,6 +157,13 @@ class Remote:
         status_line, _, body = self._ask("GET", f"/_home/preview?lang={quote(lang)}", {}, None, wait=10.0)
         return json.loads(body) if status_line == 200 else {}
 
+    def ops(self, query: str) -> bytes:
+        """The site's process on itself (``/_ops?site=...``: memory, profile, requests)."""
+        status_line, _, body = self._ask("GET", f"/_home/ops?{query}", {}, None, wait=10.0)
+        if status_line != 200:
+            raise ValueError(f"HTTP {status_line}")
+        return body
+
     def _connect(self, wait: float) -> http.client.HTTPConnection:
         until = time.monotonic() + wait
         while True:
@@ -238,6 +245,11 @@ class FromMain:
             return self.public(environ, start_response)
         if environ.get("PATH_INFO") == "/_home/preview":
             return self._preview(environ, start_response)
+        if environ.get("PATH_INFO") == "/_home/ops":  # the main server checked the maintenance token
+            asked = ops.asked(environ.get("QUERY_STRING", ""))
+            body = ops.report(with_memory=asked["memory"], profile_seconds=asked["profile"], with_diag=False)
+            start_response("200 OK", [("Content-Type", "application/json"), ("Content-Length", str(len(body)))])
+            return [body]
         if flags:
             visitor, _, owner = flags.partition(",")
             environ = dict(

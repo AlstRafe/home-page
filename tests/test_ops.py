@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -56,6 +57,45 @@ class OpsTests(unittest.TestCase):
         self.assertIn("dict", memory["types"])
         self.assertIsInstance(memory["containers"], dict)
 
+    def test_where_the_cpu_goes_on_request(self):
+        stop = threading.Event()
+
+        def burn():
+            while not stop.is_set():
+                sum(range(1000))
+
+        worker = threading.Thread(target=burn, name="burner", daemon=True)
+        worker.start()
+        self.addCleanup(stop.set)
+        status, _, body = call(self.portal, "/_ops?profile=1", host=PUBLIC, HTTP_AUTHORIZATION=f"Bearer {TOKEN}")
+        self.assertEqual(status, 200)
+        found = json.loads(body)["profile"]
+        self.assertGreaterEqual(found["samples"], 10)
+        if Path("/proc/self/task").is_dir():
+            self.assertGreater(found["thread_cpu_seconds"].get("burner", 0), 0.1)
+        self.assertTrue(any("burn" in where for where in found["stacks"]["burner"]))
+
+    def test_odd_query_values_are_ignored(self):
+        self.assertEqual(ops.asked("profile=nan&memory=2"), {"memory": False, "profile": 0.0, "site": ""})
+        self.assertEqual(ops.asked("profile=-5&site=/val/")["site"], "/val")
+        self.assertEqual(ops.asked("profile=x")["profile"], 0.0)
+
+    def test_an_unknown_site_is_404(self):
+        status = call(self.portal, "/_ops?site=/nope", host=PUBLIC, HTTP_AUTHORIZATION=f"Bearer {TOKEN}")[0]
+        self.assertEqual(status, 404)
+
+    def test_requests_are_tallied_by_prefix_and_kind(self):
+        tally = ops.Tally()
+        tally.add({"PATH_INFO": "/val/player/a", "HTTP_USER_AGENT": "Mozilla/5.0 Googlebot"}, 0.5)
+        tally.add({"PATH_INFO": "/val/player/b", "HTTP_USER_AGENT": "Mozilla/5.0 Firefox"}, 0.25)
+        tally.add({"PATH_INFO": "/val/player/c", "HTTP_USER_AGENT": "Mozilla/5.0 Firefox"}, 1.0)
+        rows = tally.report()["by_seconds"]
+        self.assertEqual(rows["person /val/player"], [2, 1.25, 1.0])
+        self.assertEqual(rows["bot /val/player"], [1, 0.5, 0.5])
+        for index in range(ops.TALLY_KEYS + 5):
+            tally.add({"PATH_INFO": f"/scan{index}", "HTTP_USER_AGENT": ""}, 0.0)
+        self.assertLessEqual(len(tally._rows), ops.TALLY_KEYS + 1)
+
     def test_nothing_without_it(self):
         for header in ({}, {"HTTP_AUTHORIZATION": "Bearer wrong"}, {"HTTP_AUTHORIZATION": TOKEN}):
             self.assertEqual(call(self.portal, "/_ops", host=PUBLIC, **header)[0], 404)
@@ -75,6 +115,14 @@ class OpsTests(unittest.TestCase):
 
 
 class DiagTests(unittest.TestCase):
+    def test_the_previous_boot_is_read_once_per_boot(self):
+        kept = {"previous_boot": {"boot_id": "b1", "boots": ["kept"]}}
+        with mock.patch.object(diag, "read", return_value="b1"), mock.patch.object(diag, "run") as run:
+            self.assertEqual(diag.previous_boot(kept), kept["previous_boot"])
+            run.assert_not_called()
+        with mock.patch.object(diag, "read", return_value="b2"), mock.patch.object(diag, "run", return_value="x"):
+            self.assertEqual(diag.previous_boot(kept)["boot_id"], "b2")
+
     def test_databases_names_a_file_that_is_not_sqlite(self):
         folder = Path(tempfile.mkdtemp())
         (folder / "bad.sqlite3").write_bytes(b"not a database at all")

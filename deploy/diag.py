@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import configparser
+import contextlib
 import json
 import os
 import shutil
@@ -115,7 +116,7 @@ def databases(folder: Path = NEWS) -> list[dict]:
             item["head_hex"] = head.hex()
             if item["sqlite_header"]:
                 # immutable: root は -shm などを作らない（作るとサイトの sites アカウントが書けなくなる）
-                with sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True, timeout=5) as db:
+                with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True, timeout=5)) as db:
                     item["quick_check"] = db.execute("PRAGMA quick_check").fetchone()[0]
         except (OSError, sqlite3.Error) as exc:
             item["error"] = f"{type(exc).__name__}: {exc}"
@@ -228,7 +229,13 @@ def system() -> dict:
     knobs["lru_gen/min_ttl_ms"] = read("/sys/kernel/mm/lru_gen/min_ttl_ms")
     knobs["thp"] = read("/sys/kernel/mm/transparent_hugepage/enabled")
     cpu_units = {}
-    for name in UNITS + ("snapd.service", "multipathd.service", "tailscaled.service", "unattended-upgrades.service"):
+    for name in UNITS + (
+        "sites-diag.service",
+        "snapd.service",
+        "multipathd.service",
+        "tailscaled.service",
+        "unattended-upgrades.service",
+    ):
         shown = run("systemctl", "show", name, "-p", "CPUUsageNSec,MemoryCurrent,ActiveState")
         cpu_units[name] = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
     return {
@@ -278,9 +285,16 @@ def guarded(part) -> dict:
 TROUBLE = "Out of memory|oom-kill|Killed process|blocked for more than|hung_task|soft lockup|Kernel panic|BUG:"
 
 
-def previous_boot() -> dict:
-    """The boot before this one: when it started and ended, its kernel trouble lines and its last lines."""
+def previous_boot(previous: dict | None = None) -> dict:
+    """The boot before this one: when it started and ended, its kernel trouble lines and its last lines.
+    It cannot change during a boot, so it is read once per boot (four journal scans every 5 minutes
+    were most of this script's disk reads)."""
+    boot = read("/proc/sys/kernel/random/boot_id")
+    old = (previous or {}).get("previous_boot")
+    if boot and isinstance(old, dict) and old.get("boot_id") == boot:
+        return old
     return {
+        "boot_id": boot,
         "boots": tail(run("journalctl", "--list-boots", "--no-pager"), 3),
         "kernel_trouble": tail(
             run("journalctl", "-b", "-1", "-k", "--grep", TROUBLE, "-o", "short-iso", "--no-pager"), 40
@@ -304,7 +318,7 @@ def collect(previous: dict | None = None) -> dict:
         "failed_units": run("systemctl", "--failed", "--no-legend", "--plain"),
         "errors_24h": tail(run("journalctl", "-p", "err", "--since", "-24h", "-o", "short-iso", "--no-pager"), 120),
         "units": {name: unit(name) for name in UNITS},
-        "previous_boot": previous_boot(),
+        "previous_boot": previous_boot(previous),
         "news_databases": databases(),
         "news_translation": news_translation,
         "watchdog": watchdog(),
