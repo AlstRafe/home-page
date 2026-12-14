@@ -18,7 +18,7 @@
 #   requirements.txt installs the packages first (setup.sh --sync). The collector runs the new code
 #   at its next hour.
 # - Infra Game: static files, served as they are at once.
-# - VAL Tracker: the server sees the new commit in its .git and restarts; a changed requirements.txt
+# - VAL Tracker, Y2 Converter: the server sees the new commit in its .git and restarts; a changed requirements.txt
 #   installs the packages (setup.sh --sync), then the server is started again with them.
 set -euo pipefail
 
@@ -35,7 +35,7 @@ as_site() { runuser -u "$ACCOUNT" -- env HOME="$ROOT" "$@" </dev/null; }
 # The same list as setup.sh's (a repository not cloned yet is skipped: setup.sh --repos clones it).
 repos() {
   printf '%s\t%s\n' home-page "Home Page" news-site "News Site/work/app" infra-game "Infra Game" \
-    valorant-project "VALORANT-Project"
+    valorant-project "VALORANT-Project" y2-converter "y2-converter"
 }
 
 # "name<TAB>commit" for each repository's master on GitHub, over one connection (empty when GitHub

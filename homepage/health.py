@@ -4,7 +4,7 @@ VM の見張り（deploy/watchdog.py、毎分）が各サーバーに答えた�
 ``state/uptime.json`` へ数えている。このページはそれを読んで、サイトごとに「いま」・直近 90 日の帯・30 日の稼働率・
 動いている版（GitHub のコミット）と、2 分以上続いた停止の記録を出す。PC（見張りなし）では「記録なし」になる。
 
-サーバーの割り当て: News Site・VAL Tracker は別のプロセス（homepage-news / homepage-val、homepage/split.py）、
+サーバーの割り当て: News Site・VAL Tracker・Y2 Converter は別のプロセス（homepage-news / -val / -y2、homepage/split.py）、
 サイト一覧・CoreLab・同じプロセスの Python サイトは homepage.service。後者はこのページを返している時点で動いている。
 """
 

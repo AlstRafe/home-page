@@ -130,5 +130,5 @@ News Site へ渡したパッチの控えは `patches/` にある（どれも取�
 
 ## 今後の候補
 
-- サイトを足したら og.png（一覧のプレビュー画像。いまは大きな見出しの下に NewsBridge・CoreLab・VAL Tracker の 3 列）も作り直す
+- サイトを足したら og.png（一覧のプレビュー画像。いまは大きな見出しの下に NewsBridge・CoreLab・VAL Tracker・Y2 Converter の 4 列）も作り直す
 - 区画の大きな見出しは `headline`、数字の事実は `facts`、黒い面は `dark = true`（どれも 4 言語。決まりは docs/CONVENTIONS.md の「デザインの共通トークン」）

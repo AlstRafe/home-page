@@ -4,26 +4,26 @@
 
 title = "サイト一覧"
 headline = "Hangar"
-lead = "ニュースの読み比べ、インフラ障害の練習、VALORANT の戦績。ひとりで作って、気づいたところから直しています。どれも登録なしで使えます。"
+lead = "ニュースの読み比べ、インフラ障害の練習、VALORANT の戦績、YouTube の MP3・MP4 変換。ひとりで作って、気づいたところから直しています。どれも登録なしで使えます。"
 about = "どのサイトも個人が試験的に公開しているもので、内容や公開は予告なく変わることがあります。"
 
 # ほかの言語（訪問者が右上のメニューで選ぶ。ない項目は日本語のまま）。各サイトの [site.ko] なども同じ形。
 [ko]
 title = "사이트 목록"
 headline = "Hangar"
-lead = "뉴스 비교 읽기, 인프라 장애 연습, VALORANT 전적. 혼자 만들고, 눈에 띄는 곳부터 고치고 있습니다. 모두 가입 없이 쓸 수 있습니다."
+lead = "뉴스 비교 읽기, 인프라 장애 연습, VALORANT 전적, YouTube MP3·MP4 변환. 혼자 만들고, 눈에 띄는 곳부터 고치고 있습니다. 모두 가입 없이 쓸 수 있습니다."
 about = "모든 사이트는 개인이 시험적으로 공개하는 것으로, 내용과 공개 여부는 예고 없이 바뀔 수 있습니다."
 
 [en-GB]
 title = "All sites"
 headline = "Hangar"
-lead = "A news reader that puts outlets side by side, a game for practising on broken servers, and a VALORANT stats tracker. One person builds them and fixes things as they turn up. None of them needs an account."
+lead = "A news reader that puts outlets side by side, a game for practising on broken servers, a VALORANT stats tracker and a YouTube to MP3 and MP4 converter. One person builds them and fixes things as they turn up. None of them needs an account."
 about = "Every site here is a personal experiment; content and availability may change without notice."
 
 [zh-TW]
 title = "網站列表"
 headline = "Hangar"
-lead = "新聞比較閱讀、基礎架構故障練習、VALORANT 戰績。一個人做的，發現問題就修。全部不用註冊。"
+lead = "新聞比較閱讀、基礎架構故障練習、VALORANT 戰績、YouTube 轉 MP3 與 MP4。一個人做的，發現問題就修。全部不用註冊。"
 about = "每個網站都是個人試驗性公開的，內容與公開狀態可能隨時變更，恕不另行通知。"
 
 # サーバー（launcher.py が起動）。ここと Python サイトの指定を変えると、サーバーが自動で再起動します。
@@ -164,3 +164,33 @@ subtitle = "VALORANT 戰績查詢"
 description = "輸入 Riot ID（名稱#標籤），就會列出牌位、近期對戰、各特務與各地圖的戰績。讀過的對戰都會保留，所以也看得到生涯數字。另有排行榜、更新說明與賽事賽程。"
 search_hint = "Riot ID（名稱#標籤）"
 links = ["排行榜", "特務", "更新說明", "電競", "工具"]
+
+[[site]]
+mount = "/y2"
+python = "../y2-converter"
+entry = "y2conv.hosting:site" # 名前と副題は Y2 Converter 側が返す
+description = "YouTube の動画のリンクから、MP3（最大 320 kbps）か MP4（再エンコードなし、最大 8K）を作ります。変換はこの VM で 1 件ずつ行い、ファイルは 30 分で消えます。自分の動画か、許可された動画だけに使ってください。"
+icon = "music"
+accent = "teal"
+home_link = "own"
+search = "/?url={q}" # 欄に貼ったリンクを開いてすぐ読み込む
+search_hint = "YouTube のリンクを貼る"
+links = [["リリースノート", "/changes"]]
+
+[site.ko]
+subtitle = "YouTube를 MP3·MP4로"
+description = "YouTube 동영상 링크로 MP3(최대 320 kbps)나 MP4(재인코딩 없이, 최대 8K)를 만듭니다. 변환은 이 VM에서 1건씩 하며, 파일은 30분 뒤에 지워집니다. 본인의 동영상이나 허락받은 동영상에만 사용해 주세요."
+search_hint = "YouTube 링크 붙여 넣기"
+links = ["릴리스 노트"]
+
+[site.en-GB]
+subtitle = "YouTube to MP3 and MP4"
+description = "Turns a YouTube link into an MP3 (up to 320 kbps) or an MP4 without re-encoding (up to 8K). This VM converts one video at a time and deletes the file after 30 minutes. Use it only for your own videos or ones you have permission to download."
+search_hint = "Paste a YouTube link"
+links = ["Release notes"]
+
+[site.zh-TW]
+subtitle = "YouTube 轉 MP3、MP4"
+description = "用 YouTube 影片的連結製作 MP3（最高 320 kbps）或 MP4（不重新編碼，最高 8K）。這台 VM 一次轉換 1 件，檔案 30 分鐘後刪除。請只用於自己的影片或已獲許可的影片。"
+search_hint = "貼上 YouTube 連結"
+links = ["版本資訊"]

@@ -147,6 +147,7 @@ def step(state: dict, now: float, age: float | None, deploying: bool, problem: s
 SITES = {
     "homepage-news.service": "http://127.0.0.1:5001/robots.txt",
     "homepage-val.service": "http://127.0.0.1:5002/robots.txt",
+    "homepage-y2.service": "http://127.0.0.1:5003/robots.txt",
 }
 
 

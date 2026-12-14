@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sets this Linux server up as the server of the sites: Home Page (the site list and the server
-# itself), News Site under /news, Infra Game (CoreLab) under /infra and VAL Tracker under /val, each
+# itself), News Site under /news, Infra Game (CoreLab) under /infra, VAL Tracker under /val and Y2 Converter
+# under /y2, each
 # cloned from its GitHub repository, served on https://<this machine>.<tailnet>.ts.net/ through
 # Tailscale Funnel, or straight from this machine on its own DuckDNS name (--direct).
 #
@@ -20,6 +21,7 @@
 # Safe to run again: whatever is in place already is kept. Ubuntu 22.04 or newer.
 # Layout (the same relative places as on the PC, so sites.toml works as it is):
 #   /srv/sites/Home Page   /srv/sites/News Site/work/app   /srv/sites/Infra Game   /srv/sites/VALORANT-Project
+#   /srv/sites/y2-converter   /srv/sites/ffmpeg (Y2 Converter's ffmpeg and ffprobe; current -> the newest release)
 #   /srv/sites/venv (Python packages; a link to venv-<Python version>)   /srv/sites/python (Python itself)
 #   /srv/sites/state   /srv/sites/backup
 set -euo pipefail
@@ -45,6 +47,8 @@ declare -A UV_SHA256=(
 )
 PYTHONS="$ROOT/python"
 CADDY=2.11.9
+FFMPEG_BUILDS=https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download
+FFMPEG_DAYS=7
 # Set when the running server has to start again to load what was put in place (reload_server).
 LOAD_AGAIN=""
 export PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
@@ -52,7 +56,15 @@ export PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
 # GitHub repository <TAB> folder under /srv/sites (the same list is in update.sh)
 repos() {
   printf '%s\t%s\n' home-page "Home Page" news-site "News Site/work/app" infra-game "Infra Game" \
-    valorant-project "VALORANT-Project"
+    valorant-project "VALORANT-Project" y2-converter "y2-converter"
+}
+
+# The site processes (homepage/split.py) and where each answers once it is up: "unit<TAB>port/mount/<TAB>folder".
+# A site whose repository is not cloned yet has nothing to answer with, so it is not waited for.
+SITE_UNITS=(homepage.service homepage-news.service homepage-val.service homepage-y2.service)
+site_ports() {
+  printf '%s\t%s\t%s\n' homepage.service 5000/ "Home Page" homepage-news.service 5001/news/ "News Site/work/app" \
+    homepage-val.service 5002/val/ "VALORANT-Project" homepage-y2.service 5003/y2/ "y2-converter"
 }
 
 as_site() { runuser -u "$ACCOUNT" -- env HOME="$ROOT" PYTHON_KEYRING_BACKEND="$PYTHON_KEYRING_BACKEND" "$@" </dev/null; }
@@ -148,12 +160,17 @@ make_keys() {
   chmod 600 "$config"
 }
 
-# Clones one repository. 1: GitHub does not take its deploy key (not registered yet); 2: the clone failed.
+# Clones one repository: with its deploy key, or over HTTPS when the repository is public (all of them since
+# 2026-11-16, so a new one needs no key). 1: GitHub gives it neither way (no key registered, not public, or no
+# master yet); 2: the clone failed.
 clone_repo() {
-  local name="$1" dir="$2"
-  as_site timeout 30 git ls-remote -q "git@github-$name:$OWNER/$name.git" HEAD >/dev/null 2>&1 || return 1
+  local name="$1" dir="$2" url="git@github-$1:$OWNER/$1.git"
+  if ! as_site timeout 30 git ls-remote -q --exit-code "$url" refs/heads/master >/dev/null 2>&1; then
+    url="https://github.com/$OWNER/$name.git"
+    as_site timeout 30 git ls-remote -q --exit-code "$url" refs/heads/master >/dev/null 2>&1 || return 1
+  fi
   install -d -o "$ACCOUNT" -g "$ACCOUNT" "$(dirname "$ROOT/$dir")" || return 2
-  as_site git clone -q -b master "git@github-$name:$OWNER/$name.git" "$ROOT/$dir" || return 2
+  as_site git clone -q -b master "$url" "$ROOT/$dir" || return 2
   rm -f "$NOTES/deploy-key-$name.txt"
   echo "$dir: 取得しました"
   LOAD_AGAIN=1
@@ -248,14 +265,15 @@ fill_venv() {
     as_site "$venv/bin/python" -m pip install -q --upgrade "${PACKAGES[@]}" "${wanted[@]}"
 }
 
-# Each server process answers on its own port (homepage/split.py): the portal, News Site, VAL Tracker.
+# Each server process answers on its own port (homepage/split.py): the portal, News Site, VAL Tracker, Y2 Converter.
 servers_answer() {
-  local _ path
+  local _ _unit path dir
   for _ in $(seq 100); do
     sleep 3
-    for path in 5000/ 5001/news/ 5002/val/; do
+    while IFS=$'\t' read -r _unit path dir; do
+      [ -d "$ROOT/$dir/.git" ] || continue
       curl -fs -o /dev/null -m 60 "http://127.0.0.1:$path" || continue 2
-    done
+    done < <(site_ports)
     return 0
   done
   return 1
@@ -292,7 +310,7 @@ switch_python() {
       rm -f "$STATE/python-switching"
       return 0
     fi
-    systemctl restart homepage.service homepage-news.service homepage-val.service sites-keepalive.service
+    systemctl restart "${SITE_UNITS[@]}" sites-keepalive.service
   fi
   if servers_answer; then
     echo "Python $PYTHON に切り替えました（前の venv: ${old:-なし}）"
@@ -304,12 +322,12 @@ switch_python() {
   fi
   {
     printf '%s\nPython %s で答えないサーバーがあるので %s に戻しました\n' "$PYTHON" "$PYTHON" "$old"
-    journalctl -u homepage -u homepage-news -u homepage-val -n 40 --no-pager -o cat 2>/dev/null
+    journalctl -u homepage -u homepage-news -u homepage-val -u homepage-y2 -n 40 --no-pager -o cat 2>/dev/null
   } > "$STATE/python-failed"
   if [ -n "$old" ] && [ -d "$old" ]; then
     ln -sfn "$(basename "$old")" "$ROOT/venv.new" && mv -Tf "$ROOT/venv.new" "$VENV"
     rm -f "$STATE/requirements"
-    systemctl restart homepage.service homepage-news.service homepage-val.service sites-keepalive.service
+    systemctl restart "${SITE_UNITS[@]}" sites-keepalive.service
     rm -rf "$new"
   fi
   rm -f "$STATE/python-switching"
@@ -335,7 +353,7 @@ install_python_packages() {
 # itself, possibly before its new packages are in): after a new repository or new packages, start it again.
 reload_server() {
   if [ -n "$LOAD_AGAIN" ] && systemctl is-active --quiet homepage.service; then
-    systemctl restart homepage.service homepage-news.service homepage-val.service
+    systemctl restart "${SITE_UNITS[@]}"
     echo "サーバーを再起動しました（新しいリポジトリかパッケージを読み込むため）"
   fi
   LOAD_AGAIN=""
@@ -368,7 +386,7 @@ install_units() {
     install -m 644 "$unit" /etc/systemd/system/
   done
   systemctl daemon-reload
-  systemctl enable --now homepage.service homepage-news.service homepage-val.service sites-keepalive.service \
+  systemctl enable --now "${SITE_UNITS[@]}" sites-keepalive.service \
     sites-update.timer news-collector.timer sites-backup.timer sites-duckdns.timer sites-diag.timer sites-watchdog.timer sites-tune.service
   units_stamp > "$STATE/units"
 }
@@ -381,7 +399,7 @@ sync_changes() {
   if [ "$(cat "$STATE/units" 2>/dev/null)" != "$(units_stamp)" ]; then
     # Only the services whose own unit changed start again (a new timer must not take the sites down).
     local unit restart=()
-    for unit in homepage.service homepage-news.service homepage-val.service sites-keepalive.service; do
+    for unit in "${SITE_UNITS[@]}" sites-keepalive.service; do
       cmp -s "$ROOT/Home Page/deploy/systemd/$unit" "/etc/systemd/system/$unit" || restart+=("$unit")
     done
     install_units
@@ -403,6 +421,7 @@ sync_changes() {
     systemctl reload caddy || systemctl restart caddy
   fi
   upgrade_caddy || true
+  install_ffmpeg || true
 }
 
 direct_domain() {
@@ -480,6 +499,62 @@ upgrade_caddy() {
   apt-get -o DPkg::Lock::Timeout=600 install -y -q --allow-downgrades -o Dpkg::Options::=--force-confold "caddy=$before"
   systemctl restart caddy
   return 1
+}
+
+# Y2 Converter's ffmpeg and ffprobe: the newest numbered release from yt-dlp's own builds (what yt-dlp is tested
+# with; Ubuntu 24.04's apt has 6.1), checked against the release's sha256 list. Looked at once a week; a new
+# version goes to $ROOT/ffmpeg/<version> and $ROOT/ffmpeg/current points at it (homepage-y2.service reads it there).
+# If there is none yet and GitHub cannot be reached, Ubuntu's apt one is linked as current instead.
+install_ffmpeg() {
+  local dir="$ROOT/ffmpeg" arch file sum version tmp found old
+  [ -d "$ROOT/y2-converter/.git" ] || return 0  # only Y2 Converter uses it
+  if [ -x "$dir/current/ffmpeg" ] && [ -n "$(find "$STATE/ffmpeg" -mtime -"$FFMPEG_DAYS" 2>/dev/null)" ]; then
+    return 0
+  fi
+  case "$(uname -m)" in
+    x86_64) arch=linux64 ;;
+    aarch64) arch=linuxarm64 ;;
+    *) arch="" ;;
+  esac
+  install -d -m 755 "$dir"
+  tmp="$(mktemp -d)"
+  if [ -n "$arch" ] && curl -fsSL -m 60 -o "$tmp/sums" "$FFMPEG_BUILDS/checksums.sha256"; then
+    # "<sha256>  ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz" (not the daily master build)
+    file="$(awk '{print $2}' "$tmp/sums" | grep -E "^ffmpeg-n[0-9.]+-latest-$arch-gpl-[0-9.]+\.tar\.xz$" | sort -V | tail -n 1 || true)"
+    sum="$(awk -v f="$file" '$2 == f {print $1}' "$tmp/sums")"
+    version="$(sed -n 's/^ffmpeg-n\([0-9.]*\)-.*/\1/p' <<< "$file")"
+    if [ -n "$version" ] && [ ! -x "$dir/$version/ffmpeg" ]; then
+      say "ffmpeg $version"
+      if curl -fsSL -m 600 -o "$tmp/ffmpeg.tar.xz" "$FFMPEG_BUILDS/$file" &&
+        [ "$(sha256sum "$tmp/ffmpeg.tar.xz" | cut -d' ' -f1)" = "$sum" ] &&
+        mkdir "$tmp/x" && nice -n 19 tar -xJf "$tmp/ffmpeg.tar.xz" -C "$tmp/x"; then
+        found="$(dirname "$(find "$tmp/x" -path '*/bin/ffmpeg' -type f | head -n 1)")"
+        if [ -x "$found/ffmpeg" ] && [ -x "$found/ffprobe" ] && "$found/ffmpeg" -hide_banner -version >/dev/null; then
+          install -d -m 755 "$dir/$version"
+          install -m 755 "$found/ffmpeg" "$found/ffprobe" "$dir/$version/"
+        fi
+      else
+        echo "ffmpeg $version を取れませんでした（次の週にもう一度）" >&2
+      fi
+    fi
+    if [ -n "$version" ] && [ -x "$dir/$version/ffmpeg" ]; then
+      old="$(readlink "$dir/current" 2>/dev/null || true)"
+      ln -sfn "$version" "$dir/current.new" && mv -Tf "$dir/current.new" "$dir/current"
+      for found in "$dir"/*/; do  # the one before is kept to go back to by hand; older ones go
+        found="$(basename "$found")"
+        [ "$found" = "$version" ] || [ "$found" = "$old" ] || [ "$found" = apt ] || rm -rf "${dir:?}/$found"
+      done
+    fi
+  fi
+  rm -rf "$tmp"
+  if [ ! -x "$dir/current/ffmpeg" ]; then  # GitHub not reachable the first time: Ubuntu's, until next week
+    command -v ffmpeg >/dev/null || apt-get -o DPkg::Lock::Timeout=600 install -y -q ffmpeg || return 1
+    install -d -m 755 "$dir/apt"
+    ln -sfn "$(command -v ffmpeg)" "$dir/apt/ffmpeg"
+    ln -sfn "$(command -v ffprobe)" "$dir/apt/ffprobe"
+    ln -sfn apt "$dir/current.new" && mv -Tf "$dir/current.new" "$dir/current"
+  fi
+  touch "$STATE/ffmpeg"
 }
 
 # Oracle's Ubuntu images let in port 22 only (iptables, saved in /etc/iptables/rules.v4): 80 (the
@@ -625,7 +700,7 @@ main() {
   [ "$(id -u)" = 0 ] || { echo "sudo bash $0 で実行してください" >&2; exit 1; }
   case "${1:-}" in
     --units) install_units; return ;;
-    --repos) make_keys; clone_repos; install_python_packages; reload_server; return ;;
+    --repos) make_keys; clone_repos; install_python_packages; install_ffmpeg || true; reload_server; return ;;
     --funnel) publish; return ;;
     --direct) direct "${2:-}"; return ;;
     --owner) owner_password "${2:-}"; return ;;
@@ -641,6 +716,7 @@ main() {
   clone_repos
   say "Python の環境"
   install_python_packages
+  install_ffmpeg || true
   write_version
   reload_server  # a run again on a machine that serves already; the first time, install_units starts it
   install_units
