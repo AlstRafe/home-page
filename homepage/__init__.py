@@ -476,13 +476,19 @@ class Portal:
                     return not_found(environ, start_response)
                 if path == site.mount:
                     return web.redirect(start_response, outer + site.mount + "/", environ)
-                if crawlers.blocked(dict(environ, SCRIPT_NAME=outer), self.disallow.get(site.mount)):
+                client = crawlers.kind(environ.get("HTTP_USER_AGENT", ""))
+                if crawlers.blocked(dict(environ, SCRIPT_NAME=outer), self.disallow.get(site.mount), client):
                     return web.plain(start_response, "403 Forbidden", b"Disallowed for crawlers by /robots.txt\n")
                 environ = dict(
                     environ,
                     SCRIPT_NAME=outer + site.mount,
                     PATH_INFO=path[len(site.mount) :],
-                    **{"homepage.home": outer + "/", "homepage.site": site.say(i18n.chosen(environ), "name")},
+                    **{
+                        "homepage.home": outer + "/",
+                        "homepage.site": site.say(i18n.chosen(environ), "name"),
+                        # crawler / preview / script / person: a site can spare a crawler its costly work
+                        "homepage.client": client,
+                    },
                 )
                 return site.app(environ, start_response)
         if path in OWN:

@@ -124,6 +124,82 @@ class DiagTests(unittest.TestCase):
         with mock.patch.object(diag, "read", return_value="b2"), mock.patch.object(diag, "run", return_value="x"):
             self.assertEqual(diag.previous_boot(kept)["boot_id"], "b2")
 
+    def test_the_journal_is_read_from_the_last_cursor_only(self):
+        now = 1_800_000_000.0
+        stamp = diag.time.strftime("%Y-%m-%dT%H:%M:%S+00:00", diag.time.gmtime(now - 60))
+        old_line = diag.time.strftime("%Y-%m-%dT%H:%M:%S+00:00", diag.time.gmtime(now - 2 * 86400)) + " h x: old"
+        previous = {
+            "journal_cursor": "c1",
+            "units": {"caddy.service": {"journal": [old_line, f"{stamp} h caddy[1]: kept"]}},
+            "errors_24h": [f"{stamp} h sshd[2]: kept error"],
+        }
+        asked = []
+
+        def read(where, keep):
+            asked.append(where)
+            keep(
+                {
+                    "__REALTIME_TIMESTAMP": str(int(now * 1e6)),
+                    "_SYSTEMD_UNIT": "caddy.service",
+                    "PRIORITY": "3",
+                    "MESSAGE": "new",
+                    "_HOSTNAME": "h",
+                    "SYSLOG_IDENTIFIER": "caddy",
+                    "_PID": "1",
+                }
+            )
+            keep(
+                {
+                    "__REALTIME_TIMESTAMP": str(int(now * 1e6)),
+                    "UNIT": "homepage.service",
+                    "PRIORITY": "6",
+                    "MESSAGE": [83, 116, 97, 114, 116, 101, 100],
+                    "_HOSTNAME": "h",
+                    "SYSLOG_IDENTIFIER": "systemd",
+                }
+            )
+            return "c2"
+
+        with mock.patch.object(diag, "_read_journal", side_effect=read):
+            found = diag.journal(previous, now)
+        self.assertEqual(asked, ["--after-cursor=c1"])
+        self.assertEqual(found["journal_cursor"], "c2")
+        caddy = found["units"]["caddy.service"]
+        self.assertEqual([line.rsplit(": ", 1)[1] for line in caddy], ["kept", "new"], "a line older than a day goes")
+        self.assertTrue(found["units"]["homepage.service"][0].endswith("systemd: Started"))
+        self.assertEqual(len(found["errors_24h"]), 2)
+
+    def test_a_lost_cursor_reads_the_day_again(self):
+        answers = iter([None, ""])
+        with mock.patch.object(diag, "_read_journal", side_effect=lambda where, keep: next(answers)) as read:
+            found = diag.journal({"journal_cursor": "gone", "errors_24h": ["2000-01-01T00:00:00 stale"]})
+        self.assertEqual([call.args[0] for call in read.call_args_list], ["--after-cursor=gone", "--since=-24h"])
+        self.assertEqual(found["errors_24h"], [])
+        self.assertEqual(found["journal_cursor"], "gone", "no entries: the cursor stays")
+
+    @unittest.skipIf(sys.platform == "win32", "a shell script stands in for journalctl")
+    def test_journalctl_output_is_streamed_with_its_cursor(self):
+        folder = Path(tempfile.mkdtemp())
+        fake = folder / "journalctl"
+        fake.write_text(
+            '#!/bin/sh\necho \'{"MESSAGE":"a"}\'\necho \'not json\'\necho \'{"MESSAGE":"b"}\'\n'
+            "echo '-- cursor: s=1;i=2'\n",
+            encoding="utf-8",
+        )
+        fake.chmod(0o755)
+        seen = []
+        with mock.patch.dict(diag.os.environ, {"PATH": f"{folder}{diag.os.pathsep}{diag.os.environ['PATH']}"}):
+            cursor = diag._read_journal("--since=-24h", seen.append)
+        self.assertEqual(cursor, "s=1;i=2")
+        self.assertEqual([entry["MESSAGE"] for entry in seen], ["a", "b"])
+
+    def test_snaps_are_read_from_their_folders(self):
+        folder = Path(tempfile.mkdtemp())
+        (folder / "core18" / "3267").mkdir(parents=True)
+        (folder / "core18" / "current").symlink_to("3267")
+        (folder / "bin").mkdir()
+        self.assertEqual(diag.snaps(folder), ["core18 3267"])
+
     def test_databases_names_a_file_that_is_not_sqlite(self):
         folder = Path(tempfile.mkdtemp())
         (folder / "bad.sqlite3").write_bytes(b"not a database at all")

@@ -404,6 +404,16 @@ name = "Gone"
         self.assertEqual(call(self.portal, "/news/a/1", HTTP_USER_AGENT=crawler)[0], 200, "pages it may read")
         self.assertEqual(call(self.portal, "/news/api/articles", HTTP_USER_AGENT="Discordbot/2.0")[0], 200)
         self.assertEqual(call(self.portal, "/news/api/articles")[0], 200, "a person's browser is never blocked")
+        seen = {}
+
+        def site(environ, start_response):
+            seen["client"] = environ.get("homepage.client")
+            start_response("200 OK", [("Content-Type", "text/plain")])
+            return [b""]
+
+        portal = homepage.build([homepage.App("x", "/x", site, "X")], config=self.config)
+        call(portal, "/x/p", HTTP_USER_AGENT=crawler)
+        self.assertEqual(seen["client"], "crawler", "the site is told who asks")
 
     def test_an_app_missing_from_sites_toml_is_still_served_and_one_not_provided_is_left_out(self):
         self.write('[[site]]\nmount = "/infra"\nfolder = "Infra Game"\nname = "CoreLab"\n')

@@ -36,8 +36,9 @@ TOKEN_FILE = STATE / "ops-token.sha256"
 DIAG = STATE / "diag.json"
 #: An answer at most this big (the journal parts are cut by diag.py already).
 MAX_BYTES = 2 * 1024 * 1024
-#: ``profile=N`` samples the stacks this often (a sample costs ~0.1 ms of the GIL per thread).
-SAMPLE_SECONDS = 0.02
+#: ``profile=N`` samples the stacks this often. The sampling thread's own CPU is reported apart
+#: ("(profile)"), so the numbers of the others are theirs.
+SAMPLE_SECONDS = 0.05
 PROFILE_LIMIT = 60
 #: Kernel clock ticks per second, for /proc/<pid>/task/<tid>/stat's utime and stime.
 TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
@@ -180,14 +181,18 @@ def _thread_ticks() -> dict[int, int]:
     return found
 
 
-def _where(frame, depth: int = 6) -> str:
-    """A stack as ``file:function:line`` from the innermost frame outwards, ``depth`` frames."""
+def _where(frame, depth: int = 6) -> tuple:
+    """A stack from the innermost frame outwards, ``depth`` frames, as (code, line) pairs: cheap to take
+    50 times a second for every thread; ``_say`` makes it text once, at the end."""
     parts = []
     while frame is not None and len(parts) < depth:
-        code = frame.f_code
-        parts.append(f"{Path(code.co_filename).stem}:{code.co_name}:{frame.f_lineno}")
+        parts.append((frame.f_code, frame.f_lineno))
         frame = frame.f_back
-    return " < ".join(parts)
+    return tuple(parts)
+
+
+def _say(where: tuple) -> str:
+    return " < ".join(f"{Path(code.co_filename).stem}:{code.co_name}:{line}" for code, line in where)
 
 
 def profile(seconds: float) -> dict:
@@ -213,6 +218,7 @@ def profile(seconds: float) -> dict:
         names.setdefault(thread.ident, thread.name)
         if thread.native_id:
             natives.setdefault(thread.native_id, thread.name)
+    natives[threading.get_native_id()] = "(profile)"
     cpu: Counter = Counter()
     for tid, ticks in after.items():
         cpu[natives.get(tid, f"tid {tid}")] += (ticks - before.get(tid, 0)) / TICKS
@@ -222,7 +228,7 @@ def profile(seconds: float) -> dict:
         "samples": samples,
         "thread_cpu_seconds": {name: round(used, 2) for name, used in cpu.most_common() if used > 0},
         "stacks": {
-            name: {where: count for where, count in found.most_common(5)}
+            name: {_say(where): count for where, count in found.most_common(5)}
             for name, found in sorted(stacks.items(), key=lambda item: -cpu.get(item[0], 0))
             if not cpu or cpu.get(name, 0) > 0 or name.startswith(("waitress", "summaries", "activity", "archive"))
         },

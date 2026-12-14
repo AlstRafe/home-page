@@ -63,4 +63,9 @@ for unit in ModemManager.service fwupd.service fwupd-refresh.timer udisks2.servi
     systemctl mask "$unit" >/dev/null 2>&1 && echo "$unit を止めました"
   fi
 done
+# snapd refreshes snaps (and itself) whenever it likes, 4 times a day, each a few minutes at full CPU: once
+# a week, Sunday 03:00-04:00 JST (the VM's clock is UTC). The Oracle agent stays held as it was.
+if command -v snap >/dev/null 2>&1 && [ "$(snap get system refresh.timer 2>/dev/null)" != "sat,18:00-19:00" ]; then
+  snap set system refresh.timer=sat,18:00-19:00 && echo "snap の更新: 週 1 回（日曜 03:00 JST）"
+fi
 exit 0
