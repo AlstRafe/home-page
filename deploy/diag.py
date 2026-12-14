@@ -4,7 +4,7 @@ of the News Site settings it names the translation provider and whether a key is
 Once an hour it also asks Azure Translator whether the stored key is accepted (an empty text, which is
 not charged) and keeps only the HTTP status and Azure's numeric error code.
 
-    python3 diag.py [OUT]      (default /srv/sites/state/diag.json, readable by the sites account)
+    /srv/sites/python/python3 diag.py [OUT]      (default /srv/sites/state/diag.json, readable by the sites account)
 """
 
 from __future__ import annotations
@@ -304,6 +304,27 @@ def previous_boot(previous: dict | None = None) -> dict:
     }
 
 
+def versions() -> dict:
+    """What the VM runs (every part should be the newest release) and how the last Python/Caddy switch went."""
+    os_name = next(
+        (
+            line.split("=", 1)[1].strip('"')
+            for line in read("/etc/os-release").splitlines()
+            if line.startswith("PRETTY_NAME=")
+        ),
+        "",
+    )
+    return {
+        "os": os_name,
+        "python_sites": run(str(ROOT / "venv" / "bin" / "python"), "--version"),
+        "python_venv": os.path.realpath(ROOT / "venv"),
+        "python_system": run("/usr/bin/python3", "--version"),
+        "caddy": run("caddy", "version"),
+        "python_failed": tail(read(str(ROOT / "state" / "python-failed")), 20),
+        "caddy_failed": tail(read(str(ROOT / "state" / "caddy-failed")), 20),
+    }
+
+
 def collect(previous: dict | None = None) -> dict:
     disk = shutil.disk_usage("/")
     news_translation = translation()
@@ -322,6 +343,7 @@ def collect(previous: dict | None = None) -> dict:
         "news_databases": databases(),
         "news_translation": news_translation,
         "watchdog": watchdog(),
+        "versions": guarded(versions),
         "system": guarded(system),
         "backups": [
             f"{p.name} {p.stat().st_size // 1024} KB" for p in sorted((ROOT / "backup").glob("news-instance-*"))[-5:]

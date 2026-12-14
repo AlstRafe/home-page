@@ -111,4 +111,4 @@ livecheck.py             公開アドレスを外から確かめる（GitHub Act
 systemd/                 homepage.service（サーバー: 一覧と /infra）、homepage-news/-val.service（News・VAL を別プロセスで、homepage/split.py）、news-collector.timer（毎時の収集）ほか
 ```
 
-VM の中の配置は PC と同じ並び（`/srv/sites/Home Page`・`/srv/sites/News Site/work/app`・`/srv/sites/Infra Game`・`/srv/sites/VALORANT-Project`）なので、sites.toml はそのまま使える。Python のパッケージは `/srv/sites/venv`、API キーは sites アカウントだけが読めるファイル（keyrings.alt）。
+VM の中の配置は PC と同じ並び（`/srv/sites/Home Page`・`/srv/sites/News Site/work/app`・`/srv/sites/Infra Game`・`/srv/sites/VALORANT-Project`）なので、sites.toml はそのまま使える。Python は uv で入れた最新の CPython（`/srv/sites/python`、版は setup.sh の `PYTHON`。変えて push すると VM が新しい venv を作って切り替え、サーバーが答えなければ自動で元の venv に戻す。結果は /_ops の `versions`）、パッケージは `/srv/sites/venv`（`venv-<版>` へのリンク）、API キーは sites アカウントだけが読めるファイル（keyrings.alt）。

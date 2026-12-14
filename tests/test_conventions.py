@@ -34,6 +34,15 @@ class ConventionsTest(unittest.TestCase):
                 self.assertRegex(version, r"^\d+\.\d+\.\d+$", "pin the exact version")
                 self.assertIn(version, self.guide)
 
+    def test_one_python_everywhere(self):
+        """CI, the VM (deploy/setup.sh PYTHON) and the guide name the same Python."""
+        vm = re.search(r"^PYTHON=(\d+\.\d+)\.\d+$", (ROOT / "deploy" / "setup.sh").read_text("utf-8"), re.M)
+        self.assertIsNotNone(vm)
+        for workflow in (ROOT / ".github" / "workflows").glob("*.yml"):
+            for found in re.findall(r'python-version: "([\d.]+)"', workflow.read_text("utf-8")):
+                self.assertEqual(found, vm[1], workflow.name)
+        self.assertRegex(self.guide, rf"\| Python +\| {re.escape(vm[1])}（{re.escape(vm[0][7:])}）")
+
     def test_links_to_files_of_this_repository_lead_somewhere(self):
         links = re.findall(r"\]\((\.\./[^)#]+)\)", self.guide)
         self.assertTrue(links)

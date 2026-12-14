@@ -32,10 +32,10 @@ concurrency:
 jobs:
   check:
     name: Public pages
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # After a push it first waits until /version.json says the pushed commit is live (the VM pulls
       # master every minute, then restarts into new code), then checks the pages as they are now.
       # Run by hand with site + commit, it confirms another repository's merge is live the same way.
