@@ -58,9 +58,9 @@ def disallowed(target: str, rules) -> bool:
     return False
 
 
-def blocked(environ, rules) -> bool:
-    """A crawler asking for an address the rules disallow."""
-    if not rules or kind(environ.get("HTTP_USER_AGENT", "")) != "crawler":
+def blocked(environ, rules, client: str | None = None) -> bool:
+    """A crawler asking for an address the rules disallow (``client``: ``kind()`` of it, if known already)."""
+    if not rules or (client or kind(environ.get("HTTP_USER_AGENT", ""))) != "crawler":
         return False
     path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
     query = environ.get("QUERY_STRING", "")

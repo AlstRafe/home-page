@@ -21,6 +21,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections import deque
 from pathlib import Path
 
 ROOT = Path("/srv/sites")
@@ -43,6 +44,11 @@ AZURE = "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0
 PROBE_EVERY = 3600
 #: Lines of each journal part kept (newest last).
 LINES = 80
+#: Error lines kept (the last 24 hours).
+ERRORS = 120
+DAY = 86400
+#: Fields journalctl hands over (the rest of each entry is never read).
+FIELDS = "__REALTIME_TIMESTAMP,_SYSTEMD_UNIT,UNIT,PRIORITY,MESSAGE,_HOSTNAME,SYSLOG_IDENTIFIER,_PID"
 
 
 def run(*command: str, timeout: float = 20) -> str:
@@ -72,6 +78,88 @@ def tail(text: str, lines: int = LINES) -> list[str]:
     return text.splitlines()[-lines:]
 
 
+def _line(entry: dict) -> str:
+    """A journal entry as ``journalctl -o short-iso`` prints it."""
+    stamp = int(entry.get("__REALTIME_TIMESTAMP") or 0) / 1e6
+    message = entry.get("MESSAGE")
+    if isinstance(message, list):  # bytes that are not UTF-8 come as a list of numbers
+        message = bytes(value & 0xFF for value in message if isinstance(value, int)).decode("utf-8", "replace")
+    who = entry.get("SYSLOG_IDENTIFIER") or "?"
+    pid = f"[{entry['_PID']}]" if entry.get("_PID") else ""
+    return f"{time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime(stamp))} {entry.get('_HOSTNAME', '')} {who}{pid}: {message}"
+
+
+def _recent(lines: list, keep: int, now: float) -> list[str]:
+    """The last ``keep`` lines of the last 24 hours (each starts with its UTC time)."""
+    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now - DAY))
+    return [line for line in lines if isinstance(line, str) and line[:19] >= since][-keep:]
+
+
+def journal(previous: dict, now: float | None = None) -> dict:
+    """The units' journal lines and the errors of the last 24 hours, reading only what was written since
+    the last run (its cursor): reading 24 hours of the 200 MB journal for each of 10 units every 5 minutes
+    took this script 21 s and held the VM's I/O wait at 60-75 % (2026-12-14). The first run, or one whose
+    cursor is gone (the journal was vacuumed), reads the 24 hours once."""
+    now = time.time() if now is None else now
+    old = previous.get("units") if isinstance(previous.get("units"), dict) else {}
+    cursor = str(previous.get("journal_cursor") or "")
+    for where in ([f"--after-cursor={cursor}"] if cursor else []) + ["--since=-24h"]:
+        fresh = where.startswith("--since")
+        units = {
+            name: deque([] if fresh else (old.get(name) or {}).get("journal") or [], maxlen=LINES) for name in UNITS
+        }
+        errors = deque([] if fresh else previous.get("errors_24h") or [], maxlen=ERRORS)
+
+        def keep(entry: dict, units=units, errors=errors) -> None:
+            line = _line(entry)
+            for name in {entry.get("_SYSTEMD_UNIT"), entry.get("UNIT")} & units.keys():
+                units[name].append(line)
+            if str(entry.get("PRIORITY", "6")).isdigit() and int(entry["PRIORITY"]) <= 3:
+                errors.append(line)
+
+        last = _read_journal(where, keep)
+        if last is not None:
+            return {
+                "units": {name: _recent(list(lines), LINES, now) for name, lines in units.items()},
+                "errors_24h": _recent(list(errors), ERRORS, now),
+                "journal_cursor": last or cursor,
+            }
+    return {"units": {name: [] for name in UNITS}, "errors_24h": [], "journal_cursor": ""}
+
+
+def _read_journal(where: str, keep, timeout: float = 60) -> str | None:
+    """Hand each entry after ``where`` (a cursor or a time) to ``keep`` as it comes; the cursor of the
+    last one ("" when there was none), or None when journalctl refused (a cursor that no longer exists)."""
+    command = ["journalctl", "--no-pager", "-o", "json", f"--output-fields={FIELDS}", "--show-cursor", where]
+    cursor, seen = "", False
+    until = time.monotonic() + timeout
+    try:
+        with subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            encoding="utf-8",
+            errors="replace",
+            start_new_session=True,
+        ) as process:
+            for raw in process.stdout or ():
+                if raw.startswith("-- cursor: "):
+                    cursor = raw[11:].strip()
+                elif raw.startswith("{"):
+                    try:
+                        keep(json.loads(raw))
+                        seen = True
+                    except ValueError:
+                        pass
+                if time.monotonic() > until:  # a part of the journal is better than a run that never ends
+                    os.killpg(process.pid, 9)
+                    break
+            code = process.wait()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return None if code != 0 and not seen else cursor
+
+
 def memory() -> dict:
     found = {}
     try:
@@ -96,9 +184,6 @@ def unit(name: str) -> dict:
             shown.update({k: v.strip() for k, _, v in (s.partition(":") for s in status) if k in ("VmRSS", "VmSwap")})
         except OSError:
             pass
-    shown["journal"] = tail(
-        run("journalctl", "-u", name, "--since", "-24h", "-o", "short-iso", "--no-pager", "-n", str(LINES))
-    )
     return shown
 
 
@@ -254,11 +339,19 @@ def system() -> dict:
         "timers": run("systemctl", "list-timers", "--no-legend", "--plain").splitlines(),
         "unit_cpu": cpu_units,
         "journal_disk": run("journalctl", "--disk-usage"),
-        "update_runs": tail(
-            run("journalctl", "-u", "sites-update.service", "--since", "-1h", "-o", "cat", "--no-pager"), 400
-        )[-12:],
-        "snaps": run("snap", "list").splitlines(),
+        "snaps": snaps(),
     }
+
+
+def snaps(folder: Path = Path("/snap")) -> list[str]:
+    """Each installed snap and the revision in use, from the folders: ``snap list`` asks snapd, which then
+    stays awake (snapd used 4 h of CPU in 11 days, 2026-12-14)."""
+    found = []
+    for item in sorted(folder.iterdir()) if folder.is_dir() else []:
+        current = item / "current"
+        if current.is_symlink():
+            found.append(f"{item.name} {os.readlink(current)}")
+    return found
 
 
 def watchdog() -> dict:
@@ -305,9 +398,11 @@ def previous_boot(previous: dict | None = None) -> dict:
 
 
 def collect(previous: dict | None = None) -> dict:
+    previous = previous or {}
     disk = shutil.disk_usage("/")
+    logs = journal(previous)
     news_translation = translation()
-    checked = probe(news_translation, previous or {})
+    checked = probe(news_translation, previous)
     if checked:
         news_translation["azure_probe"] = checked
     return {
@@ -316,8 +411,9 @@ def collect(previous: dict | None = None) -> dict:
         "memory": memory(),
         "disk_free_gb": round(disk.free / 1e9, 1),
         "failed_units": run("systemctl", "--failed", "--no-legend", "--plain"),
-        "errors_24h": tail(run("journalctl", "-p", "err", "--since", "-24h", "-o", "short-iso", "--no-pager"), 120),
-        "units": {name: unit(name) for name in UNITS},
+        "errors_24h": logs["errors_24h"],
+        "journal_cursor": logs["journal_cursor"],
+        "units": {name: {**unit(name), "journal": logs["units"][name]} for name in UNITS},
         "previous_boot": previous_boot(previous),
         "news_databases": databases(),
         "news_translation": news_translation,
