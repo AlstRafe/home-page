@@ -32,7 +32,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
-from homepage import health, i18n, notes, ops, status, web
+from homepage import crawlers, health, i18n, notes, ops, status, web
 from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, send, theme_button
 from homepage.phrases import mark
 from homepage.static import StaticFiles
@@ -241,6 +241,8 @@ class Portal:
 
     def __init__(self, apps=(), allowed_hosts=None, visitor_hosts=None, config: Path = CONFIG, notes=()):
         self.apps = {item.key: item for item in apps}
+        #: Each Python site's robots.txt rules (full paths), kept for crawlers (homepage/crawlers.py).
+        self.disallow = {item.mount: [item.mount + part for part in item.disallow] for item in apps if item.disallow}
         #: What the server could not do at its start (a Python site that failed to load), for the owner.
         self.notes = list(notes)
         #: callable(host) -> bool for the portal's own pages and the folder sites, or None for any.
@@ -480,6 +482,9 @@ class Portal:
                     return not_found(environ, start_response)
                 if path == site.mount:
                     return web.redirect(start_response, outer + site.mount + "/", environ)
+                client = crawlers.kind(environ.get("HTTP_USER_AGENT", ""))
+                if crawlers.blocked(dict(environ, SCRIPT_NAME=outer), self.disallow.get(site.mount), client):
+                    return web.plain(start_response, "403 Forbidden", b"Disallowed for crawlers by /robots.txt\n")
                 environ = dict(
                     environ,
                     SCRIPT_NAME=outer + site.mount,
@@ -488,6 +493,8 @@ class Portal:
                         "homepage.home": outer + "/",
                         "homepage.site": site.say(i18n.chosen(environ), "name"),
                         "homepage.title": self._title(environ),
+                        # crawler / preview / script / person: a site can spare a crawler its costly work
+                        "homepage.client": client,
                     },
                 )
                 return site.app(environ, start_response)

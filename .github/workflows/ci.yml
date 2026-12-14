@@ -24,15 +24,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Ubuntu 24.04 with Python 3.12 is what the VM runs; Windows is the PC (launcher.py, start.bat).
-        os: [ubuntu-24.04, windows-latest]
+        # Newest Ubuntu + Python 3.15 (the VM runs 3.15 too); Windows is the PC (launcher.py, start.bat).
+        os: [ubuntu-26.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.15"
       - run: python -m pip install "waitress>=3.0,<4"
       - run: python -m unittest discover -s tests
       - name: The VM's scripts
@@ -50,19 +50,19 @@ jobs:
 
   lint:
     name: Style (Ruff, Prettier, Taplo)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: false # nothing to install but Ruff
-      - run: uvx ruff@0.16.9 check .
-      - run: uvx ruff@0.16.9 format --check .
+      - run: uvx ruff@0.17.7 check .
+      - run: uvx ruff@0.17.7 format --check .
       - run: uvx taplo@0.9.3 fmt --check
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
       - run: npm run lint

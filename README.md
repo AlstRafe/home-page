@@ -38,8 +38,8 @@ Python 3.11 以上。サーバー用の仮想環境は `%LOCALAPPDATA%\HomePage\
 News Site・Infra Game と共通のルール（1 行 120 字・ダブルクォート・LF ほか）。まとめは [docs/CONVENTIONS.md](docs/CONVENTIONS.md)。VS Code は推奨拡張（EditorConfig・Ruff・Prettier・Even Better TOML・ShellCheck ほか）を入れると保存時に整形する。
 
 ```bash
-uvx ruff@0.16.9 format .   # Python の整形
-uvx ruff@0.16.9 check .    # Python のチェック
+uvx ruff@0.17.7 format .   # Python の整形
+uvx ruff@0.17.7 check .    # Python のチェック
 uvx taplo@0.9.3 fmt        # TOML の整形（確かめるだけなら --check）
 npm install                # 初回だけ（Prettier。サーバー自体は使わない）
 npm run format             # CSS・Markdown・JSON・YAML の整形

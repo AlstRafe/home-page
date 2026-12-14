@@ -27,6 +27,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import parse_qs
 
+from homepage import crawlers
+
 STATE = Path(__file__).resolve().parents[2] / "state"
 #: SHA-256 of the maintenance token (hex), beside owner.json. No file: /_ops is off.
 TOKEN_FILE = STATE / "ops-token.sha256"
@@ -34,8 +36,9 @@ TOKEN_FILE = STATE / "ops-token.sha256"
 DIAG = STATE / "diag.json"
 #: An answer at most this big (the journal parts are cut by diag.py already).
 MAX_BYTES = 2 * 1024 * 1024
-#: ``profile=N`` samples the stacks this often (a sample costs ~0.1 ms of the GIL per thread).
-SAMPLE_SECONDS = 0.02
+#: ``profile=N`` samples the stacks this often. The sampling thread's own CPU is reported apart
+#: ("(profile)"), so the numbers of the others are theirs.
+SAMPLE_SECONDS = 0.05
 PROFILE_LIMIT = 60
 #: Kernel clock ticks per second, for /proc/<pid>/task/<tid>/stat's utime and stime.
 TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
@@ -121,21 +124,21 @@ def memory() -> dict:
 
 
 class Tally:
-    """What this process is asked: per address prefix (two path segments) and bot/person, how many and
-    how many seconds until the answer started. A lock-free-enough dict update per request."""
-
-    BOTS = ("bot", "crawl", "spider", "slurp", "facebookexternalhit", "python-", "curl/", "go-http", "headless")
+    """What this process is asked: per address prefix (two path segments) and kind of client
+    (homepage.crawlers.kind), how many and how many seconds until the answer started, and which
+    non-browser User-Agents asked most. A dict update under a lock per request."""
 
     def __init__(self) -> None:
         self.started = time.time()
         self._lock = threading.Lock()
         self._rows: dict[str, list] = defaultdict(lambda: [0, 0.0, 0.0])
+        self._agents: Counter = Counter()
 
     def add(self, environ, seconds: float) -> None:
         path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
         prefix = "/".join(path.split("/")[:3]) or "/"
-        agent = environ.get("HTTP_USER_AGENT", "").lower()
-        who = "bot" if not agent or any(word in agent for word in self.BOTS) else "person"
+        agent = environ.get("HTTP_USER_AGENT", "")
+        who = crawlers.kind(agent)
         key = f"{who} {prefix[:60]}"
         with self._lock:
             if key not in self._rows and len(self._rows) >= TALLY_KEYS:
@@ -144,13 +147,17 @@ class Tally:
             row[0] += 1
             row[1] += seconds
             row[2] = max(row[2], seconds)
+            if who != "person" and (agent[:120] in self._agents or len(self._agents) < TALLY_KEYS):
+                self._agents[agent[:120]] += 1
 
     def report(self) -> dict:
         with self._lock:
             rows = sorted(self._rows.items(), key=lambda item: -item[1][1])
+            agents = self._agents.most_common(20)
         return {
             "since": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.started)),
             "by_seconds": {key: [count, round(total, 2), round(most, 2)] for key, (count, total, most) in rows[:40]},
+            "agents": dict(agents),
         }
 
 
@@ -174,14 +181,18 @@ def _thread_ticks() -> dict[int, int]:
     return found
 
 
-def _where(frame, depth: int = 6) -> str:
-    """A stack as ``file:function:line`` from the innermost frame outwards, ``depth`` frames."""
+def _where(frame, depth: int = 6) -> tuple:
+    """A stack from the innermost frame outwards, ``depth`` frames, as (code, line) pairs: cheap to take
+    50 times a second for every thread; ``_say`` makes it text once, at the end."""
     parts = []
     while frame is not None and len(parts) < depth:
-        code = frame.f_code
-        parts.append(f"{Path(code.co_filename).stem}:{code.co_name}:{frame.f_lineno}")
+        parts.append((frame.f_code, frame.f_lineno))
         frame = frame.f_back
-    return " < ".join(parts)
+    return tuple(parts)
+
+
+def _say(where: tuple) -> str:
+    return " < ".join(f"{Path(code.co_filename).stem}:{code.co_name}:{line}" for code, line in where)
 
 
 def profile(seconds: float) -> dict:
@@ -207,6 +218,7 @@ def profile(seconds: float) -> dict:
         names.setdefault(thread.ident, thread.name)
         if thread.native_id:
             natives.setdefault(thread.native_id, thread.name)
+    natives[threading.get_native_id()] = "(profile)"
     cpu: Counter = Counter()
     for tid, ticks in after.items():
         cpu[natives.get(tid, f"tid {tid}")] += (ticks - before.get(tid, 0)) / TICKS
@@ -216,7 +228,7 @@ def profile(seconds: float) -> dict:
         "samples": samples,
         "thread_cpu_seconds": {name: round(used, 2) for name, used in cpu.most_common() if used > 0},
         "stacks": {
-            name: {where: count for where, count in found.most_common(5)}
+            name: {_say(where): count for where, count in found.most_common(5)}
             for name, found in sorted(stacks.items(), key=lambda item: -cpu.get(item[0], 0))
             if not cpu or cpu.get(name, 0) > 0 or name.startswith(("waitress", "summaries", "activity", "archive"))
         },

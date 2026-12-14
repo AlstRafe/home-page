@@ -4,7 +4,12 @@ Description=Write the VM's state for maintenance (/_ops)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 "/srv/sites/Home Page/deploy/diag.py"
+ExecStart=/srv/sites/python/python3 "/srv/sites/Home Page/deploy/diag.py"
 Nice=15
+CPUWeight=20
+IOSchedulingClass=idle
+# What it reads (journal files, /proc) is page cache charged to this unit: above this the kernel drops its
+# own cache first, not the sites' (on 2026-12-14 one run held 216 MB while the VM waited on I/O).
+MemoryHigh=64M
 # A run that hangs would stop the timer for good (it starts no run while one is going).
 TimeoutStartSec=170

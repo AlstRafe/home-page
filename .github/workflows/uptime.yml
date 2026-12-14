@@ -21,10 +21,10 @@ concurrency:
 jobs:
   check:
     name: Is it answering
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: deploy
       - id: check

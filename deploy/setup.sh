@@ -20,7 +20,8 @@
 # Safe to run again: whatever is in place already is kept. Ubuntu 22.04 or newer.
 # Layout (the same relative places as on the PC, so sites.toml works as it is):
 #   /srv/sites/Home Page   /srv/sites/News Site/work/app   /srv/sites/Infra Game   /srv/sites/VALORANT-Project
-#   /srv/sites/venv (Python packages)   /srv/sites/state   /srv/sites/backup
+#   /srv/sites/venv (Python packages; a link to venv-<Python version>)   /srv/sites/python (Python itself)
+#   /srv/sites/state   /srv/sites/backup
 set -euo pipefail
 
 OWNER="${OWNER:-AlstRafe}"
@@ -31,7 +32,19 @@ STATE="$ROOT/state"
 PORT=5000
 DIRECT=/etc/sites  # --direct: the DuckDNS name and its token (root only)
 NOTES="$ROOT/Home Page/instance/owner-notes"  # shown to the owner on the site list (homepage: Portal.owner_notes)
-PACKAGES=("waitress>=3.0,<4" "keyrings.alt>=5,<6")
+PACKAGES=("waitress>=3.0.2,<4" "keyrings.alt>=5.0.2,<6")
+# Every part is the newest release (owner's rule, 2026-12-14; versions table in docs/CONVENTIONS.md).
+# Python is not Ubuntu's (24.04 has 3.12) but Astral's standalone CPython, put in place by uv: a new
+# PYTHON here moves the VM over by itself within minutes of the push (switch_python), with the old
+# venv kept to fall back on. Caddy comes from Caddy's own apt repository (Ubuntu's is 2.6.2).
+PYTHON=3.15.3
+UV=0.13.15
+declare -A UV_SHA256=(
+  [x86_64]=0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
+  [aarch64]=9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767
+)
+PYTHONS="$ROOT/python"
+CADDY=2.11.9
 # Set when the running server has to start again to load what was put in place (reload_server).
 LOAD_AGAIN=""
 export PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
@@ -45,26 +58,51 @@ repos() {
 as_site() { runuser -u "$ACCOUNT" -- env HOME="$ROOT" PYTHON_KEYRING_BACKEND="$PYTHON_KEYRING_BACKEND" "$@" </dev/null; }
 say() { printf '\n== %s\n' "$*"; }
 
-pick_python() {
-  local candidate
-  for candidate in python3.13 python3.12 python3.11 python3; do
-    if command -v "$candidate" >/dev/null && "$candidate" -c 'import sys, venv; sys.exit(sys.version_info < (3, 11))' 2>/dev/null \
-       && "$candidate" -c 'import ensurepip' 2>/dev/null; then
-      command -v "$candidate"
-      return 0
-    fi
-  done
-  return 1
+# uv itself (a pinned release, its checksum checked): it only downloads and lays out Python.
+install_uv() {
+  local arch tmp sum
+  arch="$(uname -m)"
+  if [ "$("$PYTHONS/bin/uv" --version 2>/dev/null | cut -d' ' -f2)" = "$UV" ]; then
+    return 0
+  fi
+  sum="${UV_SHA256[$arch]:-}"
+  [ -n "$sum" ] || { echo "uv: $arch の版は用意していません" >&2; return 1; }
+  tmp="$(mktemp -d)"
+  if ! curl -fsSL --max-time 300 -o "$tmp/uv.tar.gz" \
+      "https://github.com/astral-sh/uv/releases/download/$UV/uv-$arch-unknown-linux-gnu.tar.gz" ||
+    ! echo "$sum  $tmp/uv.tar.gz" | sha256sum -c --quiet; then
+    rm -rf "$tmp"
+    echo "uv $UV を取得できませんでした（次の回にもう一度）" >&2
+    return 1
+  fi
+  tar -xzf "$tmp/uv.tar.gz" -C "$tmp"
+  install -d -m 755 "$PYTHONS/bin"
+  install -m 755 "$tmp/uv-$arch-unknown-linux-gnu/uv" "$PYTHONS/bin/uv"
+  rm -rf "$tmp"
+}
+
+# The Python the sites run on (PYTHON), under $PYTHONS; $PYTHONS/python3 points at it (the units that
+# run outside the venv use that link). Prints the interpreter's path.
+install_python() {
+  local python
+  python="$PYTHONS/cpython-$PYTHON-linux-$(uname -m)-gnu/bin/python3"
+  if ! "$python" -c 'import ensurepip, sqlite3, ssl, venv' 2>/dev/null; then
+    install_uv || return 1
+    say "Python $PYTHON" >&2
+    UV_PYTHON_INSTALL_DIR="$PYTHONS" UV_CACHE_DIR="$PYTHONS/.cache" UV_NO_CONFIG=1 \
+      "$PYTHONS/bin/uv" python install --no-bin --force "$PYTHON" >&2 || return 1
+    rm -rf "$PYTHONS/.cache"
+    "$python" -c 'import ensurepip, sqlite3, ssl, venv' || return 1
+  fi
+  ln -sfn "$python" "$PYTHONS/python3.new" && mv -Tf "$PYTHONS/python3.new" "$PYTHONS/python3"
+  printf '%s\n' "$python"
 }
 
 install_packages() {
   say "パッケージ"
   export DEBIAN_FRONTEND=noninteractive
   apt-get -o DPkg::Lock::Timeout=600 update -q
-  apt-get -o DPkg::Lock::Timeout=600 install -y -q git curl ca-certificates python3 python3-venv
-  if ! pick_python >/dev/null; then  # Ubuntu 22.04: Python 3.10 only by default
-    apt-get -o DPkg::Lock::Timeout=600 install -y -q python3.11 python3.11-venv
-  fi
+  apt-get -o DPkg::Lock::Timeout=600 install -y -q git curl ca-certificates gnupg
   if ! command -v tailscale >/dev/null; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi
@@ -196,28 +234,98 @@ requirement_files() {
 requirements_stamp() {
   local files=()
   mapfile -t files < <(requirement_files)
-  { printf '%s\n' "${PACKAGES[@]}"; [ ${#files[@]} -eq 0 ] || cat "${files[@]}"; } | sha256sum | cut -d' ' -f1
+  { printf '%s\n' "$PYTHON" "${PACKAGES[@]}"; [ ${#files[@]} -eq 0 ] || cat "${files[@]}"; } | sha256sum | cut -d' ' -f1
+}
+
+# Every package of every site into a venv (pip as the sites account).
+fill_venv() {
+  local venv="$1" file files=() wanted=()
+  mapfile -t files < <(requirement_files)
+  for file in "${files[@]}"; do
+    wanted+=(-r "$file")
+  done
+  as_site "$venv/bin/python" -m pip install -q --upgrade pip &&
+    as_site "$venv/bin/python" -m pip install -q --upgrade "${PACKAGES[@]}" "${wanted[@]}"
+}
+
+# Each server process answers on its own port (homepage/split.py): the portal, News Site, VAL Tracker.
+servers_answer() {
+  local _ path
+  for _ in $(seq 100); do
+    sleep 3
+    for path in 5000/ 5001/news/ 5002/val/; do
+      curl -fs -o /dev/null -m 60 "http://127.0.0.1:$path" || continue 2
+    done
+    return 0
+  done
+  return 1
+}
+
+# A venv on PYTHON is built next to the one serving, filled, swapped in (venv is a link) and the servers
+# restarted on it. If they do not all answer within ~5 minutes the old venv comes back, and this Python
+# is not tried again until PYTHON changes ($STATE/python-failed says why; diag.py shows it). A run cut
+# off while it waits ($STATE/python-switching names the old venv) is checked again by the next one.
+switch_python() {
+  local python new="$ROOT/venv-$PYTHON" old dir
+  if [ -f "$STATE/python-switching" ]; then
+    old="$(cat "$STATE/python-switching")"
+  else
+    [ "$(readlink -f "$VENV" 2>/dev/null)" != "$new" ] || return 0
+    [ "$(head -n 1 "$STATE/python-failed" 2>/dev/null)" != "$PYTHON" ] || return 1
+    python="$(install_python)" || return 1
+    say "Python $PYTHON の venv"
+    rm -rf "$new"
+    if ! as_site "$python" -m venv "$new" || ! fill_venv "$new"; then
+      rm -rf "$new"
+      echo "venv を作れませんでした（次の回にもう一度）" >&2
+      return 1
+    fi
+    old="$(readlink -f "$VENV" 2>/dev/null || true)"
+    if [ -d "$VENV" ] && [ ! -L "$VENV" ]; then  # the first switch: the venv made with Ubuntu's Python
+      mv -T "$VENV" "$ROOT/venv-system"
+      old="$ROOT/venv-system"
+    fi
+    echo "$old" > "$STATE/python-switching"
+    ln -sfn "venv-$PYTHON" "$ROOT/venv.new" && mv -Tf "$ROOT/venv.new" "$VENV"
+    requirements_stamp > "$STATE/requirements"
+    if ! systemctl is-active --quiet homepage.service; then  # the first setup: install_units starts it
+      rm -f "$STATE/python-switching"
+      return 0
+    fi
+    systemctl restart homepage.service homepage-news.service homepage-val.service sites-keepalive.service
+  fi
+  if servers_answer; then
+    echo "Python $PYTHON に切り替えました（前の venv: ${old:-なし}）"
+    for dir in "$ROOT"/venv-*; do  # the one before is kept to go back to by hand; older ones go
+      [ "$dir" = "$new" ] || [ "$dir" = "$old" ] || rm -rf "$dir"
+    done
+    rm -f "$STATE/python-failed" "$STATE/python-switching"
+    return 0
+  fi
+  {
+    printf '%s\nPython %s で答えないサーバーがあるので %s に戻しました\n' "$PYTHON" "$PYTHON" "$old"
+    journalctl -u homepage -u homepage-news -u homepage-val -n 40 --no-pager -o cat 2>/dev/null
+  } > "$STATE/python-failed"
+  if [ -n "$old" ] && [ -d "$old" ]; then
+    ln -sfn "$(basename "$old")" "$ROOT/venv.new" && mv -Tf "$ROOT/venv.new" "$VENV"
+    rm -f "$STATE/requirements"
+    systemctl restart homepage.service homepage-news.service homepage-val.service sites-keepalive.service
+    rm -rf "$new"
+  fi
+  rm -f "$STATE/python-switching"
+  return 1
 }
 
 # Every minute (update.sh): nothing but a checksum while the venv and the packages are in place.
 install_python_packages() {
-  local stamp file files=() wanted=()
-  stamp="$(requirements_stamp)"
-  if [ -x "$VENV/bin/python" ] && [ "$(cat "$STATE/requirements" 2>/dev/null)" = "$stamp" ]; then
-    return 0
+  if switch_python; then
+    [ "$(cat "$STATE/requirements" 2>/dev/null)" != "$(requirements_stamp)" ] || return 0
   fi
-  if [ ! -x "$VENV/bin/python" ]; then
-    as_site "$(pick_python)" -m venv "$VENV"
-  fi
-  if [ "$(cat "$STATE/requirements" 2>/dev/null)" != "$stamp" ]; then
+  [ -x "$VENV/bin/python" ] || return 1
+  if [ "$(cat "$STATE/requirements" 2>/dev/null)" != "$(requirements_stamp)" ]; then
     say "Python のパッケージ"
-    as_site "$VENV/bin/python" -m pip install -q --upgrade pip
-    mapfile -t files < <(requirement_files)
-    for file in "${files[@]}"; do
-      wanted+=(-r "$file")
-    done
-    as_site "$VENV/bin/python" -m pip install -q "${PACKAGES[@]}" "${wanted[@]}"
-    echo "$stamp" > "$STATE/requirements"
+    fill_venv "$VENV" || return 1
+    requirements_stamp > "$STATE/requirements"
     "$VENV/bin/python" --version
     LOAD_AGAIN=1
   fi
@@ -269,6 +377,7 @@ install_units() {
 # so a step that failed (PyPI unreachable, say) is simply tried again a minute later. VERSION is
 # written last: the server restarts into the new News Site only once its packages are in place.
 sync_changes() {
+  install_python >/dev/null || true  # before the units: sites-watchdog and sites-diag run on it
   if [ "$(cat "$STATE/units" 2>/dev/null)" != "$(units_stamp)" ]; then
     # Only the services whose own unit changed start again (a new timer must not take the sites down).
     local unit restart=()
@@ -293,6 +402,7 @@ sync_changes() {
   if [ -f "$DIRECT/duckdns" ] && render_caddyfile; then
     systemctl reload caddy || systemctl restart caddy
   fi
+  upgrade_caddy || true
 }
 
 direct_domain() {
@@ -323,6 +433,53 @@ render_caddyfile() {
     return 1
   fi
   mv "$target.new" "$target"
+}
+
+# Caddy's own apt repository (signed with its key), read now.
+caddy_repo() {
+  local key=/usr/share/keyrings/caddy-stable-archive-keyring.gpg list=/etc/apt/sources.list.d/caddy-stable.list
+  if [ ! -s "$key" ]; then
+    curl -fsSL --max-time 60 https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --batch --yes --dearmor -o "$key.new" &&
+      mv "$key.new" "$key" || { rm -f "$key.new"; return 1; }
+    chmod 644 "$key"
+  fi
+  curl -fsSL --max-time 60 https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > "$list.new" &&
+    mv "$list.new" "$list" || { rm -f "$list.new"; return 1; }
+  apt-get -o DPkg::Lock::Timeout=600 update -q -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=- \
+    -o APT::Get::List-Cleanup=0
+}
+
+# Caddy from Caddy's own apt repository, at least CADDY (apt keeps it up to date from then on). After the
+# upgrade the public name must still answer over verified TLS; if it does not, the version before comes
+# back and this CADDY is not tried again ($STATE/caddy-failed).
+upgrade_caddy() {
+  local before domain _
+  command -v caddy >/dev/null && [ -f "$DIRECT/duckdns" ] || return 0  # not serving directly
+  before="$(dpkg-query -W -f='${Version}' caddy 2>/dev/null || true)"
+  ! dpkg --compare-versions "${before:-0}" ge "$CADDY" || return 0
+  [ "$(head -n 1 "$STATE/caddy-failed" 2>/dev/null)" != "$CADDY" ] || return 0
+  say "Caddy $CADDY"
+  export DEBIAN_FRONTEND=noninteractive
+  caddy_repo || return 1
+  apt-get -o DPkg::Lock::Timeout=600 install -y -q -o Dpkg::Options::=--force-confold caddy || return 1
+  render_caddyfile || true
+  systemctl restart caddy
+  domain="$(direct_domain).duckdns.org"
+  for _ in $(seq 30); do
+    sleep 2
+    if curl -fs -o /dev/null -m 10 --resolve "$domain:443:$(own_address)" "https://$domain/robots.txt"; then
+      echo "Caddy: $before -> $(dpkg-query -W -f='${Version}' caddy)"
+      rm -f "$STATE/caddy-failed"
+      return 0
+    fi
+  done
+  {
+    printf '%s\nCaddy %s で https://%s/ が答えないので %s に戻しました\n' "$CADDY" "$CADDY" "$domain" "$before"
+    journalctl -u caddy -n 30 --no-pager -o cat 2>/dev/null
+  } > "$STATE/caddy-failed"
+  apt-get -o DPkg::Lock::Timeout=600 install -y -q --allow-downgrades -o Dpkg::Options::=--force-confold "caddy=$before"
+  systemctl restart caddy
+  return 1
 }
 
 # Oracle's Ubuntu images let in port 22 only (iptables, saved in /etc/iptables/rules.v4): 80 (the
@@ -363,7 +520,7 @@ direct() {
   echo "DuckDNS: $domain -> ${address:-この VM}"
 
   export DEBIAN_FRONTEND=noninteractive
-  command -v caddy >/dev/null || apt-get -o DPkg::Lock::Timeout=600 install -y -q caddy
+  command -v caddy >/dev/null || { caddy_repo && apt-get -o DPkg::Lock::Timeout=600 install -y -q caddy; }
   render_caddyfile || true
   open_web_ports
   systemctl enable caddy >/dev/null 2>&1

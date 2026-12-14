@@ -8,3 +8,7 @@ User=sites
 Group=sites
 ExecStart=/srv/sites/venv/bin/python "/srv/sites/Home Page/deploy/backup.py" "/srv/sites/News Site/work/app/instance" /srv/sites/backup
 Nice=10
+CPUWeight=20
+IOSchedulingClass=idle
+# Reading News Site's files for the archive: its own cache goes first, not the sites'.
+MemoryHigh=96M
