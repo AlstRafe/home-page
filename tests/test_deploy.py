@@ -282,7 +282,10 @@ class UptimeTest(unittest.TestCase):
         ):
             lines, down = uptime.pages("https://example.org")
         self.assertEqual(down, list(uptime.PAGES))
-        self.assertEqual([t for _, t in calls], [livecheck.TIMEOUT] * livecheck.TRIES + [livecheck.DOWN_TIMEOUT] * 4)
+        self.assertEqual(
+            [t for _, t in calls],
+            [livecheck.TIMEOUT] * livecheck.TRIES + [livecheck.DOWN_TIMEOUT] * (len(uptime.PAGES) - 1),
+        )
 
     def test_a_page_that_does_not_answer_is_down_and_a_slow_one_is_not(self):
         def fetch(url):

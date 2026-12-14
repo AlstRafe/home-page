@@ -151,7 +151,7 @@ def check(base: str) -> list[str]:
                 problems.append(f"{path}: {needed!r} がありません")
         return headers, text
 
-    headers, page = get("/", "text/html", "<h1>", "/news/", "/infra/", "/val/")
+    headers, page = get("/", "text/html", "<h1>", "/news/", "/infra/", "/val/", "/y2/")
     for name in ("Strict-Transport-Security", "Content-Security-Policy", "X-Content-Type-Options"):
         if name not in headers:
             problems.append(f"/: {name} ヘッダがありません")
@@ -173,6 +173,9 @@ def check(base: str) -> list[str]:
     picture = re.search(r'src="(/val/media/[^"]+)"', agents)
     if picture:
         get(picture.group(1), "image/png")
+    # Y2 Converter: the page, and whether ffmpeg is in place on the VM (setup.sh install_ffmpeg)
+    get("/y2/", "text/html", "Y2 Converter")
+    get("/y2/api/health", "application/json", '"ffmpeg":true')
     get("/robots.txt", "text/plain", "User-agent")
     # What runs (for --expect), the list as a phone app, and a card's search box (Riot IDs carry a #).
     get("/version.json", "application/json", '"versions"')
