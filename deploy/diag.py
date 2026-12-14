@@ -31,6 +31,7 @@ UNITS = (
     "homepage-news.service",
     "homepage-val.service",
     "homepage-y2.service",
+    "sites-warp.service",
     "news-collector.service",
     "sites-backup.service",
     "sites-update.service",

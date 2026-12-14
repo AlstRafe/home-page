@@ -5,7 +5,7 @@
 # waits longer for a file; the list, News Site, CoreLab and VAL Tracker do not wait for it.
 [Unit]
 Description=Home Page server for /y2
-After=network-online.target tailscaled.service
+After=network-online.target tailscaled.service sites-warp.service
 Wants=network-online.target
 StartLimitIntervalSec=0
 
@@ -21,6 +21,8 @@ Environment=HOME_ONLY=/y2 HOME_PORT=5003
 # The converted files: in the repository's instance/ (not in git), deleted 30 minutes after they are made.
 # Visitors may convert (with limits, y2conv/jobs.py); "off": only the owner's signed-in devices may.
 Environment=Y2CONV_FFMPEG=/srv/sites/ffmpeg/current Y2CONV_VISITORS=limited
+# Y2CONV_PROXY: Cloudflare WARP (sites-warp.service), written by setup.sh only while it works.
+EnvironmentFile=-/srv/sites/state/y2.env
 Nice=19
 CPUWeight=20
 IOWeight=20

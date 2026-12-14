@@ -49,6 +49,22 @@ PYTHONS="$ROOT/python"
 CADDY=2.11.9
 FFMPEG_BUILDS=https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download
 FFMPEG_DAYS=7
+# Y2 Converter reaches YouTube through Cloudflare WARP: YouTube refuses this VM's (Oracle's) address with "Sign in to
+# confirm you're not a bot". wgcf makes a free WARP account and its WireGuard profile; wireproxy (userspace, no
+# root, no network interface) serves it as an HTTP proxy on 127.0.0.1 that only Y2 Converter uses
+# (state/y2.env → Y2CONV_PROXY). Pinned releases, checksums checked. `setup.sh --warp off` turns it off.
+WGCF=2.3.1
+declare -A WGCF_SHA256=(
+  [x86_64]=4fb7a136aa470ece11d17949c7db07b040ec9c604742dc8680bcf1889f85d0c8
+  [aarch64]=710ab2d8ac145d81a4cf0c11bdb0e05914f77ae2a45f67b87e718d84b4cb7301
+)
+WIREPROXY=1.1.3
+declare -A WIREPROXY_SHA256=(
+  [x86_64]=e88c1d090740373fc606c1bafd81d9a5eadc642cce5667616e20e9d7a444f51c
+  [aarch64]=370e00bd2167960d1ecd1c3c1439715bbaa94a0a110a2040468670c9af6021b6
+)
+WARP="$ROOT/warp"
+WARP_PROXY=127.0.0.1:40080
 # Set when the running server has to start again to load what was put in place (reload_server).
 LOAD_AGAIN=""
 export PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
@@ -422,6 +438,7 @@ sync_changes() {
   fi
   upgrade_caddy || true
   install_ffmpeg || true
+  install_warp || true
 }
 
 direct_domain() {
@@ -558,6 +575,90 @@ install_ffmpeg() {
     ln -sfn apt "$dir/current.new" && mv -Tf "$dir/current.new" "$dir/current"
   fi
   touch "$STATE/ffmpeg"
+}
+
+# Y2 Converter's way out to YouTube through Cloudflare WARP (see WGCF above). Each step only when needed: the
+# binaries when the pinned version changes, the account once, the service when its config changes. The proxy is
+# handed to Y2 Converter (state/y2.env) only while it really leaves through WARP (Cloudflare's trace says warp=on);
+# otherwise Y2 Converter goes out directly as before.
+install_warp() {
+  local arch name tmp sum config want=""
+  [ -d "$ROOT/y2-converter/.git" ] || return 0  # only Y2 Converter uses it
+  if [ -f "$STATE/warp-off" ]; then
+    systemctl disable --now sites-warp.service 2>/dev/null || true
+    warp_env ""
+    return 0
+  fi
+  arch="$(uname -m)"
+  case "$arch" in
+    x86_64) name=amd64 ;;
+    aarch64) name=arm64 ;;
+    *) echo "WARP: $arch の版は用意していません" >&2; return 1 ;;
+  esac
+  install -d -m 755 "$WARP" "$WARP/bin"
+  if [ "$(cat "$WARP/bin/versions" 2>/dev/null)" != "wgcf $WGCF wireproxy $WIREPROXY" ]; then
+    say "Cloudflare WARP（wgcf $WGCF、wireproxy $WIREPROXY）"
+    tmp="$(mktemp -d)"
+    sum="${WGCF_SHA256[$arch]}"
+    if ! curl -fsSL -m 300 -o "$tmp/wgcf" "https://github.com/ViRb3/wgcf/releases/download/v$WGCF/wgcf_${WGCF}_linux_$name" ||
+      ! echo "$sum  $tmp/wgcf" | sha256sum -c --quiet; then
+      rm -rf "$tmp"; echo "wgcf $WGCF を取得できませんでした（次の回にもう一度）" >&2; return 1
+    fi
+    sum="${WIREPROXY_SHA256[$arch]}"
+    if ! curl -fsSL -m 300 -o "$tmp/wireproxy.tar.gz" \
+        "https://github.com/whyvl/wireproxy/releases/download/v$WIREPROXY/wireproxy_linux_$name.tar.gz" ||
+      ! echo "$sum  $tmp/wireproxy.tar.gz" | sha256sum -c --quiet || ! tar -xzf "$tmp/wireproxy.tar.gz" -C "$tmp" wireproxy; then
+      rm -rf "$tmp"; echo "wireproxy $WIREPROXY を取得できませんでした（次の回にもう一度）" >&2; return 1
+    fi
+    install -m 755 "$tmp/wgcf" "$tmp/wireproxy" "$WARP/bin/"
+    rm -rf "$tmp"
+    echo "wgcf $WGCF wireproxy $WIREPROXY" > "$WARP/bin/versions"
+    systemctl try-restart sites-warp.service
+  fi
+  # The free account and its WireGuard key: made once, kept (root only; the service reads them as credentials).
+  if [ ! -s "$WARP/wgcf-profile.conf" ]; then
+    (cd "$WARP" && umask 077 && "$WARP/bin/wgcf" register --accept-tos >/dev/null && "$WARP/bin/wgcf" generate >/dev/null) ||
+      { echo "WARP のアカウントを作れませんでした（次の回にもう一度）" >&2; return 1; }
+  fi
+  config="WGConfig = /run/credentials/sites-warp.service/profile
+[http]
+BindAddress = $WARP_PROXY"
+  if [ "$(cat "$WARP/wireproxy.conf" 2>/dev/null)" != "$config" ]; then
+    (umask 077 && printf '%s\n' "$config" > "$WARP/wireproxy.conf")
+    systemctl enable sites-warp.service >/dev/null 2>&1
+    systemctl restart sites-warp.service
+  else
+    systemctl enable --now sites-warp.service >/dev/null 2>&1
+  fi
+  for _ in 1 2 3 4 5 6; do
+    if curl -fsS -m 10 -x "http://$WARP_PROXY" https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null | grep -q '^warp=on'; then
+      want="Y2CONV_PROXY=http://$WARP_PROXY"
+      break
+    fi
+    sleep 2
+  done
+  [ -n "$want" ] || echo "WARP を通れません: Y2 Converter は直接つなぎます（journalctl -u sites-warp）" >&2
+  warp_env "$want"
+}
+
+# state/y2.env (homepage-y2.service's EnvironmentFile): Y2 Converter starts again only when it changes.
+warp_env() {
+  local env="$STATE/y2.env"
+  if [ "$(cat "$env" 2>/dev/null)" = "$1" ]; then
+    return 0
+  fi
+  if [ -n "$1" ]; then printf '%s\n' "$1" > "$env"; else rm -f "$env"; fi
+  systemctl try-restart homepage-y2.service
+}
+
+# setup.sh --warp off|on
+warp_switch() {
+  case "$1" in
+    off) touch "$STATE/warp-off" ;;
+    on) rm -f "$STATE/warp-off" ;;
+    *) echo "使い方: sudo bash setup.sh --warp [on|off]" >&2; return 2 ;;
+  esac
+  install_warp
 }
 
 # Oracle's Ubuntu images let in port 22 only (iptables, saved in /etc/iptables/rules.v4): 80 (the
@@ -703,14 +804,15 @@ main() {
   [ "$(id -u)" = 0 ] || { echo "sudo bash $0 で実行してください" >&2; exit 1; }
   case "${1:-}" in
     --units) install_units; return ;;
-    --repos) make_keys; clone_repos; install_python_packages; install_ffmpeg || true; reload_server; return ;;
+    --repos) make_keys; clone_repos; install_python_packages; install_ffmpeg || true; install_warp || true; reload_server; return ;;
+    --warp) warp_switch "${2:-on}"; return ;;
     --funnel) publish; return ;;
     --direct) direct "${2:-}"; return ;;
     --owner) owner_password "${2:-}"; return ;;
     --sync) sync_changes; return ;;
     --import) import_data "${2:?取り込むファイルを指定してください}"; wait_until_answering; return ;;
     "") ;;
-    *) echo "使い方: sudo bash setup.sh [--repos | --import FILE | --units | --funnel | --direct NAME | --owner [off] | --sync]" >&2; exit 2 ;;
+    *) echo "使い方: sudo bash setup.sh [--repos | --import FILE | --units | --funnel | --direct NAME | --owner [off] | --warp [off] | --sync]" >&2; exit 2 ;;
   esac
   install_packages
   add_swap
@@ -720,6 +822,7 @@ main() {
   say "Python の環境"
   install_python_packages
   install_ffmpeg || true
+  install_warp || true
   write_version
   reload_server  # a run again on a machine that serves already; the first time, install_units starts it
   install_units
