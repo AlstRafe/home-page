@@ -187,7 +187,7 @@ def _where(frame, depth: int = 6) -> str:
 def profile(seconds: float) -> dict:
     """For ``seconds``: each thread's CPU (from the kernel, so waiting is not counted) and its commonest
     stacks (sampled). A thread with CPU and one stack is the one to fix; stacks of threads with no CPU
-    are where they wait."""
+    are where they wait. Without /proc (Windows) every thread's stacks are shown."""
     seconds = max(1.0, min(float(seconds), PROFILE_LIMIT))
     me = threading.get_ident()
     names = {thread.ident: thread.name for thread in threading.enumerate()}
@@ -218,7 +218,7 @@ def profile(seconds: float) -> dict:
         "stacks": {
             name: {where: count for where, count in found.most_common(5)}
             for name, found in sorted(stacks.items(), key=lambda item: -cpu.get(item[0], 0))
-            if cpu.get(name, 0) > 0 or name.startswith(("waitress", "summaries", "activity", "archive"))
+            if not cpu or cpu.get(name, 0) > 0 or name.startswith(("waitress", "summaries", "activity", "archive"))
         },
     }
 
