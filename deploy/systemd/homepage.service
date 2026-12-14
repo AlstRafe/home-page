@@ -15,9 +15,9 @@ Environment=PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
 # glibc gives each of waitress's 16 threads its own malloc arena; big reads freed in one thread stayed
 # in its arena, so the server grew to 600 MB on the 1 GB VM and spilled into swap (2026-11-29).
 Environment=MALLOC_ARENA_MAX=2
-# News Site and VAL Tracker run in processes of their own (homepage-news/-val.service, homepage/split.py):
+# News Site, VAL Tracker and Y2 Converter run in processes of their own (homepage-news/-val/-y2.service, split.py):
 # VAL's heavy work no longer holds up the list and News, and a site's deploy restarts only that site.
-Environment="HOME_SPLIT=/news=5001 /val=5002"
+Environment="HOME_SPLIT=/news=5001 /val=5002 /y2=5003"
 # The list and its pages first when the CPU is short (the sites' processes have the default 100).
 CPUWeight=400
 # Memory cap (2026-12-03): on 2026-12-02 the whole VM thrashed in swap for two days (no page, no SSH)
