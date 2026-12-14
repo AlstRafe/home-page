@@ -108,7 +108,7 @@ def write_info(app: App, folder: Path = INFO) -> None:
 def read_info(mount: str, folder: Path = INFO) -> dict:
     try:
         value = json.loads(_info_path(mount, folder).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     return value if isinstance(value, dict) else {}
 
@@ -213,7 +213,7 @@ class Remote:
                 environ.get("REQUEST_METHOD", "GET"), target, body=body, headers={**headers, KEY_HEADER: self.secret}
             )
             answer = connection.getresponse()
-        except (OSError, http.client.HTTPException):
+        except OSError, http.client.HTTPException:
             return pages.server_error(environ, start_response, "503")  # its process is restarting
         start_response(
             f"{answer.status} {answer.reason}",

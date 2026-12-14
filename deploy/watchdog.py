@@ -75,7 +75,7 @@ def load(path: Path = STATE) -> dict:
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
         return state if isinstance(state, dict) else {}
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
 
 

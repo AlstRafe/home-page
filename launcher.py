@@ -10,16 +10,16 @@
 
 ``--background`` is how the logon task starts it: no window, the output goes to instance/server.log,
 it waits for the network to come up, and does nothing when the server already answers.
-Needs Python 3.11 or newer.
+Needs Python 3.15 or newer.
 """
 
 from __future__ import annotations
 
 import sys
 
-# Before the imports below: tomllib is new in 3.11, and start.bat (py -3) may find an older Python first.
-if sys.version_info < (3, 11):  # noqa: UP036
-    sys.exit("Python 3.11 以上が必要です。")
+# start.bat asks for 3.15 (py -3.15); run by hand with an older Python, this file does not even parse (except A, B).
+if sys.version_info < (3, 15):  # noqa: UP036
+    sys.exit("Python 3.15 以上が必要です。")
 
 import hashlib
 import json
@@ -60,7 +60,7 @@ def server_settings() -> tuple[int, list[Path]]:
     """sites.toml's port and the requirements files of its Python sites."""
     try:
         data = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+    except OSError, UnicodeDecodeError, tomllib.TOMLDecodeError:
         return 5000, []
     server = data.get("server") if isinstance(data.get("server"), dict) else {}
     port = server.get("port", 5000)
@@ -185,7 +185,7 @@ def ensure_logon_task(enabled: bool) -> None:
     record = {"task_name": TASK_NAME, "command": str(pythonw), "arguments": arguments}
     try:
         previous = json.loads(TASK_RECORD.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         previous = {}
     query = subprocess.run([scheduler, "/Query", "/TN", TASK_NAME], capture_output=True, text=True, errors="replace")
     if query.returncode == 0 and previous == record:
@@ -283,7 +283,7 @@ def python_site_servers() -> list[int]:
     never its collector): what ``--take-over`` stops. Windows only."""
     try:
         data = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+    except OSError, UnicodeDecodeError, tomllib.TOMLDecodeError:
         return []
     sites = data.get("site") if isinstance(data.get("site"), list) else []
     folders = [

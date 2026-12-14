@@ -31,7 +31,7 @@ patches/              News Site へ渡したパッチの控え
 instance/             server.log、owner-notes/（VM の setup.sh が一覧の持ち主欄に出すメモ）など（git 管理外）
 ```
 
-Python 3.11 以上。サーバー用の仮想環境は `%LOCALAPPDATA%\HomePage\venvs\<フォルダのハッシュ>`（waitress と、各 Python サイトの requirements.txt）。
+Python 3.15 以上。サーバー用の仮想環境は `%LOCALAPPDATA%\HomePage\venvs\<フォルダのハッシュ>`（waitress と、各 Python サイトの requirements.txt）。
 
 ## 書式とチェック
 
@@ -50,11 +50,11 @@ GitHub に push すると Actions（`.github/workflows/ci.yml`）がテスト（
 
 ## 起動と切り替え
 
-- 初めて（News Site のサーバーから切り替えるとき）: `py -3 launcher.py --take-over`
+- 初めて（News Site のサーバーから切り替えるとき）: `py -3.15 launcher.py --take-over`
   ログオン時の自動起動（タスク `HomePage-Server-<ハッシュ>`）を登録し、News Site 自身のサーバー（launcher.py・app.py。収集の collector は止めない）を止めて、このサーバーを裏で起動する
 - 以降はログオンの 30 秒後に自動で起動する。手で起動するなら `start.bat`（すでに動いていれば一覧を開くだけ）
 - ログは `instance\server.log`
-- 自動起動をやめる: `py -3 launcher.py --no-logon`
+- 自動起動をやめる: `py -3.15 launcher.py --no-logon`
 - 元に戻す: `--no-logon` → このサーバーを止める → News Site の `launcher.py` を起動（News Site の設定画面で「ログオン時に起動」を入れ直す）
 
 サーバーは次のとき自動で再起動する（処理中の要求を返してから。約15秒以内に気づく）:

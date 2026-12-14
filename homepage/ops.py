@@ -49,7 +49,7 @@ TALLY_KEYS = 200
 def _expected() -> str:
     try:
         return TOKEN_FILE.read_text(encoding="ascii").strip()
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return ""
 
 
@@ -176,7 +176,7 @@ def _thread_ticks() -> dict[int, int]:
         try:
             fields = (task / "stat").read_text(encoding="ascii").rpartition(")")[2].split()
             found[int(task.name)] = int(fields[11]) + int(fields[12])
-        except (OSError, ValueError, IndexError):
+        except OSError, ValueError, IndexError:
             continue
     return found
 

@@ -38,7 +38,7 @@ def total_memory() -> int:
             for line in info:
                 if line.startswith("MemTotal:"):
                     return int(line.split()[1]) * 1024
-    except (OSError, ValueError, IndexError):
+    except OSError, ValueError, IndexError:
         pass
     return 0
 
@@ -85,7 +85,7 @@ def others_running(own: int = 1) -> bool:
     try:
         with open("/proc/loadavg", encoding="ascii") as load:
             return int(load.read().split()[3].split("/")[0]) > own
-    except (OSError, ValueError, IndexError):
+    except OSError, ValueError, IndexError:
         return False
 
 

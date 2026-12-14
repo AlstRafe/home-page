@@ -100,7 +100,7 @@ class Owner:
                 }
                 if len(data["key"]) < 32 or not data["hash"]:
                     raise ValueError("too short")
-            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            except OSError, ValueError, KeyError, TypeError, AttributeError:
                 data = None
             self._stamp, self._data = stamp, data
         return self._data

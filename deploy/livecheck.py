@@ -101,7 +101,7 @@ def live_commit(base: str, site: str = "/") -> str:
     try:
         status, _, body, _ = fetch(base + "/version.json")
         return str(json.loads(body)["versions"].get(site, "")) if status == 200 else ""
-    except (ConnectionError, ValueError, KeyError, TypeError, AttributeError):
+    except ConnectionError, ValueError, KeyError, TypeError, AttributeError:
         return ""
 
 
@@ -182,7 +182,7 @@ def check(base: str) -> list[str]:
     _, report = get("/status.json", "application/json", '"sites"')
     try:
         down = [item["mount"] for item in json.loads(report)["sites"] if item.get("state") == "down"]
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         down = []
     for mount in down:
         print(f"::warning::/status.json: VM の見張りから見て {mount} が答えていません")
