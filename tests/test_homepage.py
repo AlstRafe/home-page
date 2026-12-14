@@ -299,8 +299,8 @@ name = "Memo"
         self.assertLess(files.newest().timestamp(), time.time() - 86400 * 300)
 
     def test_a_folder_sites_deferred_scripts_arrive_as_one_bundle_in_page_order(self):
-        (self.game / "js" / "a.js").write_text("var order = ['a'];\n// no newline at the end", encoding="utf-8")
-        (self.game / "js" / "b.js").write_text("order.push('b');\n", encoding="utf-8")
+        (self.game / "js" / "a.js").write_bytes(b"var order = ['a'];\n// no newline at the end")
+        (self.game / "js" / "b.js").write_bytes(b"order.push('b');\n")
         (self.game / "index.html").write_text(
             '<!doctype html><html><head><script src="js/app.js"></script>\n'
             '  <script src="./js/a.js" defer></script>\n  <script src="js/b.js" defer></script>\n'
