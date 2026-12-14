@@ -1,6 +1,15 @@
 {
   "changes": [
     {
+      "day": "2026-12-15",
+      "pr": [58],
+      "kind": "new",
+      "ja": "サイト一覧に Y2 Converter を足しました。カードの欄に YouTube のリンクを貼ると、そのまま開いて読み込みます。",
+      "ko": "사이트 목록에 Y2 Converter를 추가했습니다. 카드 입력란에 YouTube 링크를 붙여 넣으면 바로 열어서 불러옵니다.",
+      "en-GB": "Added Y2 Converter to the site list. Paste a YouTube link into its card's box and it opens with the video already loading.",
+      "zh-TW": "在網站列表加入了 Y2 Converter。在卡片的欄位貼上 YouTube 連結，就會直接開啟並讀取。"
+    },
+    {
       "day": "2026-12-14",
       "pr": [52],
       "kind": "better",
