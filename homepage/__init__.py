@@ -441,7 +441,13 @@ class Portal:
             if file.suffix.lower() != ".json" or not file.is_relative_to(root):
                 raise ValueError('preview はそのフォルダの中の .json ファイルです（例: "portal.json"）。')
             preview = lambda lang: _preview_file(file, lang)
-        files = StaticFiles(root, self.allowed_hosts, home_link=_text(entry, "home_link") != "own")
+        aliases = entry.get("aliases", {})
+        if not isinstance(aliases, dict) or not all(
+            isinstance(value, str) and ALIAS.fullmatch(key) and ALIAS_TARGET.fullmatch(value)
+            for key, value in aliases.items()
+        ):
+            raise ValueError('aliases は {"/changes" = "/#/changes"} の形です（どちらもサイトの中のアドレス）。')
+        files = StaticFiles(root, self.allowed_hosts, home_link=_text(entry, "home_link") != "own", aliases=aliases)
         return Site(
             mount,
             text["name"],
@@ -486,6 +492,7 @@ class Portal:
                     **{
                         "homepage.home": outer + "/",
                         "homepage.site": site.say(i18n.chosen(environ), "name"),
+                        "homepage.title": self._title(environ),
                         # crawler / preview / script / person: a site can spare a crawler its costly work
                         "homepage.client": client,
                     },
@@ -515,7 +522,7 @@ class Portal:
             for site in self.sites
             if site.listed and (site.public or not visitor)
         ]
-        return not_found(environ, start_response, others=others)
+        return not_found(dict(environ, **{"homepage.title": self._title(environ)}), start_response, others=others)
 
     @staticmethod
     def _knows(app: App, environ, path: str) -> bool:
@@ -1213,6 +1220,11 @@ def _takes_an_argument(function) -> bool:
 def _icon_svg(name: str) -> str:
     body = web.read(PACKAGE / "icons" / f"{name}.svg").decode("utf-8", "replace").strip()
     return body if body.startswith("<svg") else ""
+
+
+#: A folder site's alias (sites.toml ``aliases``): an address in the site, and where it goes (a path, maybe with #).
+ALIAS = re.compile(r"/[a-z0-9][a-z0-9._/-]*")
+ALIAS_TARGET = re.compile(r"/(?!/)[A-Za-z0-9._~/?#=&-]*")
 
 
 def _text(entry: dict, key: str) -> str:

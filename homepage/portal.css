@@ -1073,12 +1073,10 @@ h1 {
 }
 
 /* 404 and the owner's login: one centred column, a big headline, the way back */
-.missing {
-  padding: 0 var(--gutter);
-}
 .missing main {
   max-width: 38rem;
   margin: 16vh auto 3rem;
+  padding: 0 var(--gutter);
 }
 .missing .date {
   margin: 0;

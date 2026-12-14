@@ -29,6 +29,11 @@ class StaticFiles:
     page alone, not again for each of a game's dozens of scripts (each a trip over the Funnel to a
     small server). A changed file gets a new version in the page, so it is fetched at once.
 
+    A run of two or more of a page's own deferred scripts (``<script src="..." defer></script>`` one after
+    another) is sent as one script, ``_bundle/<version>.js`` beside the page, in the same order: deferred
+    scripts run one after another in page order anyway, so the page behaves the same with one request
+    instead of dozens (CoreLab: 57). The folder still opens on its own, script by script.
+
     A page's ``og:image`` and ``og:url`` may be written relative to it (``content="og.png"``): link
     previews need full addresses, so they are completed with the address the visitor used."""
 
@@ -71,11 +76,16 @@ class StaticFiles:
     ASSET = re.compile(
         rb"""(<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*)(["'])([^"'?#:<>\s/][^"'?#:<>\s]*)\2""", re.I
     )
+    #: Two or more of a page's own deferred scripts in a row (relative addresses, nothing between but space).
+    DEFERRED = re.compile(rb"""(?:<script src="([^"?#:<>\s/][^"?#:<>\s]*)" defer></script>\s*){2,}""")
+    SCRIPT = re.compile(rb"""<script src="([^"]+)" defer></script>""")
     #: ``<meta property="og:image" content="...">`` (or og:url) with an address that is not a full one.
     SHARE = re.compile(rb"""(<meta\s+property="og:(?:image|url)"\s+content=")(?!https?:)([^"]*)(")""", re.I)
 
-    def __init__(self, root: Path, allowed_hosts=None, home_link: bool = True):
+    def __init__(self, root: Path, allowed_hosts=None, home_link: bool = True, aliases=None):
         self.root = Path(root).resolve()
+        #: Addresses the folder has no file for that go elsewhere in the site (``/changes`` → ``/#/changes``).
+        self.aliases: dict[str, str] = dict(aliases or {})
         self.allowed_hosts = allowed_hosts
         self.home_link = home_link
         self._newest: tuple[float, datetime | None] = (0.0, None)
@@ -83,6 +93,8 @@ class StaticFiles:
         self._gzipped: dict[tuple[Path, str], tuple[tuple, bytes]] = {}
         #: HTML path -> (stamp, [(asset, its stamp)], page with versions, the versions in one word).
         self._pages: dict[Path, tuple[tuple, list, bytes, str]] = {}
+        #: Address parts of a bundle (``[..., "_bundle", "<version>.js"]`` joined by "/") -> its scripts, in order.
+        self._bundles: dict[str, list[Path]] = {}
 
     def __call__(self, environ, start_response):
         if self.allowed_hosts is not None and not self.allowed_hosts(environ.get("HTTP_HOST", "")):
@@ -90,9 +102,13 @@ class StaticFiles:
         if environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD"):
             return web.plain(start_response, "405 Method Not Allowed", b"Method Not Allowed")
         path = web.wsgi_text(environ.get("PATH_INFO", ""))
+        if path.rstrip("/") in self.aliases:
+            return web.found(start_response, environ.get("SCRIPT_NAME", "") + self.aliases[path.rstrip("/")])
         parts = [part for part in path.split("/") if part]
         if not parts or path.endswith("/"):
             parts.append("index.html")
+        if len(parts) >= 2 and parts[-2] == "_bundle":
+            return self._bundle("/".join(parts), environ, start_response)
         file = self._file(parts)
         if file is None:
             return not_found(environ, start_response, environ.get("homepage.site", ""))
@@ -126,6 +142,49 @@ class StaticFiles:
             start_response("304 Not Modified", headers)
             return [b""]
         body = self._gzip(file, (stamp, versions), home, page) if packed else self._body(file, home, page)
+        if packed:
+            headers.append(("Content-Encoding", "gzip"))
+        start_response("200 OK", [*headers, ("Content-Length", str(len(body)))])
+        return [body]
+
+    def _bundle(self, address: str, environ, start_response):
+        """One of the bundles a page names: its scripts joined in page order, kept a year (its name is its version).
+        A name no page gives (any longer) is a 404."""
+        scripts = self._bundles.get(address)
+        if scripts is None:  # not named since the server started: the pages beside it name their bundles
+            folder = self.root.joinpath(*address.split("/")[:-2])
+            if folder.is_relative_to(self.root) and folder.is_dir():
+                for page in sorted(folder.glob("*.html"))[:20]:
+                    if self._file(list(page.relative_to(self.root).parts)):
+                        self._page(page, web.stamp(page))
+            scripts = self._bundles.get(address)
+        if scripts is None:
+            return not_found(environ, start_response, environ.get("homepage.site", ""))
+        packed = web.takes_gzip(environ)
+        tag = '"' + address.rsplit("/", 1)[-1][:-3] + ('-gz"' if packed else '"')
+        headers = [
+            ("Content-Type", self.TYPES[".js"]),
+            ("Cache-Control", web.IMMUTABLE),
+            ("ETag", tag),
+            ("Vary", "Accept-Encoding"),
+            ("Content-Security-Policy", self.CSP),
+            *web.SECURITY_HEADERS,
+        ]
+        if tag in environ.get("HTTP_IF_NONE_MATCH", ""):
+            start_response("304 Not Modified", headers)
+            return [b""]
+        stamps = tuple(web.stamp(script) for script in scripts)
+        kept = self._gzipped.get((Path(address), str(packed)))
+        if kept and kept[0] == stamps:
+            body = kept[1]
+        else:
+            try:
+                body = b"".join(script.read_bytes().rstrip(b"\n") + b"\n" for script in scripts)
+            except OSError:
+                return not_found(environ, start_response, environ.get("homepage.site", ""))
+            if packed:
+                body = gzip.compress(body, compresslevel=9, mtime=0)  # once per change of the scripts
+            self._gzipped[(Path(address), str(packed))] = (stamps, body)
         if packed:
             headers.append(("Content-Encoding", "gzip"))
         start_response("200 OK", [*headers, ("Content-Length", str(len(body)))])
@@ -165,8 +224,22 @@ class StaticFiles:
             assets.append((asset, web.stamp(asset)))
             return match.group(1) + match.group(2) + f"{address}?v={web.short(assets[-1][1])}".encode() + match.group(2)
 
+        def bundled(match: re.Match) -> bytes:
+            scripts = []
+            for address in self.SCRIPT.findall(match.group(0)):
+                script = self._file(folder + [part for part in address.decode().split("/") if part not in ("", ".")])
+                if script is None or script.suffix.lower() != ".js":
+                    return match.group(0)  # one of them is not ours to join: leave the run as it is
+                scripts.append(script)
+            assets.extend((script, web.stamp(script)) for script in scripts)
+            name = web.short(tuple(was for _, was in assets[-len(scripts) :]) + tuple(map(str, scripts))) + ".js"
+            if len(self._bundles) >= self.GZIP_KEPT:
+                self._bundles.clear()
+            self._bundles["/".join([*folder, "_bundle", name])] = scripts
+            return f'<script src="_bundle/{name}" defer></script>\n'.encode()
+
         try:
-            body = self.ASSET.sub(versioned, file.read_bytes())
+            body = self.ASSET.sub(versioned, self.DEFERRED.sub(bundled, file.read_bytes()))
         except OSError:
             return b"", ""
         versions = hashlib.sha1(repr([was for _, was in assets]).encode()).hexdigest()[:16] if assets else ""

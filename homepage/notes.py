@@ -13,7 +13,7 @@ from urllib.parse import parse_qsl, urlencode
 from xml.sax.saxutils import escape as xml_escape
 
 from homepage import changes, i18n, status, web
-from homepage.pages import THEME_SCRIPT, theme_button
+from homepage.pages import shell
 from homepage.phrases import mark
 
 #: How many lines the feed carries.
@@ -107,25 +107,17 @@ def page(environ, sources: list[Source], title: str) -> str:
         days = f'<p class="lead">{say(empty)}</p>'
     feed = f"{home}changes.atom{_query(only, kind)}"
     page_title = f"{heading} · {only.name(lang)}" if only else f"{heading} · {title}"
-    return (
-        f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<meta name="color-scheme" content="light dark">'
-        f"<script>{THEME_SCRIPT}</script><title>{e(page_title)}</title>"
-        f'<meta name="description" content="{e(lead)}">'
+    head = f'<meta name="description" content="{e(lead)}">' + (
         f'<link rel="alternate" type="application/atom+xml" title="{e(heading)}" href="{e(feed)}">'
-        f'<link rel="icon" href="{e(home)}favicon.svg" type="image/svg+xml">'
-        f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}"></head>'
-        f'<body class="notes"><header class="ln"><a class="brand" href="{e(home)}">{e(title)}</a>'
-        f'<div class="tools">{theme_button(lang)}{i18n.menu(lang)}</div></header>'
-        f'<main><div class="notes-head"><h1>{mark(heading, lang)}</h1><p class="lead">{mark(lead, lang)}</p>'
+    )
+    main = (
+        f'<div class="notes-head"><h1>{mark(heading, lang)}</h1><p class="lead">{mark(lead, lang)}</p>'
         f'<nav class="notes-sites" aria-label="{say("サイトで絞り込む")}">{"".join(links)}</nav>'
         f'<nav class="notes-kinds" aria-label="{say("種類で絞り込む")}">{"".join(kinds)}</nav>'
         f'<p class="notes-feed"><a href="{e(feed)}">{say("フィード（Atom）")}</a>{code}</p></div>'
-        f'<div class="notes-days">{days}</div></main>'
-        f'<footer class="foot"><div><p><a class="back" href="{e(home)}"><span class="arrow-back" aria-hidden="true">←</span>'
-        f"{say('サイト一覧')}</a></p></div></footer></body></html>"
+        f'<div class="notes-days">{days}</div>'
     )
+    return shell(lang, home, e(page_title), main, brand=title, head=head)
 
 
 def _day(day: date, found: list[dict], lang: str, home: str, show_site: bool) -> str:

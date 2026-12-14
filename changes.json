@@ -1,6 +1,15 @@
 {
   "changes": [
     {
+      "day": "2026-12-14",
+      "pr": [52],
+      "kind": "better",
+      "ja": "CoreLab を初めて開くときに読み込むファイルを 66 個から 10 個に減らし、表示までを速くしました。見つからないページやエラーのページにも、ほかのページと同じ上のバー（ダークモードと言語の切り替え）を付けました。CoreLab のリリースノートも、ほかのサイトと同じく「changes」で終わるアドレスで開けます。",
+      "ko": "CoreLab를 처음 열 때 불러오는 파일을 66개에서 10개로 줄여 표시가 빨라졌습니다. 찾을 수 없는 페이지와 오류 페이지에도 다른 페이지와 같은 위쪽 바(다크 모드·언어 전환)를 달았습니다. CoreLab 릴리스 노트도 다른 사이트처럼 'changes'로 끝나는 주소로 열 수 있습니다.",
+      "en-GB": "CoreLab now loads 10 files instead of 66 on a first visit, so it appears sooner. Not-found and error pages now have the same top bar as every other page (dark mode and language). CoreLab's release notes now open at an address ending in 'changes', as on the other sites.",
+      "zh-TW": "第一次開啟 CoreLab 時載入的檔案從 66 個減為 10 個，顯示更快。找不到頁面和錯誤頁面也加上了與其他頁面相同的上方列（深色模式與語言切換）。CoreLab 的版本資訊也和其他網站一樣，可以用「changes」結尾的網址開啟。"
+    },
+    {
       "day": "2026-12-07",
       "pr": [50],
       "kind": "fix",

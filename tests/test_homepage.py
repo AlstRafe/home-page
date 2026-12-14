@@ -298,6 +298,46 @@ name = "Memo"
         files = homepage.StaticFiles(self.game)
         self.assertLess(files.newest().timestamp(), time.time() - 86400 * 300)
 
+    def test_a_folder_sites_deferred_scripts_arrive_as_one_bundle_in_page_order(self):
+        (self.game / "js" / "a.js").write_bytes(b"var order = ['a'];\n// no newline at the end")
+        (self.game / "js" / "b.js").write_bytes(b"order.push('b');\n")
+        (self.game / "index.html").write_text(
+            '<!doctype html><html><head><script src="js/app.js"></script>\n'
+            '  <script src="./js/a.js" defer></script>\n  <script src="js/b.js" defer></script>\n'
+            '  <script src="https://example.com/x.js" defer></script></head><body></body></html>',
+            encoding="utf-8",
+        )
+        page = call(self.portal, "/infra/")[2]
+        name = re.search(r'<script src="(_bundle/\w+\.js)" defer></script>', page).group(1)
+        self.assertNotIn("a.js", page)
+        self.assertIn('src="js/app.js?v=', page)  # not deferred: on its own, with its version
+        self.assertIn("https://example.com/x.js", page)  # not ours: left alone
+        status, headers, body = call(self.portal, "/infra/" + name)
+        self.assertEqual((status, headers["Cache-Control"]), (200, "public, max-age=31536000, immutable"))
+        self.assertEqual(body, "var order = ['a'];\n// no newline at the end\norder.push('b');\n")
+        packed = call(self.portal, "/infra/" + name, raw=True, HTTP_ACCEPT_ENCODING="gzip")
+        self.assertEqual(gzip.decompress(packed[2]).decode(), body)
+        self.assertEqual(call(self.portal, "/infra/" + name, HTTP_IF_NONE_MATCH=headers["ETag"])[0], 304)
+        # after a restart the bundle a cached page names is still there
+        fresh = homepage.build([NEWS], allowed_hosts=lambda host: host == H, config=self.config)
+        self.assertEqual(call(fresh, "/infra/" + name)[2], body)
+        self.assertEqual(call(self.portal, "/infra/_bundle/nothing.js", HTTP_ACCEPT="text/html")[0], 404)
+        # a changed script: a new name
+        later = time.time() + 5
+        os.utime(self.game / "js" / "b.js", (later, later))
+        self.assertNotIn(name, call(self.portal, "/infra/")[2])
+
+    def test_a_folder_site_alias_goes_to_its_page_and_a_bad_one_is_explained(self):
+        config = self.config.read_text(encoding="utf-8")
+        self.write(config.replace('home_link = "own"', 'home_link = "own"\naliases = { "/changes" = "/#/changes" }'))
+        for path in ("/infra/changes", "/infra/changes/"):
+            status, headers, _ = call(self.portal, path)
+            self.assertEqual((status, headers["Location"]), (302, "/infra/#/changes"))
+        self.write(
+            config.replace('home_link = "own"', 'home_link = "own"\naliases = { "/x" = "https://evil.example/" }')
+        )
+        self.assertIn("aliases は", call(self.portal, "/")[2])
+
     def test_a_folder_site_shows_what_it_has_from_its_own_json(self):
         (self.game / "portal.json").write_text(
             '{"title": "すぐ遊べるミッション", "items": [["初日の当番", "/#/play/basics-01"], '
