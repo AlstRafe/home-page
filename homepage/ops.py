@@ -27,6 +27,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import parse_qs
 
+from homepage import crawlers
+
 STATE = Path(__file__).resolve().parents[2] / "state"
 #: SHA-256 of the maintenance token (hex), beside owner.json. No file: /_ops is off.
 TOKEN_FILE = STATE / "ops-token.sha256"
@@ -121,21 +123,21 @@ def memory() -> dict:
 
 
 class Tally:
-    """What this process is asked: per address prefix (two path segments) and bot/person, how many and
-    how many seconds until the answer started. A lock-free-enough dict update per request."""
-
-    BOTS = ("bot", "crawl", "spider", "slurp", "facebookexternalhit", "python-", "curl/", "go-http", "headless")
+    """What this process is asked: per address prefix (two path segments) and kind of client
+    (homepage.crawlers.kind), how many and how many seconds until the answer started, and which
+    non-browser User-Agents asked most. A dict update under a lock per request."""
 
     def __init__(self) -> None:
         self.started = time.time()
         self._lock = threading.Lock()
         self._rows: dict[str, list] = defaultdict(lambda: [0, 0.0, 0.0])
+        self._agents: Counter = Counter()
 
     def add(self, environ, seconds: float) -> None:
         path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
         prefix = "/".join(path.split("/")[:3]) or "/"
-        agent = environ.get("HTTP_USER_AGENT", "").lower()
-        who = "bot" if not agent or any(word in agent for word in self.BOTS) else "person"
+        agent = environ.get("HTTP_USER_AGENT", "")
+        who = crawlers.kind(agent)
         key = f"{who} {prefix[:60]}"
         with self._lock:
             if key not in self._rows and len(self._rows) >= TALLY_KEYS:
@@ -144,13 +146,17 @@ class Tally:
             row[0] += 1
             row[1] += seconds
             row[2] = max(row[2], seconds)
+            if who != "person" and (agent[:120] in self._agents or len(self._agents) < TALLY_KEYS):
+                self._agents[agent[:120]] += 1
 
     def report(self) -> dict:
         with self._lock:
             rows = sorted(self._rows.items(), key=lambda item: -item[1][1])
+            agents = self._agents.most_common(20)
         return {
             "since": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.started)),
             "by_seconds": {key: [count, round(total, 2), round(most, 2)] for key, (count, total, most) in rows[:40]},
+            "agents": dict(agents),
         }
 
 
