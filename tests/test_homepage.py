@@ -309,7 +309,8 @@ name = "Memo"
         )
         page = call(self.portal, "/infra/")[2]
         name = re.search(r'<script src="(_bundle/\w+\.js)" defer></script>', page).group(1)
-        self.assertNotIn("a.js", page)
+        self.assertNotIn("js/a.js", page)  # not "a.js": the bundle's hash may end in "a"
+        self.assertNotIn("js/b.js", page)
         self.assertIn('src="js/app.js?v=', page)  # not deferred: on its own, with its version
         self.assertIn("https://example.com/x.js", page)  # not ours: left alone
         status, headers, body = call(self.portal, "/infra/" + name)
