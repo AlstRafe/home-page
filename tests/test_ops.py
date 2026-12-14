@@ -91,7 +91,8 @@ class OpsTests(unittest.TestCase):
         tally.add({"PATH_INFO": "/val/player/c", "HTTP_USER_AGENT": "Mozilla/5.0 Firefox"}, 1.0)
         rows = tally.report()["by_seconds"]
         self.assertEqual(rows["person /val/player"], [2, 1.25, 1.0])
-        self.assertEqual(rows["bot /val/player"], [1, 0.5, 0.5])
+        self.assertEqual(rows["crawler /val/player"], [1, 0.5, 0.5])
+        self.assertEqual(tally.report()["agents"], {"Mozilla/5.0 Googlebot": 1}, "people's browsers are not listed")
         for index in range(ops.TALLY_KEYS + 5):
             tally.add({"PATH_INFO": f"/scan{index}", "HTTP_USER_AGENT": ""}, 0.0)
         self.assertLessEqual(len(tally._rows), ops.TALLY_KEYS + 1)
