@@ -1,9 +1,9 @@
 # 共通ルール（Home Page・News Site・Infra Game）
 
-3 つのリポジトリ（[home-page](https://github.com/AlstRafe/home-page)・[news-site](https://github.com/AlstRafe/news-site)・[infra-game](https://github.com/AlstRafe/infra-game)）で揃えている書式・ツール・CI・Git の決まりと、サイト一覧に並ぶサイトの約束ごと。新しいプロジェクトも、ここをそのまま写して始められるように書いてある。
+5 つのリポジトリ（[home-page](https://github.com/AlstRafe/home-page)・[news-site](https://github.com/AlstRafe/news-site)・[infra-game](https://github.com/AlstRafe/infra-game)・[valorant-project](https://github.com/AlstRafe/valorant-project)・[y2-converter](https://github.com/AlstRafe/y2-converter)）で揃えている書式・ツール・CI・Git の決まりと、サイト一覧に並ぶサイトの約束ごと。新しいプロジェクトも、ここをそのまま写して始められるように書いてある。
 
 - 設定ファイルが正本。このページと食い違ったらファイルが正しいので、このページを直す
-- 共通ファイルを変えるときは 3 リポジトリ同時に（同じ変更の PR を並べる）
+- 共通ファイルを変えるときは全リポジトリ同時に（同じ変更の PR を並べる）
 - ツールは持ち主の VS Code に入っている拡張と対になるものだけを使う（保存時の整形と CI の判定が一致するように）
 
 ## 新しいプロジェクトを始めるとき
@@ -19,19 +19,19 @@
 
 ## 共通ファイル
 
-| ファイル                                   | 中身                                                                   | 置き場所                                     |
-| ------------------------------------------ | ---------------------------------------------------------------------- | -------------------------------------------- |
-| [`.editorconfig`](../.editorconfig)        | 文字コード・改行・インデント・行の長さ（全ファイル）                   | 3 リポジトリで同じファイル                   |
-| [`.prettierrc.json`](../.prettierrc.json)  | Prettier の設定                                                        | 3 リポジトリで同じファイル                   |
-| [`.gitattributes`](../.gitattributes)      | チェックアウト時の改行（Windows でも LF、`.bat` は CRLF）              | 3 リポジトリで同じファイル                   |
-| [`ruff.toml`](../ruff.toml)                | Python の整形とチェック                                                | Python のリポジトリで同じファイル            |
-| [`.taplo.toml`](../.taplo.toml)            | TOML の整形                                                            | TOML のあるリポジトリで同じファイル          |
-| `eslint.config.mjs`                        | JS のチェック。最初の `rules` ブロックは共通、ファイルごとの部分は各自 | JS のあるリポジトリ（news-site・infra-game） |
-| `.prettierignore`                          | 整形しないもの（[下](#整形しないもの)）                                | 各リポジトリ                                 |
-| `package.json`                             | 整形・チェック用ツールの版（固定）とスクリプト                         | 各リポジトリ（アプリ自体は npm に頼らない）  |
-| `.vscode/extensions.json`・`settings.json` | 推奨拡張と、保存時にどの拡張で整形するか                               | 各リポジトリ（言語の分だけ）                 |
-| `.github/workflows/ci.yml`                 | テストと書式チェック                                                   | 各リポジトリ                                 |
-| `.git-blame-ignore-revs`                   | 整形だけのコミット（git blame が飛ばす）                               | 各リポジトリ                                 |
+| ファイル                                   | 中身                                                                   | 置き場所                                    |
+| ------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------- |
+| [`.editorconfig`](../.editorconfig)        | 文字コード・改行・インデント・行の長さ（全ファイル）                   | 全リポジトリで同じファイル                  |
+| [`.prettierrc.json`](../.prettierrc.json)  | Prettier の設定                                                        | 全リポジトリで同じファイル                  |
+| [`.gitattributes`](../.gitattributes)      | チェックアウト時の改行（Windows でも LF、`.bat` は CRLF）              | 全リポジトリで同じファイル                  |
+| [`ruff.toml`](../ruff.toml)                | Python の整形とチェック                                                | Python のリポジトリで同じファイル           |
+| [`.taplo.toml`](../.taplo.toml)            | TOML の整形                                                            | TOML のあるリポジトリで同じファイル         |
+| `eslint.config.mjs`                        | JS のチェック。最初の `rules` ブロックは共通、ファイルごとの部分は各自 | JS のあるリポジトリ（home-page 以外）       |
+| `.prettierignore`                          | 整形しないもの（[下](#整形しないもの)）                                | 各リポジトリ                                |
+| `package.json`                             | 整形・チェック用ツールの版（固定）とスクリプト                         | 各リポジトリ（アプリ自体は npm に頼らない） |
+| `.vscode/extensions.json`・`settings.json` | 推奨拡張と、保存時にどの拡張で整形するか                               | 各リポジトリ（言語の分だけ）                |
+| `.github/workflows/ci.yml`                 | テストと書式チェック                                                   | 各リポジトリ                                |
+| `.git-blame-ignore-revs`                   | 整形だけのコミット（git blame が飛ばす）                               | 各リポジトリ                                |
 
 ## 書式
 
@@ -74,8 +74,8 @@
 | Ruff                          | 0.17.7                                                                   | `ci.yml`（`uvx ruff@0.17.7`）、README のコマンド             |
 | Prettier                      | 3.10.3                                                                   | `package.json`（4 リポジトリ）                               |
 | Taplo                         | 0.9.3                                                                    | `ci.yml`（`uvx taplo@0.9.3`）、README のコマンド             |
-| ESLint・`@eslint/js`・globals | 10.17.0・10.0.1・17.15.0                                                 | `package.json`（news-site・infra-game・valorant-project）    |
-| Playwright                    | 1.66.0                                                                   | `package.json`（infra-game・valorant-project）               |
+| ESLint・`@eslint/js`・globals | 10.17.0・10.0.1・17.15.0                                                 | `package.json`（home-page 以外）                             |
+| Playwright                    | 1.66.0                                                                   | `package.json`（infra-game・valorant-project・y2-converter） |
 | Python                        | 3.15（3.15.3）                                                           | `ci.yml`、VM は `deploy/setup.sh` の `PYTHON`（uv で入れる） |
 | Node                          | 26（LTS）                                                                | `ci.yml`                                                     |
 | Actions                       | checkout・setup-python・setup-node・upload-artifact v7、setup-uv v10.4.2 | `*.yml`                                                      |
@@ -224,8 +224,8 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 - 新しい順。`kind` は `new`（できるようになったこと）・`better`（良くなったこと）・`fix`（直した不具合）。`day` は日本時間でマージした日
 - 1 行は訪問者が気づく変更 1 つを、何がどう変わったかの普通の文で（「〜を足しました」「〜を直しました」）。CI・整形・保守・コードの整理だけの変更は書かない。宣伝文句・「大幅に」などの飾りは書かない（上の「AI っぽく見せない」）
 - 4 言語とも書く。`pr` は PR 番号の並び（GitHub のリンクになる）。VAL Tracker の PC アプリだけの変更は `"app": true`
-- 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`?kind=new|better|fix` で種類、両方とも `/changes.atom` にも効く）とトップの「最近の変更」（1 サイト 2 行まで）・各サイトの区画の最新 1 行、NewsBridge `/news/changes`、CoreLab `#/changes`（`/infra/changes` は sites.toml の `aliases` でそこへ）、VAL Tracker `/val/changes`。どのサイトも `<mount>/changes` で開ける。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
-- 読み込みと形の検査は Home Page・News Site・VAL Tracker で同じ `changes.py`（Home Page は `homepage/changes.py`）、CoreLab は `js/ui/changes.js`。各リポジトリのテストが自分の `changes.json` を検査する（4 言語の抜け・日付の順・`kind`）
+- 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`?kind=new|better|fix` で種類、両方とも `/changes.atom` にも効く）とトップの「最近の変更」（1 サイト 2 行まで）・各サイトの区画の最新 1 行、NewsBridge `/news/changes`、CoreLab `#/changes`（`/infra/changes` は sites.toml の `aliases` でそこへ）、VAL Tracker `/val/changes`、Y2 Converter `/y2/changes`。どのサイトも `<mount>/changes` で開ける。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
+- 読み込みと形の検査は Home Page・News Site・VAL Tracker・Y2 Converter で同じ `changes.py`（Home Page は `homepage/changes.py`）、CoreLab は `js/ui/changes.js`。各リポジトリのテストが自分の `changes.json` を検査する（4 言語の抜け・日付の順・`kind`）
 
 ### リンクのプレビューとアイコン
 
