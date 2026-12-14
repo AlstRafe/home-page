@@ -5,5 +5,5 @@ After=homepage.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 "/srv/sites/Home Page/deploy/watchdog.py"
+ExecStart=/srv/sites/python/python3 "/srv/sites/Home Page/deploy/watchdog.py"
 TimeoutStartSec=4min
