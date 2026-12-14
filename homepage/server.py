@@ -243,6 +243,7 @@ class Guard:
         self.app = app
 
     def __call__(self, environ, start_response):
+        began = time.monotonic()
         try:
             return self.app(environ, start_response)
         except Exception:
@@ -252,6 +253,8 @@ class Guard:
             )
             traceback.print_exc()
             return pages.server_error(environ, start_response, "500", sys.exc_info())
+        finally:
+            ops.TALLY.add(environ, time.monotonic() - began)
 
 
 class Public:

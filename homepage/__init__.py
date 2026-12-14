@@ -563,8 +563,11 @@ class Portal:
         if path == "/_ops":  # 保守用（homepage/ops.py）。合言葉が無ければほかと同じ 404
             if not ops.allowed(environ):
                 return not_found(environ, start_response)
-            deep = "memory=1" in environ.get("QUERY_STRING", "")
-            return send(start_response, "application/json", ops.report(with_memory=deep), "no-store")
+            asked = ops.asked(environ.get("QUERY_STRING", ""))
+            if asked["site"]:  # that site's own process (homepage/split.py) measures itself
+                return self._site_ops(environ, start_response, asked["site"])
+            body = ops.report(with_memory=asked["memory"], profile_seconds=asked["profile"])
+            return send(start_response, "application/json", body, "no-store")
         if path == "/changes":
             body = notes.page(environ, self._sources(visitor), self._title(environ)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
@@ -585,6 +588,17 @@ class Portal:
             return send(start_response, "application/manifest+json", body, "no-cache", vary=True, environ=environ)
         body = self.index(environ, visitor).encode("utf-8")
         return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ, form=True)
+
+    def _site_ops(self, environ, start_response, mount: str):
+        """``/_ops?site=/val``: the answer of that site's process, or 404 for a site in this process."""
+        remote = next((site.app for site in self.sites if site.mount == mount and hasattr(site.app, "ops")), None)
+        if remote is None:
+            return not_found(environ, start_response)
+        try:
+            body = remote.ops(environ.get("QUERY_STRING", ""))
+        except (OSError, ValueError) as exc:
+            body = json.dumps({"site_error": f"{type(exc).__name__}: {exc}"}).encode()
+        return send(start_response, "application/json", body, "no-store")
 
     def _search(self, environ, start_response, visitor: bool):
         """A card's search box (``/search?site=/val&q=...``): on to that site's own search with the words,

@@ -5,6 +5,11 @@ The owner makes the token on /owner (signed in): it is shown once and only its h
 VM, so the token is in no repository and passes through no chat. Anything else is the portal's
 ordinary 404, so the address says nothing about itself. It only reads: what deploy/diag.py (root, every few minutes) last wrote to
 ``state/diag.json``, plus this server process's own memory right now. Nothing can be run through it.
+
+Query (any mix): ``memory=1`` (what this process holds), ``profile=N`` (N seconds, at most 60, of
+which threads burn CPU and where: /proc per thread plus sampled stacks), ``site=/val`` (the same,
+answered by that site's own process, homepage/split.py). Every answer carries ``requests``: what this
+process was asked since it started, by address prefix, with the time spent.
 """
 
 from __future__ import annotations
@@ -18,8 +23,9 @@ import secrets
 import sys
 import threading
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
+from urllib.parse import parse_qs
 
 STATE = Path(__file__).resolve().parents[2] / "state"
 #: SHA-256 of the maintenance token (hex), beside owner.json. No file: /_ops is off.
@@ -28,6 +34,13 @@ TOKEN_FILE = STATE / "ops-token.sha256"
 DIAG = STATE / "diag.json"
 #: An answer at most this big (the journal parts are cut by diag.py already).
 MAX_BYTES = 2 * 1024 * 1024
+#: ``profile=N`` samples the stacks this often (a sample costs ~0.1 ms of the GIL per thread).
+SAMPLE_SECONDS = 0.02
+PROFILE_LIMIT = 60
+#: Kernel clock ticks per second, for /proc/<pid>/task/<tid>/stat's utime and stime.
+TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+#: Distinct address prefixes counted at most (scanners make up endless paths).
+TALLY_KEYS = 200
 
 
 def _expected() -> str:
@@ -107,6 +120,109 @@ def memory() -> dict:
     return found
 
 
+class Tally:
+    """What this process is asked: per address prefix (two path segments) and bot/person, how many and
+    how many seconds until the answer started. A lock-free-enough dict update per request."""
+
+    BOTS = ("bot", "crawl", "spider", "slurp", "facebookexternalhit", "python-", "curl/", "go-http", "headless")
+
+    def __init__(self) -> None:
+        self.started = time.time()
+        self._lock = threading.Lock()
+        self._rows: dict[str, list] = defaultdict(lambda: [0, 0.0, 0.0])
+
+    def add(self, environ, seconds: float) -> None:
+        path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
+        prefix = "/".join(path.split("/")[:3]) or "/"
+        agent = environ.get("HTTP_USER_AGENT", "").lower()
+        who = "bot" if not agent or any(word in agent for word in self.BOTS) else "person"
+        key = f"{who} {prefix[:60]}"
+        with self._lock:
+            if key not in self._rows and len(self._rows) >= TALLY_KEYS:
+                key = f"{who} (other)"
+            row = self._rows[key]
+            row[0] += 1
+            row[1] += seconds
+            row[2] = max(row[2], seconds)
+
+    def report(self) -> dict:
+        with self._lock:
+            rows = sorted(self._rows.items(), key=lambda item: -item[1][1])
+        return {
+            "since": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.started)),
+            "by_seconds": {key: [count, round(total, 2), round(most, 2)] for key, (count, total, most) in rows[:40]},
+        }
+
+
+#: This process's requests (server.Guard adds each).
+TALLY = Tally()
+
+
+def _thread_ticks() -> dict[int, int]:
+    """CPU ticks (user + system) each of this process's threads used so far, by native thread id."""
+    found: dict[int, int] = {}
+    try:
+        tasks = list(Path("/proc/self/task").iterdir())
+    except OSError:
+        return found
+    for task in tasks:
+        try:
+            fields = (task / "stat").read_text(encoding="ascii").rpartition(")")[2].split()
+            found[int(task.name)] = int(fields[11]) + int(fields[12])
+        except (OSError, ValueError, IndexError):
+            continue
+    return found
+
+
+def _where(frame, depth: int = 6) -> str:
+    """A stack as ``file:function:line`` from the innermost frame outwards, ``depth`` frames."""
+    parts = []
+    while frame is not None and len(parts) < depth:
+        code = frame.f_code
+        parts.append(f"{Path(code.co_filename).stem}:{code.co_name}:{frame.f_lineno}")
+        frame = frame.f_back
+    return " < ".join(parts)
+
+
+def profile(seconds: float) -> dict:
+    """For ``seconds``: each thread's CPU (from the kernel, so waiting is not counted) and its commonest
+    stacks (sampled). A thread with CPU and one stack is the one to fix; stacks of threads with no CPU
+    are where they wait. Without /proc (Windows) every thread's stacks are shown."""
+    seconds = max(1.0, min(float(seconds), PROFILE_LIMIT))
+    me = threading.get_ident()
+    names = {thread.ident: thread.name for thread in threading.enumerate()}
+    natives = {thread.native_id: thread.name for thread in threading.enumerate() if thread.native_id}
+    stacks: dict[str, Counter] = defaultdict(Counter)
+    before, clock, wall = _thread_ticks(), time.process_time(), time.monotonic()
+    samples = 0
+    until = wall + seconds
+    while time.monotonic() < until:
+        for ident, frame in sys._current_frames().items():
+            if ident != me:
+                stacks[names.get(ident, str(ident))][_where(frame)] += 1
+        samples += 1
+        time.sleep(SAMPLE_SECONDS)
+    after, clock, wall = _thread_ticks(), time.process_time() - clock, time.monotonic() - wall
+    for thread in threading.enumerate():
+        names.setdefault(thread.ident, thread.name)
+        if thread.native_id:
+            natives.setdefault(thread.native_id, thread.name)
+    cpu: Counter = Counter()
+    for tid, ticks in after.items():
+        cpu[natives.get(tid, f"tid {tid}")] += (ticks - before.get(tid, 0)) / TICKS
+    return {
+        "seconds": round(wall, 1),
+        "process_cpu_seconds": round(clock, 2),
+        "samples": samples,
+        "thread_cpu_seconds": {name: round(used, 2) for name, used in cpu.most_common() if used > 0},
+        "stacks": {
+            name: {where: count for where, count in found.most_common(5)}
+            for name, found in sorted(stacks.items(), key=lambda item: -cpu.get(item[0], 0))
+            if not cpu or cpu.get(name, 0) > 0 or name.startswith(("waitress", "summaries", "activity", "archive"))
+        },
+    }
+
+
 def _describe(item) -> str:
     """One line on what an object is (type, size, a few keys), never its values."""
     kind = type(item).__name__
@@ -151,12 +267,30 @@ def _lists(objects: list) -> dict:
     return {"shapes": dict(shapes.most_common(12)), "holders": holders}
 
 
-def report(with_memory: bool = False) -> bytes:
+def asked(query: str) -> dict:
+    """``memory=1&profile=20&site=/val`` -> {"memory": True, "profile": 20.0, "site": "/val"}."""
+    found = parse_qs(query)
+    try:
+        seconds = float(found.get("profile", ["0"])[0])
+    except ValueError:
+        seconds = 0.0
+    return {
+        "memory": found.get("memory", [""])[0] == "1",
+        "profile": seconds if seconds == seconds and seconds > 0 else 0.0,  # NaN is no number of seconds
+        "site": found.get("site", [""])[0].rstrip("/"),
+    }
+
+
+def report(with_memory: bool = False, profile_seconds: float = 0.0, with_diag: bool = True) -> bytes:
     """The JSON answer: the last diag.json (and how old it is) and this process now."""
     diag = DIAG
-    answer: dict = {"now": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "server": _process()}
+    answer: dict = {"now": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "server": _process(), "requests": TALLY.report()}
+    if profile_seconds:
+        answer["profile"] = profile(profile_seconds)
     if with_memory:
         answer["memory"] = memory()
+    if not with_diag:
+        return json.dumps(answer, ensure_ascii=False, indent=1).encode("utf-8")
     try:
         raw = diag.read_bytes()[:MAX_BYTES]
         answer["diag_age_seconds"] = round(time.time() - diag.stat().st_mtime)

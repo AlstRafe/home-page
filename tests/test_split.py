@@ -148,6 +148,22 @@ class SplitTest(unittest.TestCase):
         split.write_info(App("/val", "/val", echo, "VAL", "stats"), self.folder / "info")
         self.assertNotEqual(split.listing_stamp(["/val"], self.folder / "info"), before)
 
+    def test_the_sites_process_measures_itself_for_ops(self):
+        answer = json.loads(self.remote.ops("profile=1&memory=1"))
+        self.assertIn("pid", answer["server"])
+        self.assertGreaterEqual(answer["profile"]["samples"], 10)
+        self.assertIn("gc_objects", answer["memory"])
+        self.assertNotIn("diag", answer, "diag.json is the main server's answer")
+
+    def test_ops_needs_the_key(self):
+        import http.client
+
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        connection.request("GET", "/_home/ops?profile=1")
+        seen = json.loads(connection.getresponse().read())
+        connection.close()
+        self.assertEqual(seen["through"], "public", "without the key it is an ordinary address")
+
     def test_a_site_that_is_down_answers_503(self):
         self.server.shutdown()
         self.server.server_close()
