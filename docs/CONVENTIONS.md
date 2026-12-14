@@ -69,18 +69,18 @@
 
 ## ツールの版と入れ方
 
-| ツール                        | 版                                                                   | 決めている場所                                               |
-| ----------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Ruff                          | 0.17.7                                                               | `ci.yml`（`uvx ruff@0.17.7`）、README のコマンド             |
-| Prettier                      | 3.10.3                                                               | `package.json`（4 リポジトリ）                               |
-| Taplo                         | 0.9.3                                                                | `ci.yml`（`uvx taplo@0.9.3`）、README のコマンド             |
-| ESLint・`@eslint/js`・globals | 10.17.0・10.0.1・17.15.0                                             | `package.json`（news-site・infra-game・valorant-project）    |
-| Playwright                    | 1.66.0                                                               | `package.json`（infra-game・valorant-project）               |
-| Python                        | 3.15（3.15.3）                                                       | `ci.yml`、VM は `deploy/setup.sh` の `PYTHON`（uv で入れる） |
-| Node                          | 26（LTS）                                                            | `ci.yml`                                                     |
-| Actions                       | checkout・setup-python・setup-node・upload-artifact v7、setup-uv v10 | `*.yml`                                                      |
-| ランナー                      | ubuntu-26.04・windows-2025                                           | `*.yml`                                                      |
-| Caddy                         | 2.11.9 以上（公式 apt）                                              | `deploy/setup.sh` の `CADDY`                                 |
+| ツール                        | 版                                                                       | 決めている場所                                               |
+| ----------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Ruff                          | 0.17.7                                                                   | `ci.yml`（`uvx ruff@0.17.7`）、README のコマンド             |
+| Prettier                      | 3.10.3                                                                   | `package.json`（4 リポジトリ）                               |
+| Taplo                         | 0.9.3                                                                    | `ci.yml`（`uvx taplo@0.9.3`）、README のコマンド             |
+| ESLint・`@eslint/js`・globals | 10.17.0・10.0.1・17.15.0                                                 | `package.json`（news-site・infra-game・valorant-project）    |
+| Playwright                    | 1.66.0                                                                   | `package.json`（infra-game・valorant-project）               |
+| Python                        | 3.15（3.15.3）                                                           | `ci.yml`、VM は `deploy/setup.sh` の `PYTHON`（uv で入れる） |
+| Node                          | 26（LTS）                                                                | `ci.yml`                                                     |
+| Actions                       | checkout・setup-python・setup-node・upload-artifact v7、setup-uv v10.4.2 | `*.yml`                                                      |
+| ランナー                      | ubuntu-26.04・windows-2025                                               | `*.yml`                                                      |
+| Caddy                         | 2.11.9 以上（公式 apt）                                                  | `deploy/setup.sh` の `CADDY`                                 |
 
 - `package.json` の版は `^` なしで固定する。`npm install` しておくと VS Code の Prettier・ESLint 拡張もリポジトリの版を使うので、保存時の整形と CI が一致する
 - Ruff・Taplo の VS Code 拡張は拡張に入っている版を使う。版の違いで差が出たら CI が正しい
