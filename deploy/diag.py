@@ -155,7 +155,7 @@ def _read_journal(where: str, keep, timeout: float = 60) -> str | None:
                     os.killpg(process.pid, 9)
                     break
             code = process.wait()
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return None
     return None if code != 0 and not seen else cursor
 
@@ -254,7 +254,7 @@ def azure_probe(key: str, region: str) -> dict:
             code = None
             try:
                 code = json.loads(exc.read(4096)).get("error", {}).get("code")
-            except (ValueError, AttributeError, OSError):
+            except ValueError, AttributeError, OSError:
                 pass
             # 本文のメッセージには契約の情報が入りうるので、数字のコードだけ残す
             result[label] = {"status": exc.code, "azure_code": code if isinstance(code, int) else None}
@@ -358,7 +358,7 @@ def watchdog() -> dict:
     """What deploy/watchdog.py last saw (failed checks in a row, restarts in the last hour)."""
     try:
         return json.loads((ROOT / "state" / "watchdog.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
 
 
@@ -412,7 +412,7 @@ def versions() -> dict:
         "python_sites": run(str(ROOT / "venv" / "bin" / "python"), "--version"),
         "python_venv": os.path.realpath(ROOT / "venv"),
         "python_system": run("/usr/bin/python3", "--version"),
-        "caddy": run("caddy", "version"),
+        "caddy": (run("caddy", "version").splitlines() or [""])[-1],
         "python_failed": tail(read(str(ROOT / "state" / "python-failed")), 20),
         "caddy_failed": tail(read(str(ROOT / "state" / "caddy-failed")), 20),
     }
@@ -452,7 +452,7 @@ def main(argv: list[str]) -> int:
     part = out.with_suffix(".part")
     try:
         previous = json.loads(out.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         previous = {}
     part.write_text(
         json.dumps(collect(previous if isinstance(previous, dict) else {}), ensure_ascii=False, indent=1),
@@ -460,7 +460,7 @@ def main(argv: list[str]) -> int:
     )
     try:
         shutil.chown(part, "root", "sites")
-    except (LookupError, OSError):
+    except LookupError, OSError:
         pass
     os.chmod(part, 0o640)
     part.replace(out)

@@ -41,7 +41,7 @@ def extract(archive: Path, into: Path) -> None:
 def edit_json(path: Path, change) -> None:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         value = {}
     if not isinstance(value, dict):
         value = {}

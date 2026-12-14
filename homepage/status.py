@@ -35,7 +35,7 @@ def git_head(folder: Path) -> tuple[str, datetime | None]:
         for line in packed.read_text(encoding="utf-8").splitlines():
             if line.endswith(" " + ref):
                 return line.split(" ", 1)[0], _changed(packed)
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         pass
     return "", None
 
@@ -54,7 +54,7 @@ def machine(folder: Path) -> dict:
     found: dict = {}
     try:
         found["load"] = os.getloadavg()[0]
-    except (AttributeError, OSError):
+    except AttributeError, OSError:
         pass
     info = _proc_numbers("/proc/meminfo")
     if "MemTotal" in info and "MemAvailable" in info:
@@ -103,7 +103,7 @@ def repository(folder: Path | None) -> str:
         return ""
     try:
         text = (Path(folder) / ".git" / "config").read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return ""
     for line in text.splitlines():
         key, _, value = line.strip().partition("=")

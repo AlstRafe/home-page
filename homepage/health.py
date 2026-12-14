@@ -145,7 +145,7 @@ def read(file=None) -> dict:
             return kept[1]
     try:
         data = json.loads(file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         data = {}
     data = data if isinstance(data, dict) else {}
     with _lock:

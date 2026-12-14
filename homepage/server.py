@@ -114,7 +114,7 @@ def settings_stamp(config: Path = CONFIG) -> str | None:
     or None while the file cannot be read (a half-written file restarts nothing)."""
     try:
         data = tomllib.loads(config.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+    except OSError, UnicodeDecodeError, tomllib.TOMLDecodeError:
         return None
     sites = data.get("site") if isinstance(data.get("site"), list) else []
     picked = [
@@ -167,7 +167,7 @@ def tailscale() -> tuple[str | None, str | None]:
             address = next((item for item in status.get("TailscaleIPs") or [] if _tailscale_ip(item)), None)
             if address:
                 return address, (str(status.get("DNSName") or "").rstrip(".").lower() or None)
-        except (OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError):
+        except OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError:
             pass
     try:
         for result in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
@@ -192,7 +192,7 @@ def lan_address() -> str | None:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.connect(("192.0.2.1", 9))  # no packet is sent: this only asks the routing table
             address = ipaddress.ip_address(probe.getsockname()[0])
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if address.is_private and not address.is_loopback and address not in TAILSCALE:
         return str(address)

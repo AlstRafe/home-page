@@ -1213,7 +1213,7 @@ def _takes_an_argument(function) -> bool:
             p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)
             for p in inspect.signature(function).parameters.values()
         )
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return False
 
 

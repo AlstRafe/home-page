@@ -127,7 +127,7 @@ def news_app() -> Path:
 def read_json(path: Path) -> dict:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     return value if isinstance(value, dict) else {}
 
@@ -207,7 +207,7 @@ def read_secrets(app: Path) -> dict:
                 [python, "-c", code], capture_output=True, text=True, timeout=60, check=True, creationflags=NO_WINDOW
             ).stdout
             secrets = json.loads(out.strip().splitlines()[-1])
-        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        except OSError, subprocess.SubprocessError, ValueError, IndexError:
             continue
         return {name: value for name, value in secrets.items() if value}
     print("警告: API キーを読めませんでした。サーバーの News Site の設定画面で入れ直してください。")
