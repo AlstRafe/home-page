@@ -22,7 +22,7 @@ import urllib.request
 
 import livecheck
 
-PAGES = ("/robots.txt", "/", "/news/", "/infra/", "/val/")
+PAGES = ("/robots.txt", "/", "/news/", "/infra/", "/val/", "/y2/")
 GLOBALPING = "https://api.globalping.io/v1/measurements"
 #: A visitor in Japan waiting longer than this (median of the probes) is reported as slow.
 SLOW_MS = 8000

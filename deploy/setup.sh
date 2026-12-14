@@ -508,7 +508,9 @@ upgrade_caddy() {
 install_ffmpeg() {
   local dir="$ROOT/ffmpeg" arch file sum version tmp found old
   [ -d "$ROOT/y2-converter/.git" ] || return 0  # only Y2 Converter uses it
-  if [ -x "$dir/current/ffmpeg" ] && [ -n "$(find "$STATE/ffmpeg" -mtime -"$FFMPEG_DAYS" 2>/dev/null)" ]; then
+  # Ubuntu's (the fallback) is swapped for the build at the next update; the build is checked weekly
+  if [ -x "$dir/current/ffmpeg" ] && [ "$(readlink "$dir/current")" != apt ] &&
+    [ -n "$(find "$STATE/ffmpeg" -mtime -"$FFMPEG_DAYS" 2>/dev/null)" ]; then
     return 0
   fi
   case "$(uname -m)" in
@@ -519,10 +521,11 @@ install_ffmpeg() {
   install -d -m 755 "$dir"
   tmp="$(mktemp -d)"
   if [ -n "$arch" ] && curl -fsSL -m 60 -o "$tmp/sums" "$FFMPEG_BUILDS/checksums.sha256"; then
-    # "<sha256>  ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz" (not the daily master build)
-    file="$(awk '{print $2}' "$tmp/sums" | grep -E "^ffmpeg-n[0-9.]+-latest-$arch-gpl-[0-9.]+\.tar\.xz$" | sort -V | tail -n 1 || true)"
+    # "<sha256>  ffmpeg-master-latest-linux64-gpl.tar.xz": the latest release holds only the master
+    # build (the one yt-dlp recommends), so the folder is named by its checksum.
+    file="ffmpeg-master-latest-$arch-gpl.tar.xz"
     sum="$(awk -v f="$file" '$2 == f {print $1}' "$tmp/sums")"
-    version="$(sed -n 's/^ffmpeg-n\([0-9.]*\)-.*/\1/p' <<< "$file")"
+    version="${sum:+master-${sum:0:12}}"
     if [ -n "$version" ] && [ ! -x "$dir/$version/ffmpeg" ]; then
       say "ffmpeg $version"
       if curl -fsSL -m 600 -o "$tmp/ffmpeg.tar.xz" "$FFMPEG_BUILDS/$file" &&
@@ -548,7 +551,7 @@ install_ffmpeg() {
   fi
   rm -rf "$tmp"
   if [ ! -x "$dir/current/ffmpeg" ]; then  # GitHub not reachable the first time: Ubuntu's, until next week
-    command -v ffmpeg >/dev/null || apt-get -o DPkg::Lock::Timeout=600 install -y -q ffmpeg || return 1
+    command -v ffmpeg >/dev/null || apt-get -o DPkg::Lock::Timeout=600 install -y -q --no-install-recommends ffmpeg || return 1
     install -d -m 755 "$dir/apt"
     ln -sfn "$(command -v ffmpeg)" "$dir/apt/ffmpeg"
     ln -sfn "$(command -v ffprobe)" "$dir/apt/ffprobe"
