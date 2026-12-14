@@ -201,13 +201,14 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 - 画面の見本に並べる中身は `preview`（静的サイトは `portal.json`、文は `{"ja": …, "ko": …, "en-GB": …, "zh-TW": …}`）
 - サイト内の検索があれば `search`（`{q}` 入りのアドレス）と `search_hint` で区画の画面の見本に検索欄を、よく使うページは `links` で並べる（どちらも 4 言語）
 - 区画の大きな見出しは `headline`、数字の事実は `facts`（`[["25", "ミッション"], …]`、4 つまで）、黒い面にするなら `dark = true`（ページに 1 つ）。どれも 4 言語
+- folder のサイトのページで続けて並ぶ自前の `<script src="…" defer></script>` は、ポータルが 1 本（`_bundle/<版>.js`、1 年キャッシュ）にまとめて配る（CoreLab 57 本 → 1 本）。順番は同じなので動きは変わらない。まとめたくないスクリプトは `defer` を外すか、間に別の要素を挟む
 - 「← サイト一覧」へ戻る道を必ず持つ（自前で持つなら `home_link = "own"`、なければポータルが左下に付ける）
 - サイト一覧へ戻る道は、どのページでもスクロールせずに押せる所に置く（2026-11 「簡単に押せる位置にない」を受けて）:
   - スマホより広い画面: ヘッダーの最初（サイト名より左）。ヘッダーは上に留める（`position: sticky`）。アンカーへの移動がヘッダーの下に隠れないよう `scroll-padding-top`
   - スマホ（下にタブバーがある幅）: タブバーの最初のタブ。サイトのタブとは罫で区切る
   - いつも言葉つき（矢印 `←` だけにしない）。狭い所では矢印の下に言葉。押せる大きさは 44px 以上。名前は `サイト一覧`、読み上げは `サイト一覧へ戻る`
   - 実装: NewsBridge `base.html` の `.portal-link` / `.tab-home`、VAL Tracker `base.html` の `.home-link` / `.home-tab`
-- 見つからないページは訪問者の言語で、サイトのトップとサイト一覧へのリンク付き
+- 見つからないページは訪問者の言語で、サイトのトップとサイト一覧へのリンク付き。ポータルが出すページ（404・500・503・ログイン・リリースノート・稼働状況）はどれも同じ枠（`homepage/pages.py` の `shell`: 上のバーに名前・ダークモード・言語）。訪問者が言語やテーマを変えられないページを作らない
 
 ### リリースノート（2026-11-30）
 
@@ -220,7 +221,7 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 - 新しい順。`kind` は `new`（できるようになったこと）・`better`（良くなったこと）・`fix`（直した不具合）。`day` は日本時間でマージした日
 - 1 行は訪問者が気づく変更 1 つを、何がどう変わったかの普通の文で（「〜を足しました」「〜を直しました」）。CI・整形・保守・コードの整理だけの変更は書かない。宣伝文句・「大幅に」などの飾りは書かない（上の「AI っぽく見せない」）
 - 4 言語とも書く。`pr` は PR 番号の並び（GitHub のリンクになる）。VAL Tracker の PC アプリだけの変更は `"app": true`
-- 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`?kind=new|better|fix` で種類、両方とも `/changes.atom` にも効く）とトップの「最近の変更」（1 サイト 2 行まで）・各サイトの区画の最新 1 行、NewsBridge `/news/changes`、CoreLab `#/changes`、VAL Tracker `/val/changes`。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
+- 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`?kind=new|better|fix` で種類、両方とも `/changes.atom` にも効く）とトップの「最近の変更」（1 サイト 2 行まで）・各サイトの区画の最新 1 行、NewsBridge `/news/changes`、CoreLab `#/changes`（`/infra/changes` は sites.toml の `aliases` でそこへ）、VAL Tracker `/val/changes`。どのサイトも `<mount>/changes` で開ける。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
 - 読み込みと形の検査は Home Page・News Site・VAL Tracker で同じ `changes.py`（Home Page は `homepage/changes.py`）、CoreLab は `js/ui/changes.js`。各リポジトリのテストが自分の `changes.json` を検査する（4 言語の抜け・日付の順・`kind`）
 
 ### リンクのプレビューとアイコン

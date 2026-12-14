@@ -17,8 +17,8 @@ import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from homepage import i18n, ops, web
-from homepage.pages import THEME_SCRIPT, theme_button
+from homepage import i18n, ops
+from homepage.pages import shell
 from homepage.phrases import mark
 from homepage.status import JST
 
@@ -338,25 +338,16 @@ def page(environ, rows: list[Row], title: str, data: dict | None = None, now: fl
     past = (
         f'<ol class="outages">{past}</ol>' if past else f'<p class="lead">{say("2 分以上続いた停止はありません。")}</p>'
     )
-    return (
-        f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<meta name="color-scheme" content="light dark">'
-        f"<script>{THEME_SCRIPT}</script><title>{e(heading)} · {e(title)}</title>"
-        f'<meta name="description" content="{e(lead)}">'
-        f'<link rel="icon" href="{e(home)}favicon.svg" type="image/svg+xml">'
-        f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}"></head>'
-        f'<body class="notes status-page"><header class="ln"><a class="brand" href="{e(home)}">{e(title)}</a>'
-        f'<div class="tools">{theme_button(lang)}{i18n.menu(lang)}</div></header>'
-        f'<main><div class="notes-head"><h1>{mark(heading, lang)}</h1><p class="lead">{mark(lead, lang)}</p>'
+    main = (
+        f'<div class="notes-head"><h1>{mark(heading, lang)}</h1><p class="lead">{mark(lead, lang)}</p>'
         f'<p class="overall {look}" role="status"><span class="dot {look}" aria-hidden="true"></span>{say(overall)}</p>'
         f'</div><ul class="health">{items}</ul>'
         f'<section class="notes-day outage-list" aria-labelledby="outages-head"><h2 id="outages-head">{say("停止の記録")}</h2>'
         f'<div>{past}<p class="gap-note">{say("記録の欠けている時間は、VM ごと止まっていた（見張りも動いていなかった）時間です。")}</p>'
-        f'<p class="notes-feed"><a href="{e(home)}status.json">status.json</a></p></div></section></main>'
-        f'<footer class="foot"><div><p><a class="back" href="{e(home)}"><span class="arrow-back" aria-hidden="true">←</span>'
-        f"{say('サイト一覧')}</a></p></div></footer></body></html>"
+        f'<p class="notes-feed"><a href="{e(home)}status.json">status.json</a></p></div></section>'
     )
+    head = f'<meta name="description" content="{e(lead)}">'
+    return shell(lang, home, f"{e(heading)} · {e(title)}", main, brand=title, body="notes status-page", head=head)
 
 
 def _row(row: Row, state: dict, data: dict, today: date, lang: str) -> str:

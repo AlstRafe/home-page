@@ -104,16 +104,45 @@ def theme_button(lang: str) -> str:
     return f'<button type="button" class="theme" id="theme" title="{title}">{spans}</button>'
 
 
-def small_page(lang: str, home: str, title: str, main: str) -> bytes:
-    """A page of the portal besides the index (404, the owner's login): its look, the theme, no indexing.
-    title and main are HTML already."""
+def shell(
+    lang: str,
+    home: str,
+    title: str,
+    main: str,
+    *,
+    brand: str = "",
+    body: str = "notes",
+    head: str = "",
+    foot: bool = True,
+) -> str:
+    """Every portal page besides the index (release notes, status, 404, 500, the owner's login) in one frame: the
+    bar with the list's name, the theme and the language; the main part; the way back at the foot. ``title``,
+    ``main`` and ``head`` (more of ``<head>``) are HTML already; ``brand`` is the list's name (else 「サイト一覧」);
+    ``foot``: False for pages whose main part ends with the way back already (404, 500, login)."""
+    e = html.escape
+    back = e(i18n.text(lang, "サイト一覧"))
     return (
         f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
-        f"<title>{title}</title><script>{THEME_SCRIPT}</script>"
-        f'<link rel="icon" href="{html.escape(home)}favicon.svg" type="image/svg+xml">'
-        f'<link rel="stylesheet" href="{html.escape(web.asset("portal.css", home))}"></head>'
-        f'<body class="missing"><main>{main}</main></body></html>'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<meta name="color-scheme" content="light dark"><script>{THEME_SCRIPT}</script><title>{title}</title>{head}'
+        f'<link rel="icon" href="{e(home)}favicon.svg" type="image/svg+xml">'
+        f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}"></head>'
+        f'<body class="{body}"><header class="ln"><a class="brand" href="{e(home)}">{e(brand) or back}</a>'
+        f'<div class="tools">{theme_button(lang)}{i18n.menu(lang)}</div></header><main>{main}</main>'
+        + (
+            f'<footer class="foot"><div><p><a class="back" href="{e(home)}"><span class="arrow-back" aria-hidden="true">'
+            f"←</span>{back}</a></p></div></footer>"
+            if foot
+            else ""
+        )
+        + "</body></html>"
+    )
+
+
+def small_page(lang: str, home: str, title: str, main: str, brand: str = "") -> bytes:
+    """A page of the portal besides the index (404, 500, the owner's login): the common frame, not indexed."""
+    return shell(
+        lang, home, title, main, brand=brand, body="missing", head='<meta name="robots" content="noindex">'
     ).encode()
 
 
@@ -230,7 +259,7 @@ def server_error(environ, start_response, code: str = "500", exc_info=None):
         f'<p class="lead">{mark(lead, lang)}</p><p class="go"><a class="back" href="{e(home)}">'
         f'<span class="arrow-back" aria-hidden="true">←</span>{e(i18n.text(lang, "サイト一覧"))}</a></p>'
     )
-    body = small_page(lang, home, e(heading), main)
+    body = small_page(lang, home, e(heading), main, environ.get("homepage.title", ""))
     start_response(status, [*headers("text/html; charset=utf-8", len(body), "no-store"), *extra], exc_info)
     return [body]
 
@@ -269,7 +298,7 @@ def not_found(environ, start_response, site: str = "", others=()):
     return send(
         start_response,
         "text/html; charset=utf-8",
-        small_page(lang, home, e(heading), main),
+        small_page(lang, home, e(heading), main, environ.get("homepage.title", "")),
         "no-cache",
         vary=True,
         status="404 Not Found",
