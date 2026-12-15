@@ -27,7 +27,6 @@ homepage/__main__.py  python -m homepage --demo: 一覧の見た目だけを試�
 tests/                python -m unittest discover -s tests
 deploy/               クラウドの VM で配信する: 準備（setup.sh）、GitHub からの自動反映（update.sh）、PC からの移行（migrate.py）
 docs/CONVENTIONS.md   3 リポジトリ共通のルール（書式・ツール・CI・Git・サイトの約束）
-patches/              News Site へ渡したパッチの控え
 instance/             server.log、owner-notes/（VM の setup.sh が一覧の持ち主欄に出すメモ）など（git 管理外）
 ```
 
@@ -46,7 +45,7 @@ npm run format             # CSS・Markdown・JSON・YAML の整形
 npm run lint               # 整形済みかの確認
 ```
 
-GitHub に push すると Actions（`.github/workflows/ci.yml`）がテスト（Ubuntu と Windows）・Ruff・Prettier・Taplo・ShellCheck を通す。VM は master を 1 分以内に配信するので、赤くなったらすぐ直す。page.html と patches/ は整形しない（`.prettierignore`）。
+GitHub に push すると Actions（`.github/workflows/ci.yml`）がテスト（Ubuntu と Windows）・Ruff・Prettier・Taplo・ShellCheck を通す。VM は master を 1 分以内に配信するので、赤くなったらすぐ直す。page.html は整形しない（`.prettierignore`）。
 
 ## 起動と切り替え
 
@@ -133,10 +132,6 @@ python -m homepage --demo
 - News Site 単体（他のPC・テスト版）は今までどおり自分で起動し、`/` は `/news/` へ転送される
 - 旧アドレス（`/a/123` など）は `/news/…` へ 302 転送、`/relay/…` はそのまま News Site が答える（恒久的な 308 にしないのは、ブラウザがそれを覚え続け、あとで足したサイトのアドレスまで News Site へ行ってしまうため）
 - `News Site\work\app` には直接コミットしない。News Site 側の変更はパッチにして News Site プロジェクトに取り込んでもらう
-
-## パッチ
-
-News Site へ渡したパッチの控えは `patches/` にある（どれも取り込み済み。最後の `news-site-i18n-20261027.patch` は News Site の ba2225f）。
 
 ## 今後の候補
 
