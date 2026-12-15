@@ -173,9 +173,10 @@ def check(base: str) -> list[str]:
     picture = re.search(r'src="(/val/media/[^"]+)"', agents)
     if picture:
         get(picture.group(1), "image/png")
-    # Y2 Converter: the page, and whether ffmpeg is in place on the VM (setup.sh install_ffmpeg)
-    get("/y2/", "text/html", "Y2 Converter")
-    get("/y2/api/health", "application/json", '"ffmpeg":true')
+    # Y2 Converter: the page leads to the PC app (it converts only there), and the app's download page
+    get("/y2/", "text/html", 'href="/app"')
+    get("/y2/api/health", "application/json", '"ok":true')
+    get("/app", "text/html", "Hangar-windows.zip")
     get("/robots.txt", "text/plain", "User-agent")
     # What runs (for --expect), the list as a phone app, and a card's search box (Riot IDs carry a #).
     get("/version.json", "application/json", '"versions"')
