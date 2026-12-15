@@ -101,7 +101,7 @@ python -m homepage --demo
 
 - /val は Riot クライアントでサインイン、/y2 はこの PC で変換（初回に ffmpeg と deno を取得、`y2conv/tools.py`）、/infra は同じファイル、/news は公開サイトへ。
 - データは `%LOCALAPPDATA%\Hangar`（`HANGAR_HOME`）。初回に VAL Tracker のアプリのデータを `val` に写す。
-- ビルドは `.github/workflows/desktop.yml`: 4 リポジトリを VM と同じフォルダー名で並べ、PyInstaller、`--check`、印つき zip でのウィンドウ、自己更新を Windows で確かめて、master ではリリース "app"（zip と BUILD）に置く。ほかのリポジトリの変更は定期実行で拾う（スタンプがリリースと同じなら何もしない）。
+- ビルドは `.github/workflows/desktop.yml`: 4 リポジトリを VM と同じフォルダー名で並べ、PyInstaller、`--check`、印つき zip でのウィンドウ、自己更新を Windows で確かめて、master ではリリース "app"（zip と Hangar-build.txt）に置く。ほかのリポジトリの変更は定期実行で拾う（スタンプがリリースと同じなら何もしない）。
 - サイトは `/app`（ダウンロードページ）と `/app/latest`（リリースにあるビルド、`homepage/appbuild.py`）を答える。
 - ソースから: `PYTHONPATH="../VALORANT-Project;../y2-converter" python -m homepage.desktop`（`--check` でページだけ確かめる）。
 
