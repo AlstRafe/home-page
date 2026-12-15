@@ -541,7 +541,7 @@ name = "Gone"
         self.assertIn("CoreLab 열기", page)
         self.assertIn('<li><a href="/changes">릴리스 노트</a></li>', page)  # the way to the release notes, below
         self.assertIn('<a href="?lang=ko" lang="ko" hreflang="ko" aria-current="true">한국어</a>', page)
-        self.assertIn('<a href="?lang=en-GB" lang="en-GB" hreflang="en-GB">English (UK)</a>', page)
+        self.assertIn('<a href="?lang=en-GB" lang="en-GB" hreflang="en-GB">English</a>', page)
         self.assertIn("Cookie", headers["Vary"])
         self.assertIn(
             '<span class="sub">翻訳して<wbr>読み<wbr>比べる<wbr>ニュース</span>', page

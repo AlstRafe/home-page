@@ -19,7 +19,7 @@ homepage/web.py       答え方の共通部品（セキュリティヘッダ、�
 homepage/health.py    稼働状況（/status・/status.json）: VM の見張りが毎分数える state/uptime.json を読む
 homepage/status.py    動いている版（各リポジトリの .git を直接読む）と、VM の負荷・メモリ・ディスク
 homepage/owner.py     持ち主のログイン（/owner）: パスワード、署名つきクッキー、試行回数の制限
-homepage/i18n.py      言語（日本語・한국어・English (UK)・中文（台灣））: 訪問者の選択、ブラウザの言語、言語メニュー、ページの文言
+homepage/i18n.py      言語（日本語・한국어・English・中文）: 訪問者の選択、ブラウザの言語、言語メニュー、ページの文言
 homepage/page.html    一覧ページのひな形 / portal.css 見た目 / icons/*.svg アイコン / favicon.svg
 homepage/og.png       リンクを貼ったときのプレビュー画像（1200×630）/ apple-touch-icon.png ホーム画面のアイコン（180×180）
 homepage/icon-*.png   ホーム画面に追加したときのアプリのアイコン（192・512・maskable。favicon.svg から作った）

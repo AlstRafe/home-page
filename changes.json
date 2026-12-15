@@ -2,6 +2,15 @@
   "changes": [
     {
       "day": "2026-12-15",
+      "pr": [62],
+      "kind": "better",
+      "ja": "言語メニューの言語名から括弧書きを外しました（English・中文）。",
+      "ko": "언어 메뉴의 영어와 중국어 이름에서 괄호 부분을 없앴습니다.",
+      "en-GB": "The language menu no longer puts brackets after the English and Chinese names.",
+      "zh-TW": "語言選單的語言名稱不再加括號：English、中文。"
+    },
+    {
+      "day": "2026-12-15",
       "pr": [61],
       "kind": "new",
       "ja": "このサイトのすべてが入った Windows の PC アプリ「Hangar」を作り、ダウンロードページ（サイト一覧の下の「PC アプリ」）を足しました。VAL Tracker は Riot クライアントでサインインでき、Y2 Converter はアプリの中でだけ変換できます。新しい版はアプリの中から入れ替えられます。",
@@ -246,10 +255,10 @@
     {
       "day": "2026-10-27",
       "kind": "new",
-      "ja": "サイト一覧を韓国語・英語（英国）・中国語（台湾）でも読めるようにしました。言語は右上のメニューで選べ、選んだ言語はほかのサイトにも使われます。",
-      "ko": "사이트 목록을 한국어·영어(영국)·중국어(대만)로도 읽을 수 있습니다. 언어는 오른쪽 위 메뉴에서 고르며, 고른 언어는 다른 사이트에도 적용됩니다.",
-      "en-GB": "The site list is now in Korean, English (UK) and Chinese (Taiwan) too. Pick a language from the menu at the top right; the other sites follow it.",
-      "zh-TW": "網站列表也提供韓文、英文（英國）與中文（台灣）。可從右上方的選單選擇語言，其他網站也會跟著切換。"
+      "ja": "サイト一覧を韓国語・英語・中国語でも読めるようにしました。言語は右上のメニューで選べ、選んだ言語はほかのサイトにも使われます。",
+      "ko": "사이트 목록을 한국어·영어·중국어로도 읽을 수 있습니다. 언어는 오른쪽 위 메뉴에서 고르며, 고른 언어는 다른 사이트에도 적용됩니다.",
+      "en-GB": "The site list is now in Korean, English and Chinese too. Pick a language from the menu at the top right; the other sites follow it.",
+      "zh-TW": "網站列表也提供韓文、英文與中文。可從右上方的選單選擇語言，其他網站也會跟著切換。"
     }
   ]
 }
