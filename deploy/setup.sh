@@ -513,6 +513,11 @@ retire_converter_tools() {
     rm -rf "$ROOT/warp" "$ROOT/ffmpeg"
     rm -f "$STATE/y2.env" "$STATE/warp-off" "$STATE/ffmpeg"
   fi
+  # Ubuntu's ffmpeg, which install_ffmpeg put in when GitHub was out of reach (no other site uses it)
+  if dpkg-query -W -f='${Status}' ffmpeg 2>/dev/null | grep -q "install ok installed"; then
+    say "Ubuntu の ffmpeg を外す"
+    apt-get -o DPkg::Lock::Timeout=600 remove -y -q --autoremove ffmpeg >/dev/null || true
+  fi
 }
 
 # Oracle's Ubuntu images let in port 22 only (iptables, saved in /etc/iptables/rules.v4): 80 (the
