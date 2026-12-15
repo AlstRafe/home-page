@@ -1,11 +1,10 @@
 # Y2 Converter in a process of its own (homepage/split.py), on 127.0.0.1:5003: Caddy sends /y2/... here, the main
 # server (homepage.service) asks it for the list's card. Exit 75: new code, start again.
-# Converting (yt-dlp, and ffmpeg as its child) is the heaviest work on this VM's eighth of a CPU, so this whole
-# service runs below every other site: the lowest nice, a small CPU and I/O weight, and its own memory cap. A visitor
-# waits longer for a file; the list, News Site, CoreLab and VAL Tracker do not wait for it.
+# The public site does not convert (y2conv hosting.py: mode "guide", converting is in the PC app, Hangar); the page
+# still runs below every other site: the lowest nice, a small CPU and I/O weight, and its own memory cap.
 [Unit]
 Description=Home Page server for /y2
-After=network-online.target tailscaled.service sites-warp.service
+After=network-online.target tailscaled.service
 Wants=network-online.target
 StartLimitIntervalSec=0
 
@@ -17,12 +16,6 @@ Environment=HOME_SUPERVISED=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 Environment=PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
 Environment=MALLOC_ARENA_MAX=2
 Environment=HOME_ONLY=/y2 HOME_PORT=5003
-# ffmpeg and ffprobe: the newest release setup.sh put in /srv/sites/ffmpeg (Ubuntu's apt one if that failed).
-# The converted files: in the repository's instance/ (not in git), deleted 30 minutes after they are made.
-# Visitors may convert (with limits, y2conv/jobs.py); "off": only the owner's signed-in devices may.
-Environment=Y2CONV_FFMPEG=/srv/sites/ffmpeg/current Y2CONV_VISITORS=limited
-# Y2CONV_PROXY: Cloudflare WARP (sites-warp.service), written by setup.sh only while it works.
-EnvironmentFile=-/srv/sites/state/y2.env
 Nice=19
 CPUWeight=20
 IOWeight=20
