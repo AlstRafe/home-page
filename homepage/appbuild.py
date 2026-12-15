@@ -1,0 +1,102 @@
+"""Which Hangar build is the newest (the all-sites PC app, homepage/desktop.py).
+
+The app is made from four repositories (desktop.yml checks them out side by side, as on the VM): a commit that
+changes any of their app files makes a new build. Its stamp is the newest such commit, "<commit> <time>"
+(valtracker/BUILD in the build, the file VAL Tracker's shell reads).
+
+A change in another repository does not start this repository's build by itself (GitHub's own token cannot), so
+desktop.yml also runs on a schedule and builds only when the stamp differs from the released one. That is why the
+public site answers /app/latest with the stamp of the build actually on the release (its BUILD file), not with
+the newest commit: the app offers an update only once it can be downloaded, and its update checks the zip holds
+that stamp (valtracker/update.py).
+
+    python -m homepage.appbuild <file>      the build's stamp (desktop.yml), from the clones next to Home Page
+    python -m homepage.appbuild --released  the released stamp, or nothing (desktop.yml: is a build needed?)
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+#: The stamp of the build on the release "app" (desktop.yml puts it next to the zip).
+RELEASED = "https://github.com/AlstRafe/home-page/releases/download/app/BUILD"
+STAMP = re.compile(r"([0-9a-f]{40}) ([0-9]{1,12})")
+
+#: Folder next to Home Page -> the paths in it the app is built from.
+SOURCES = {
+    "Home Page": ("homepage", "desktop", "sites.toml", ".github/workflows/desktop.yml"),
+    "VALORANT-Project": ("valtracker", "requirements.txt", "requirements-desktop.txt"),
+    "y2-converter": ("y2conv", "requirements.txt"),
+    "Infra Game": ("index.html", "css", "js", "apple-touch-icon.png", "og.png", "portal.json"),
+}
+#: The site reads its clones again at most this often.
+KEPT = 300.0
+_kept: dict = {"at": 0.0, "found": None}
+_lock = threading.Lock()
+
+
+def _last(folder: Path, paths: tuple) -> tuple[str, int] | None:
+    try:
+        done = subprocess.run(  # fixed arguments
+            ["git", "-C", str(folder), "log", "-1", "--format=%H %ct", "--", *paths],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=True,
+        )
+    except OSError, subprocess.SubprocessError:
+        return None
+    parts = done.stdout.split()
+    if len(parts) != 2 or len(parts[0]) != 40 or not parts[1].isdigit():
+        return None
+    return parts[0], int(parts[1])
+
+
+def source(root: Path) -> dict | None:
+    """The newest commit that changed the app in the clones under ``root`` (the folder holding Home Page):
+    {"commit", "time"}, or None when Home Page itself has no history here."""
+    found = {name: _last(root / name, paths) for name, paths in SOURCES.items()}
+    if found["Home Page"] is None:
+        return None
+    commit, when = max((item for item in found.values() if item), key=lambda item: item[1])
+    return {"commit": commit, "time": when}
+
+
+def released(timeout: float = 10.0) -> dict | None:
+    """The released build's stamp {"commit", "time"}, or None (no release yet, or GitHub not reachable)."""
+    request = urllib.request.Request(RELEASED, headers={"User-Agent": "Hangar-site"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as answer:  # a fixed https address
+            text = answer.read(200).decode("ascii", "replace").strip()
+    except OSError, ValueError:
+        return None
+    found = STAMP.fullmatch(text)
+    return {"commit": found[1], "time": int(found[2])} if found else None
+
+
+def latest(now: float | None = None, read=released) -> dict | None:
+    """released() asked again at most every KEPT seconds (a failed ask keeps the last answer): /app/latest."""
+    now = time.monotonic() if now is None else now
+    with _lock:
+        if not _kept["at"] or now - _kept["at"] >= KEPT:
+            _kept["at"] = now
+            _kept["found"] = read() or _kept["found"]
+        return _kept["found"]
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--released"]:
+        stamp = released()
+        print(f"{stamp['commit']} {stamp['time']}" if stamp else "")
+        sys.exit(0)
+    stamp = source(Path(__file__).resolve().parents[2])
+    if not stamp or len(sys.argv) != 2:
+        sys.exit("No commit found for the app's files (clones with their history are needed).")
+    Path(sys.argv[1]).write_text(f"{stamp['commit']} {stamp['time']}", encoding="ascii")
+    print(f"{stamp['commit']} {stamp['time']}")

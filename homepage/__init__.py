@@ -32,7 +32,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
-from homepage import crawlers, health, i18n, notes, ops, status, web
+from homepage import appbuild, crawlers, health, i18n, notes, ops, status, web
 from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, send, theme_button
 from homepage.phrases import mark
 from homepage.static import StaticFiles
@@ -89,6 +89,8 @@ OWN = (
     "/search",
     "/changes",
     "/changes.atom",
+    "/changes.json",
+    "/app/latest",
     "/status",
     "/status.json",
     "/version.json",
@@ -591,6 +593,16 @@ class Portal:
         if path == "/changes.atom":
             body = notes.feed(environ, self._sources(visitor), self._title(environ))
             return send(start_response, "application/atom+xml", body, "public, max-age=600", vary=True, environ=environ)
+        if path == "/changes.json":  # the PC app's update notice lists what changed since its build
+            found = [
+                {"day": line["day"].isoformat(), "kind": line["kind"], "pr": line["pr"], **line["texts"]}
+                for line in notes.gather(self._sources(visitor))
+            ]
+            body = json.dumps({"changes": found}, ensure_ascii=False).encode()
+            return send(start_response, "application/json", body, "public, max-age=300")
+        if path == "/app/latest":  # the PC app's build on its release (homepage/appbuild.py)
+            body = json.dumps(appbuild.latest()).encode()
+            return send(start_response, "application/json", body, "public, max-age=300")
         if path == "/status":
             body = health.page(environ, self._health_rows(environ, visitor), self._title(environ)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
