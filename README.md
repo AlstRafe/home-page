@@ -95,6 +95,16 @@ python -m homepage --demo
 
 → http://127.0.0.1:5055/
 
+## PC アプリ（Hangar）
+
+全サイトを 1 つのウィンドウにした Windows アプリ（`homepage/desktop.py`、入口 `desktop/Hangar.py`）。VAL Tracker の PC アプリのシェル（`valtracker.desktop`: ウィンドウ、VALORANT を優先する優先度、1 つだけ起動、自己更新）に、サイト一覧と各サイトを載せる。
+
+- /val は Riot クライアントでサインイン、/y2 はこの PC で変換（初回に ffmpeg と deno を取得、`y2conv/tools.py`）、/infra は同じファイル、/news は公開サイトへ。
+- データは `%LOCALAPPDATA%\Hangar`（`HANGAR_HOME`）。初回に VAL Tracker のアプリのデータを `val` に写す。
+- ビルドは `.github/workflows/desktop.yml`: 4 リポジトリを VM と同じフォルダー名で並べ、PyInstaller、`--check`、印つき zip でのウィンドウ、自己更新を Windows で確かめて、master ではリリース "app"（zip と BUILD）に置く。ほかのリポジトリの変更は定期実行で拾う（スタンプがリリースと同じなら何もしない）。
+- サイトは `/app`（ダウンロードページ）と `/app/latest`（リリースにあるビルド、`homepage/appbuild.py`）を答える。
+- ソースから: `PYTHONPATH="../VALORANT-Project;../y2-converter" python -m homepage.desktop`（`--check` でページだけ確かめる）。
+
 ## 動いている版と VM の状態
 
 - `/version.json` は、いま公開中の各サイトのコミット（`"/"` が Home Page）とサーバーの起動時刻を返す。

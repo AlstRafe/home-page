@@ -17,6 +17,8 @@ Data: %LOCALAPPDATA%\\Hangar (HANGAR_HOME elsewhere): VAL Tracker in ``val``, Y2
 
 from __future__ import annotations
 
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -99,12 +101,14 @@ class Served:
 
 def apps(folder: Path, val) -> list[App]:
     """The sites the app runs itself, and NewsBridge as a link to the public site."""
+    # Y2 Converter fetches ffmpeg and deno here at the first conversion (y2conv/tools.py), not in the download
+    os.environ.setdefault("Y2CONV_TOOLS", str(folder / "y2-tools"))
     from y2conv import NAME as Y2_NAME
     from y2conv.web import create_app as y2_app
 
     return [
         App("/val", "/val", val, "VAL Tracker"),
-        App("/y2", "/y2", y2_app(mount="/y2", work=folder / "y2"), Y2_NAME),
+        App("/y2", "/y2", y2_app(mount="/y2", work=folder / "y2", mode="pc"), Y2_NAME),
         App("/news", "/news", Elsewhere(PUBLIC), "NewsBridge"),
     ]
 
@@ -138,10 +142,29 @@ def identity():
     )
 
 
+def carry_over(target: Path, source: Path | None) -> bool:
+    """At the first start, VAL Tracker's own app's settings, accounts and lists come along: its data folder is
+    copied (the old app keeps its own) into Hangar's VAL Tracker folder, unless that exists already. Logs and
+    update leftovers stay behind. True when copied."""
+    if source is None or target.exists() or not source.is_dir():
+        return False
+    staged = target.with_name(target.name + ".copying")
+    shutil.rmtree(staged, ignore_errors=True)
+    try:
+        shutil.copytree(source, staged, ignore=shutil.ignore_patterns("*.log", "update", "*.old"))
+        staged.rename(target)
+    except OSError:
+        shutil.rmtree(staged, ignore_errors=True)
+        return False
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     from valtracker import desktop
 
     desktop.adopt(identity())
+    local = os.environ.get("LOCALAPPDATA")
+    carry_over(desktop.data_folder() / "val", Path(local) / "VAL Tracker" if local else None)
     return desktop.main(argv)
 
 

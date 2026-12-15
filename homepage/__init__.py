@@ -90,6 +90,7 @@ OWN = (
     "/changes",
     "/changes.atom",
     "/changes.json",
+    "/app",
     "/app/latest",
     "/status",
     "/status.json",
@@ -600,6 +601,11 @@ class Portal:
             ]
             body = json.dumps({"changes": found}, ensure_ascii=False).encode()
             return send(start_response, "application/json", body, "public, max-age=300")
+        if path == "/app":  # the PC app's download page (Y2 Converter converts only there)
+            from homepage import apppage
+
+            body = apppage.page(environ, self._title(environ), appbuild.latest(wait=False)).encode("utf-8")
+            return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
         if path == "/app/latest":  # the PC app's build on its release (homepage/appbuild.py)
             body = json.dumps(appbuild.latest()).encode()
             return send(start_response, "application/json", body, "public, max-age=300")
@@ -982,6 +988,7 @@ class Portal:
         code = f'<div class="code"><span>{say("ソースコード（GitHub）")}</span><ul>{code}</ul></div>' if code else ""
         return (
             f'<nav class="foot-nav" aria-label="{say("リリースノートとソースコード")}"><ul>'
+            f'<li><a href="{e(home)}app">{say("PC アプリ")}</a></li>'
             f'<li><a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></li>'
             f'<li><a href="{e(home)}changes.atom">{say("フィード（Atom）")}</a></li>'
             f'<li><a href="{e(home)}status">{say("稼働状況")}</a></li></ul>{code}</nav>'

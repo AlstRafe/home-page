@@ -49,6 +49,23 @@ class ElsewhereTests(unittest.TestCase):
         self.assertEqual(headers["Location"], "https://example.org/news/article/3?page=2")
 
 
+class CarryOverTests(unittest.TestCase):
+    def test_val_trackers_own_app_data_comes_along_once(self):
+        root = Path(tempfile.mkdtemp())
+        old = root / "VAL Tracker"
+        (old / "update").mkdir(parents=True)
+        (old / "prefs.json").write_text("{}", encoding="utf-8")
+        (old / "desktop.log").write_text("x", encoding="utf-8")
+        target = root / "Hangar" / "val"
+        target.parent.mkdir()
+        self.assertTrue(desktop.carry_over(target, old))
+        self.assertEqual(sorted(item.name for item in target.iterdir()), ["prefs.json"])
+        (old / "prefs.json").write_text('{"new": 1}', encoding="utf-8")
+        self.assertFalse(desktop.carry_over(target, old))  # Hangar's own folder is never overwritten
+        self.assertEqual((target / "prefs.json").read_text(encoding="utf-8"), "{}")
+        self.assertFalse(desktop.carry_over(root / "Hangar" / "other", None))
+
+
 class StampTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -104,6 +121,16 @@ class SiteAnswersTheAppTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {"commit": "a" * 40, "time": 5})
         self.assertIn("application/json", headers["Content-Type"])
+
+    def test_download_page(self):
+        with mock.patch.object(appbuild, "latest", return_value={"commit": "a" * 40, "time": 1765760400}):
+            for lang in ("ja", "ko", "en-GB", "zh-TW"):
+                status, _, body = call(self.portal, "/app", HTTP_COOKIE=f"lang={lang}")
+                self.assertEqual(status, 200)
+                self.assertIn(f'href="{desktop.ASSET}"', body)
+                self.assertIn(f'lang="{lang}"', body)
+        self.assertIn("2025", body)  # the released build's day
+        self.assertIn('href="/app"', call(self.portal, "/")[2])  # the list links to it
 
     def test_changes_json_in_the_shape_the_app_reads(self):
         status, _, body = call(self.portal, "/changes.json")

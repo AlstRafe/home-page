@@ -21,6 +21,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -74,20 +75,38 @@ def released(timeout: float = 10.0) -> dict | None:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as answer:  # a fixed https address
             text = answer.read(200).decode("ascii", "replace").strip()
+    except urllib.error.HTTPError as e:  # no release yet (404)
+        e.close()
+        return None
     except OSError, ValueError:
         return None
     found = STAMP.fullmatch(text)
     return {"commit": found[1], "time": int(found[2])} if found else None
 
 
-def latest(now: float | None = None, read=released) -> dict | None:
-    """released() asked again at most every KEPT seconds (a failed ask keeps the last answer): /app/latest."""
+def latest(now: float | None = None, read=released, wait: bool = True) -> dict | None:
+    """released() asked again at most every KEPT seconds (a failed ask keeps the last answer): /app/latest.
+    ``wait=False`` (the download page): answer what is known now and ask GitHub on the side."""
     now = time.monotonic() if now is None else now
     with _lock:
-        if not _kept["at"] or now - _kept["at"] >= KEPT:
+        stale = not _kept["at"] or now - _kept["at"] >= KEPT
+        if stale:
             _kept["at"] = now
-            _kept["found"] = read() or _kept["found"]
+        found = _kept["found"]
+    if stale:
+        if not wait:
+            threading.Thread(target=_ask, args=(read,), name="appbuild", daemon=True).start()
+            return found
+        _ask(read)
+    with _lock:
         return _kept["found"]
+
+
+def _ask(read) -> None:
+    answer = read()
+    if answer:
+        with _lock:
+            _kept["found"] = answer
 
 
 if __name__ == "__main__":
