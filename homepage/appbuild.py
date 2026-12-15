@@ -6,7 +6,7 @@ changes any of their app files makes a new build. Its stamp is the newest such c
 
 A change in another repository does not start this repository's build by itself (GitHub's own token cannot), so
 desktop.yml also runs on a schedule and builds only when the stamp differs from the released one. That is why the
-public site answers /app/latest with the stamp of the build actually on the release (its BUILD file), not with
+public site answers /app/latest with the stamp of the build actually on the release (Hangar-build.txt), not with
 the newest commit: the app offers an update only once it can be downloaded, and its update checks the zip holds
 that stamp (valtracker/update.py).
 
@@ -26,7 +26,7 @@ import urllib.request
 from pathlib import Path
 
 #: The stamp of the build on the release "app" (desktop.yml puts it next to the zip).
-RELEASED = "https://github.com/AlstRafe/home-page/releases/download/app/BUILD"
+RELEASED = "https://github.com/AlstRafe/home-page/releases/download/app/Hangar-build.txt"
 STAMP = re.compile(r"([0-9a-f]{40}) ([0-9]{1,12})")
 
 #: Folder next to Home Page -> the paths in it the app is built from.

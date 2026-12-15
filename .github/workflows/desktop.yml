@@ -1,5 +1,5 @@
 # Hangar（全サイトの PC アプリ、homepage/desktop.py + desktop/Hangar.py）: Windows でビルドして確かめ、master では
-# リリース "app" に置き換えて置く（Hangar-windows.zip と、その中身のスタンプ BUILD）。
+# リリース "app" に置き換えて置く（Hangar-windows.zip と、その中身のスタンプ Hangar-build.txt）。
 # アプリは 4 つのリポジトリから作る（homepage/appbuild.py の SOURCES）。ほかのリポジトリの push はここを動かせない
 # （GitHub の自分のトークンではできない）ので、定期にも動き、スタンプがリリースのものと同じならビルドしない。
 name: PC app (Hangar)
@@ -190,14 +190,15 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path dist\Hangar -DestinationPath Hangar-windows.zip
-          Copy-Item VALORANT-Project\valtracker\BUILD BUILD
+          # BUILD という名前は PyInstaller の build フォルダーと同じ（Windows は大文字小文字を区別しない）
+          Copy-Item VALORANT-Project\valtracker\BUILD Hangar-build.txt
       - uses: actions/upload-artifact@v7
         if: steps.stamp.outputs.skip != '1'
         with:
           name: Hangar-windows
           path: Hangar-windows.zip
           retention-days: 30
-      # BUILD はサイトの /app/latest が読む（homepage/appbuild.py）: zip と一緒に置き換わる
+      # Hangar-build.txt はサイトの /app/latest が読む（homepage/appbuild.py）: zip と一緒に置き換わる
       - name: Put it on the release "app" (master)
         if: steps.stamp.outputs.skip != '1' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         shell: bash
@@ -206,6 +207,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete app --yes --cleanup-tag || true
-          gh release create app ../Hangar-windows.zip ../BUILD --target "$GITHUB_SHA" --prerelease \
+          gh release create app ../Hangar-windows.zip ../Hangar-build.txt --target "$GITHUB_SHA" --prerelease \
             --title "Hangar（PC アプリ）" \
             --notes "Windows 10 / 11。Hangar-windows.zip を展開して Hangar.exe を開く。サイト一覧、VAL Tracker（Riot クライアントでサインイン）、CoreLab、Y2 Converter（変換はこの PC で）が 1 つのウィンドウに入っています。NewsBridge は公開サイトを開きます。"
