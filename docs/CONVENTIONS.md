@@ -65,7 +65,7 @@
 
 - HTML（Jinja の `{{ }}`・`{% %}` を Prettier が読めない。CoreLab の index.html は本文が訳を引くキーなので行を崩さない）
 - 1 行 1 項目の表: 訳（`js/i18n/`・`newsreader/locale/`）、コマンド辞典（`js/ref/`）
-- テストの入力データ（`tests/fixtures/`）、渡したパッチ（`patches/`）、`package-lock.json`、実行時のデータ（`instance/`・`articles/`）
+- テストの入力データ（`tests/fixtures/`）、`package-lock.json`、実行時のデータ（`instance/`・`articles/`）
 
 ## ツールの版と入れ方
 
