@@ -206,6 +206,36 @@ TEXTS = {
     "ダウンロード": {"ko": "다운로드", "en-GB": "Download", "zh-TW": "下載"},
     "入っているもの": {"ko": "들어 있는 것", "en-GB": "What is inside", "zh-TW": "內容"},
     "入れ方": {"ko": "설치 방법", "en-GB": "How to install", "zh-TW": "安裝方式"},
+    "Hangar のサイト一覧": {
+        "ko": "Hangar의 사이트 목록",
+        "en-GB": "Hangar's list of sites",
+        "zh-TW": "Hangar 的網站列表",
+    },
+    "VAL Tracker のエージェント選択の画面": {
+        "ko": "VAL Tracker의 요원 선택 화면",
+        "en-GB": "VAL Tracker during agent select",
+        "zh-TW": "VAL Tracker 的特務選擇畫面",
+    },
+    "Y2 Converter で動画を読み込んだところ": {
+        "ko": "Y2 Converter에서 동영상을 불러온 화면",
+        "en-GB": "Y2 Converter with a video loaded",
+        "zh-TW": "在 Y2 Converter 載入影片的畫面",
+    },
+    "CoreLab のミッションとターミナル": {
+        "ko": "CoreLab의 미션과 터미널",
+        "en-GB": "A CoreLab mission and its terminal",
+        "zh-TW": "CoreLab 的任務與終端機",
+    },
+    "NewsBridge の新着記事": {
+        "ko": "NewsBridge의 새 기사",
+        "en-GB": "The latest articles on NewsBridge",
+        "zh-TW": "NewsBridge 的最新文章",
+    },
+    "VAL Tracker と Y2 Converter の画面に写っているアカウント・試合・動画は見本です。": {
+        "ko": "VAL Tracker와 Y2 Converter 화면에 보이는 계정·경기·동영상은 견본입니다.",
+        "en-GB": "The accounts, matches and video in the VAL Tracker and Y2 Converter pictures are samples.",
+        "zh-TW": "VAL Tracker 與 Y2 Converter 畫面中的帳號、對戰與影片皆為範例。",
+    },
     "リリース（GitHub）": {"ko": "릴리스(GitHub)", "en-GB": "Release (GitHub)", "zh-TW": "發行版（GitHub）"},
     "この PC の Riot クライアントでサインインして、ロビーと試合中の情報、フレンド、試合が見つかったときの知らせ。VALORANT の邪魔をしないよう、優先度を下げて GPU を使いません。": {
         "ko": "이 PC의 Riot 클라이언트로 로그인해 로비와 경기 중 정보, 친구, 매치를 찾았을 때 알림을 봅니다. VALORANT를 방해하지 않도록 우선순위를 낮추고 GPU를 쓰지 않습니다.",

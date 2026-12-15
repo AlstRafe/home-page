@@ -1252,7 +1252,20 @@ button.open {
   margin: 1rem 0 0;
   font-size: 0.875rem;
 }
-/* /app: the PC app's download page */
+/* /app: the PC app's download page: each site in the app's window (homepage/apppage.py), sections split by background */
+.app-page main {
+  max-width: none;
+  padding: 0;
+}
+.app-hero,
+.app-in {
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: 0 var(--gutter);
+}
+.app-hero {
+  padding-bottom: clamp(3.5rem, 2rem + 5vw, 7rem);
+}
 .app-get {
   display: flex;
   flex-wrap: wrap;
@@ -1279,31 +1292,144 @@ button.open {
   color: var(--soft);
   font-size: 0.875rem;
 }
-.app-parts,
+.app-shot {
+  margin: 0;
+}
+/* The window as Windows 11 draws it: rounded corners, a title bar with the app's name and its three buttons */
+.app-window {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--screen);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 1.5rem 3.5rem -1.25rem rgb(0 0 0 / 0.3);
+}
+.app-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2rem;
+  padding-left: 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--alt);
+  color: var(--soft);
+  font-size: 0.75rem;
+}
+.app-bar img {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.app-bar span {
+  flex: 1;
+}
+.app-bar i {
+  position: relative;
+  width: 2.75rem;
+  height: 100%;
+}
+.app-bar i::before,
+.app-bar i:last-child::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.625rem;
+  height: 1px;
+  background: currentColor;
+  translate: -50% -50%;
+}
+.app-bar i:nth-child(4)::before {
+  height: 0.5625rem;
+  width: 0.5625rem;
+  border: 1px solid currentColor;
+  background: none;
+}
+.app-bar i:last-child::before {
+  rotate: 45deg;
+}
+.app-bar i:last-child::after {
+  rotate: -45deg;
+}
+.app-window > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* The picture in the page's theme */
+.app-window > .shot-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .app-window > .shot-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .app-window > .shot-dark {
+    display: block;
+  }
+}
+:root[data-theme="dark"] .app-window > .shot-light {
+  display: none;
+}
+:root[data-theme="dark"] .app-window > .shot-dark {
+  display: block;
+}
+.app-parts {
+  padding: clamp(3rem, 2rem + 4vw, 6rem) 0;
+  background: var(--alt);
+}
+.app-install {
+  padding: clamp(3rem, 2rem + 4vw, 6rem) 0 clamp(2rem, 1rem + 3vw, 4rem);
+}
+:is(.app-parts, .app-install) h2 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.35rem, 1.1rem + 1vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.app-part {
+  display: grid;
+  gap: 1.5rem;
+  padding: clamp(2rem, 1rem + 3vw, 4rem) 0;
+}
+.app-part h3 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.app-part p {
+  max-width: 30rem;
+  margin: 0;
+  color: var(--soft);
+}
+/* Wide: the words beside the window, on alternate sides */
+@media (min-width: 64rem) {
+  .app-part {
+    grid-template-columns: minmax(0, 1fr) 42rem;
+    align-items: center;
+    gap: 3.5rem;
+  }
+  .app-part:nth-of-type(even) {
+    grid-template-columns: 42rem minmax(0, 1fr);
+  }
+  .app-part:nth-of-type(even) > .app-words {
+    order: 2;
+  }
+}
 .app-steps {
   display: grid;
   gap: 1.25rem;
-  margin: 0;
   max-width: 44rem;
-}
-.app-parts {
-  padding: 0;
-  list-style: none;
-}
-.app-parts b {
-  display: block;
-  margin-bottom: 0.25rem;
-}
-.app-parts span {
-  color: var(--soft);
-}
-.app-steps {
+  margin: 0;
   padding-left: 1.25rem;
 }
 .app-note {
   max-width: 44rem;
   margin: 1.5rem 0 0;
   color: var(--soft);
+  font-size: 0.875rem;
 }
 .notes-days {
   padding-bottom: clamp(3rem, 2rem + 4vw, 6rem);
@@ -1565,6 +1691,9 @@ button.open {
   .hero > .log {
     animation-delay: 0.46s;
   }
+  .app-hero > .app-shot {
+    animation: arrive 1s var(--settle) 0.34s both;
+  }
 
   @supports (animation-timeline: view()) {
     /* ...and as the page moves on, the opening steps back and fades */
@@ -1625,6 +1754,28 @@ button.open {
     }
     .facts li:nth-child(n + 2) {
       animation-range: entry 0% cover 32%;
+    }
+    /* The download page: the app's window tips up flat as the page moves; each site's window grows in, its name is
+       uncovered and its words fade in */
+    .app-hero .app-window {
+      animation: unfold linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 45%;
+    }
+    .app-part .app-window {
+      animation: grow var(--follow) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 40%;
+    }
+    .app-part h3 {
+      animation: uncover var(--follow) both;
+      animation-timeline: view();
+      animation-range: entry 5% cover 25%;
+    }
+    .app-part p {
+      animation: fade linear both;
+      animation-timeline: view();
+      animation-range: entry 15% cover 32%;
     }
     /* Release notes: each day's date is uncovered, its lines slide in after it */
     .notes-day h2 {
@@ -1705,6 +1856,12 @@ button.open {
   from {
     opacity: 0;
     transform: translateY(-1.5rem) scale(0.94);
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0.6;
+    transform: perspective(100rem) rotateX(16deg) scale(0.92);
   }
 }
 @keyframes from-edge {
