@@ -194,6 +194,64 @@ TEXTS = {
         "en-GB": "{name} release notes",
         "zh-TW": "{name} 版本資訊",
     },
+    "PC アプリ": {"ko": "PC 앱", "en-GB": "PC app", "zh-TW": "PC 應用程式"},
+    "このサイトのすべてが 1 つのウィンドウに入った Windows の PC アプリです。YouTube の変換（Y2 Converter）は、このアプリの中でだけできます。": {
+        "ko": "이 사이트의 모든 것이 한 창에 들어 있는 Windows PC 앱입니다. YouTube 변환(Y2 Converter)은 이 앱 안에서만 할 수 있습니다.",
+        "en-GB": "A Windows PC app with everything on this site in one window. Converting from YouTube (Y2 Converter) works only inside this app.",
+        "zh-TW": "把這個網站的一切放進一個視窗的 Windows PC 應用程式。YouTube 轉換（Y2 Converter）只能在這個應用程式中使用。",
+    },
+    "Windows 10 / 11": {"ko": "Windows 10 / 11", "en-GB": "Windows 10 / 11", "zh-TW": "Windows 10 / 11"},
+    "無料": {"ko": "무료", "en-GB": "Free", "zh-TW": "免費"},
+    "{day} の版": {"ko": "{day} 버전", "en-GB": "Version of {day}", "zh-TW": "{day} 的版本"},
+    "ダウンロード": {"ko": "다운로드", "en-GB": "Download", "zh-TW": "下載"},
+    "入っているもの": {"ko": "들어 있는 것", "en-GB": "What is inside", "zh-TW": "內容"},
+    "入れ方": {"ko": "설치 방법", "en-GB": "How to install", "zh-TW": "安裝方式"},
+    "リリース（GitHub）": {"ko": "릴리스(GitHub)", "en-GB": "Release (GitHub)", "zh-TW": "發行版（GitHub）"},
+    "この PC の Riot クライアントでサインインして、ロビーと試合中の情報、フレンド、試合が見つかったときの知らせ。VALORANT の邪魔をしないよう、優先度を下げて GPU を使いません。": {
+        "ko": "이 PC의 Riot 클라이언트로 로그인해 로비와 경기 중 정보, 친구, 매치를 찾았을 때 알림을 봅니다. VALORANT를 방해하지 않도록 우선순위를 낮추고 GPU를 쓰지 않습니다.",
+        "en-GB": "Signs in through this PC's Riot Client: the lobby and the match in progress, friends, and an alert when a match is found. To stay out of VALORANT's way it runs at lower priority and uses no GPU.",
+        "zh-TW": "透過這台電腦的 Riot 用戶端登入：大廳與對戰中的資訊、好友，以及找到對戰時的通知。為了不妨礙 VALORANT，會降低優先順序且不使用 GPU。",
+    },
+    "YouTube の動画を MP3・M4A・MP4 に。変換はこの PC と回線で行い、上限はありません。変換の道具（ffmpeg と deno）は最初の変換のときに取ってきます。": {
+        "ko": "YouTube 동영상을 MP3·M4A·MP4로. 변환은 이 PC와 회선으로 하며 제한이 없습니다. 변환 도구(ffmpeg와 deno)는 처음 변환할 때 받아 옵니다.",
+        "en-GB": "YouTube videos to MP3, M4A or MP4. Conversion runs on this PC and connection, with no limits. The conversion tools (ffmpeg and deno) are fetched at the first conversion.",
+        "zh-TW": "把 YouTube 影片轉成 MP3、M4A、MP4。轉換以這台電腦與網路進行，沒有上限。轉換工具（ffmpeg 和 deno）會在第一次轉換時取得。",
+    },
+    "Linux・Docker・Kubernetes の演習。サイトと同じものがオフラインでも動きます。": {
+        "ko": "Linux·Docker·Kubernetes 실습. 사이트와 같은 것이 오프라인에서도 동작합니다.",
+        "en-GB": "Linux, Docker and Kubernetes practice. The same as on the site, and it works offline too.",
+        "zh-TW": "Linux、Docker、Kubernetes 的練習。與網站相同，離線也能使用。",
+    },
+    "公開サイトをアプリの中で開きます（記事はサーバーが集めています）。": {
+        "ko": "공개 사이트를 앱 안에서 엽니다(기사는 서버가 모읍니다).",
+        "en-GB": "Opens the public site inside the app (the server collects the articles).",
+        "zh-TW": "在應用程式中開啟公開網站（文章由伺服器收集）。",
+    },
+    "Hangar-windows.zip をダウンロードする": {
+        "ko": "Hangar-windows.zip을 다운로드한다",
+        "en-GB": "Download Hangar-windows.zip",
+        "zh-TW": "下載 Hangar-windows.zip",
+    },
+    "zip を右クリックして「すべて展開」": {
+        "ko": "zip을 마우스 오른쪽 버튼으로 클릭하고 ‘압축 풀기’",
+        "en-GB": "Right-click the zip and choose “Extract All”",
+        "zh-TW": "在 zip 上按右鍵並選擇「全部解壓縮」",
+    },
+    "展開したフォルダーの Hangar.exe を開く。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」": {
+        "ko": "압축을 푼 폴더의 Hangar.exe를 연다. ‘Windows의 PC 보호’가 나오면 ‘추가 정보’ → ‘실행’",
+        "en-GB": "Open Hangar.exe in the extracted folder. If “Windows protected your PC” appears, choose “More info” → “Run anyway”",
+        "zh-TW": "開啟解壓縮資料夾中的 Hangar.exe。若出現「Windows 已保護您的電腦」，請選「其他資訊」→「仍要執行」",
+    },
+    "VAL Tracker の PC アプリを使っていた場合は、初めて開いたときに設定・アカウント・一覧を引き継ぎます。そのあと古いアプリは消してかまいません。": {
+        "ko": "VAL Tracker PC 앱을 쓰고 있었다면 처음 열 때 설정·계정·목록을 이어받습니다. 그 뒤 예전 앱은 지워도 됩니다.",
+        "en-GB": "If you used the VAL Tracker PC app, its settings, accounts and lists come along the first time you open Hangar. You can delete the old app after that.",
+        "zh-TW": "如果你用過 VAL Tracker 的 PC 應用程式，第一次開啟時會沿用設定、帳號與列表。之後可以刪除舊的應用程式。",
+    },
+    "新しい版が出るとアプリの中に知らせが出て、ボタン 1 つで入れ替わります": {
+        "ko": "새 버전이 나오면 앱 안에 알림이 뜨고 버튼 하나로 교체됩니다",
+        "en-GB": "When a new version is out, the app tells you and replaces itself with one button",
+        "zh-TW": "有新版本時，應用程式內會出現通知，按一個按鈕即可更新",
+    },
 }
 
 _EN_MONTHS = (
