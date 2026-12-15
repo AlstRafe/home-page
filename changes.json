@@ -2,6 +2,15 @@
   "changes": [
     {
       "day": "2026-12-15",
+      "pr": [61],
+      "kind": "new",
+      "ja": "このサイトのすべてが入った Windows の PC アプリ「Hangar」を作り、ダウンロードページ（サイト一覧の下の「PC アプリ」）を足しました。VAL Tracker は Riot クライアントでサインインでき、Y2 Converter はアプリの中でだけ変換できます。新しい版はアプリの中から入れ替えられます。",
+      "ko": "이 사이트의 모든 것이 들어 있는 Windows PC 앱 ‘Hangar’를 만들고 다운로드 페이지(사이트 목록 아래 ‘PC 앱’)를 추가했습니다. VAL Tracker는 Riot 클라이언트로 로그인할 수 있고, Y2 Converter는 앱 안에서만 변환할 수 있습니다. 새 버전은 앱 안에서 교체할 수 있습니다.",
+      "en-GB": "Made “Hangar”, a Windows PC app with everything on this site, and added its download page (“PC app” below the site list). VAL Tracker signs in through the Riot Client, and Y2 Converter converts only inside the app. New versions replace themselves from inside the app.",
+      "zh-TW": "製作了包含本網站一切的 Windows PC 應用程式「Hangar」，並加入下載頁面（網站列表下方的「PC 應用程式」）。VAL Tracker 可透過 Riot 用戶端登入，Y2 Converter 只能在應用程式中轉換。新版本可在應用程式內更新。"
+    },
+    {
+      "day": "2026-12-15",
       "pr": [58],
       "kind": "new",
       "ja": "サイト一覧に Y2 Converter を足しました。カードの欄に YouTube のリンクを貼ると、そのまま開いて読み込みます。",

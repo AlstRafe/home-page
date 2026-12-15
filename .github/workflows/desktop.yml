@@ -1,0 +1,211 @@
+# Hangar（全サイトの PC アプリ、homepage/desktop.py + desktop/Hangar.py）: Windows でビルドして確かめ、master では
+# リリース "app" に置き換えて置く（Hangar-windows.zip と、その中身のスタンプ BUILD）。
+# アプリは 4 つのリポジトリから作る（homepage/appbuild.py の SOURCES）。ほかのリポジトリの push はここを動かせない
+# （GitHub の自分のトークンではできない）ので、定期にも動き、スタンプがリリースのものと同じならビルドしない。
+name: PC app (Hangar)
+
+on:
+  push:
+    paths:
+      - "homepage/**"
+      - "desktop/**"
+      - "sites.toml"
+      - "changes.json"
+      - ".github/workflows/desktop.yml"
+  schedule:
+    - cron: "17,47 * * * *" # ほかのリポジトリの変更を拾う（GitHub は遅れることも飛ばすこともある）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  build:
+    name: Build Hangar.exe
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: write # the release, on master only
+    steps:
+      # リポジトリは VM と同じフォルダー名で並べる（sites.toml の ../Infra Game など、appbuild.SOURCES）
+      - uses: actions/checkout@v7
+        with:
+          path: Home Page
+          fetch-depth: 0 # the stamp reads the history
+      - uses: actions/checkout@v7
+        with:
+          repository: AlstRafe/valorant-project
+          path: VALORANT-Project
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: AlstRafe/y2-converter
+          path: y2-converter
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: AlstRafe/infra-game
+          path: Infra Game
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      # アプリのビルド元（4 つのうち一番新しいコミット）。定期の実行では、リリースにもうあれば終わる
+      - name: Stamp the build
+        id: stamp
+        shell: bash
+        run: |
+          python "Home Page/homepage/appbuild.py" VALORANT-Project/valtracker/BUILD
+          released=$(python "Home Page/homepage/appbuild.py" --released)
+          echo "Released: ${released:-none}"
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$released" = "$(cat VALORANT-Project/valtracker/BUILD)" ]; then
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            echo "The release already holds this build."
+          fi
+      - if: steps.stamp.outputs.skip != '1'
+        run: >-
+          python -m pip install -r VALORANT-Project/requirements.txt -r VALORANT-Project/requirements-desktop.txt
+          -r y2-converter/requirements.txt pyinstaller==6.22.3 pillow==13.0.0
+      # パッケージ（とそのテンプレートなど。--collect-data は --paths のパッケージを見つけない）は bundle の最上位、各リポジトリの changes.json と CoreLab はクローンと同じ名前のフォルダー
+      # （homepage/desktop.py の _own_folders）。VAL Tracker の changes.json は最上位にも（VAL のシェルが読む）
+      - name: Build
+        if: steps.stamp.outputs.skip != '1'
+        run: >-
+          pyinstaller --noconfirm --clean --windowed --name Hangar
+          --paths "Home Page" --paths VALORANT-Project --paths y2-converter
+          --icon "Home Page/homepage/apple-touch-icon.png"
+          --collect-submodules homepage --collect-submodules valtracker --collect-submodules y2conv
+          --add-data "Home Page/homepage/portal.css;homepage"
+          --add-data "Home Page/homepage/page.html;homepage"
+          --add-data "Home Page/homepage/favicon.svg;homepage"
+          --add-data "Home Page/homepage/apple-touch-icon.png;homepage"
+          --add-data "Home Page/homepage/icon-192.png;homepage"
+          --add-data "Home Page/homepage/icon-512.png;homepage"
+          --add-data "Home Page/homepage/icon-maskable.png;homepage"
+          --add-data "Home Page/homepage/og.png;homepage"
+          --add-data "Home Page/homepage/icons;homepage/icons"
+          --add-data "Home Page/homepage/phrases/ja.json;homepage/phrases"
+          --add-data "Home Page/homepage/phrases/zh-hant.json;homepage/phrases"
+          --add-data "VALORANT-Project/valtracker/templates;valtracker/templates"
+          --add-data "VALORANT-Project/valtracker/static;valtracker/static"
+          --add-data "VALORANT-Project/valtracker/phrases/ja.json;valtracker/phrases"
+          --add-data "VALORANT-Project/valtracker/phrases/zh-hant.json;valtracker/phrases"
+          --add-data "VALORANT-Project/valtracker/BUILD;valtracker"
+          --add-data "y2-converter/y2conv/templates;y2conv/templates"
+          --add-data "y2-converter/y2conv/static;y2conv/static"
+          --add-data "y2-converter/y2conv/phrases/ja.json;y2conv/phrases"
+          --add-data "y2-converter/y2conv/phrases/zh-hant.json;y2conv/phrases"
+          --add-data "Home Page/sites.toml;Home Page"
+          --add-data "Home Page/changes.json;Home Page"
+          --add-data "VALORANT-Project/changes.json;."
+          --add-data "VALORANT-Project/changes.json;VALORANT-Project"
+          --add-data "y2-converter/changes.json;y2-converter"
+          --add-data "Infra Game/index.html;Infra Game"
+          --add-data "Infra Game/portal.json;Infra Game"
+          --add-data "Infra Game/changes.json;Infra Game"
+          --add-data "Infra Game/apple-touch-icon.png;Infra Game"
+          --add-data "Infra Game/og.png;Infra Game"
+          --add-data "Infra Game/css;Infra Game/css"
+          --add-data "Infra Game/js;Infra Game/js"
+          "Home Page/desktop/Hangar.py"
+      - name: The built app answers every site (no window)
+        if: steps.stamp.outputs.skip != '1'
+        shell: pwsh
+        run: |
+          $env:HANGAR_HOME = "$env:RUNNER_TEMP\hangar-check"
+          $app = Start-Process dist\Hangar\Hangar.exe -ArgumentList "--check" -PassThru
+          $done = $app.WaitForExit(180000)
+          if (-not $done) { Stop-Process -Id $app.Id -Force; "Still running after 3 minutes." }
+          Get-ChildItem "$env:HANGAR_HOME\*.log" | ForEach-Object { "--- $($_.Name)"; Get-Content $_ }
+          if (-not $done -or $app.ExitCode -ne 0) { exit 1 }
+      # アプリが PC に届く形: ダウンロードした zip をエクスプローラーで展開すると、すべてのファイルに
+      # 「インターネットから来た」印が付き、.NET は印の付いたライブラリ（ウィンドウの部分）を読まない（VAL #43）
+      - name: Unpacked from a downloaded zip (every file marked by Windows), the app still opens its own window
+        if: steps.stamp.outputs.skip != '1'
+        shell: pwsh
+        run: |
+          $runtime = "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          if (-not (Test-Path "HKLM:\$runtime")) { "This runner has no WebView2 Runtime: nothing to try."; exit 0 }
+          $env:HANGAR_HOME = "$env:RUNNER_TEMP\hangar-marked"
+          $marked = "$env:RUNNER_TEMP\marked\Hangar"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\marked" | Out-Null
+          Copy-Item dist\Hangar $marked -Recurse
+          $files = Get-ChildItem $marked -Recurse -File | Where-Object Name -ne "Hangar.exe"
+          $files | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]", "ZoneId=3" }
+          "Marked $($files.Count) files as come from the internet."
+          $before = @(Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | ForEach-Object Id)
+          $app = Start-Process "$marked\Hangar.exe" -ArgumentList "--close-after", "30" -PassThru
+          Start-Sleep -Seconds 20
+          $window = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "msedgewebview2.exe" -and $_.ParentProcessId -eq $app.Id }
+          $browsers = @(Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before -and -not $_.HasExited -and $_.ProcessName })
+          if (-not $app.WaitForExit(40000)) { Stop-Process -Id $app.Id -Force; "The app was ended by hand (a message box was waiting)." }
+          $browsers | Stop-Process -Force -ErrorAction SilentlyContinue
+          Get-Content "$env:HANGAR_HOME\desktop.log"
+          if (-not $window) { "NO WINDOW: the app did not open its own window."; exit 1 }
+          if ($browsers) { "A BROWSER WAS OPENED: $(($browsers | ForEach-Object ProcessName | Select-Object -Unique) -join ', ')"; exit 1 }
+          $left = @(Get-ChildItem $marked -Recurse -File | Where-Object { Get-Item -LiteralPath $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue }).Count
+          if ($left) { "STILL MARKED: $left files"; exit 1 }
+          "The app took the mark off its files and opened its own window, and no browser."
+      # 更新の最後の手順（valtracker/update.py）: 新しいビルドが、閉じた古いものの場所に入り、持ち主のほかの
+      # ファイルには触らず、アプリをまた開く（ここではページを確かめるだけ）
+      - name: The app replaces itself
+        if: steps.stamp.outputs.skip != '1'
+        shell: pwsh
+        run: |
+          $env:HANGAR_HOME = "$env:RUNNER_TEMP\hangar-update"
+          $env:VAL_UPDATE_THEN = "--check"
+          $old = "$env:RUNNER_TEMP\installed\Hangar"
+          $new = "$env:RUNNER_TEMP\staged\Hangar"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\installed", "$env:RUNNER_TEMP\staged" | Out-Null
+          Copy-Item dist\Hangar $old -Recurse
+          Copy-Item dist\Hangar $new -Recurse
+          Set-Content "$old\_internal\valtracker\BUILD" "0000000000000000000000000000000000000000 1" -NoNewline -Encoding ascii
+          Set-Content "$old\mine.txt" "the owner's own file"
+          $app = Start-Process "$old\Hangar.exe" -ArgumentList "--close-after", "25" -PassThru
+          Start-Sleep -Seconds 10
+          $swap = Start-Process "$new\Hangar.exe" -ArgumentList "--install-over", "`"$old`"", "--wait-pid", $app.Id -PassThru
+          if (-not $app.WaitForExit(40000)) { Stop-Process -Id $app.Id -Force; "The old app was ended by hand." }
+          if (-not $swap.WaitForExit(150000)) { Stop-Process -Id $swap.Id -Force; "The new build did not finish."; exit 1 }
+          $left = 90
+          while ($left -gt 0 -and (Get-Process Hangar -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 3; $left -= 3 }
+          Get-Process Hangar -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-ChildItem "$env:HANGAR_HOME\*.log" | ForEach-Object { "--- $($_.Name)"; Get-Content $_ }
+          $stamp = Get-Content "$old\_internal\valtracker\BUILD" -Raw
+          $wanted = Get-Content VALORANT-Project\valtracker\BUILD -Raw
+          if ($stamp -ne $wanted) { "NOT REPLACED: the app's folder still holds $stamp"; exit 1 }
+          if (-not (Test-Path "$old\mine.txt")) { "A FILE OF THE OWNER'S WAS REMOVED"; exit 1 }
+          if ((Test-Path "$old\_internal.old") -or (Test-Path "$old\Hangar.exe.old")) { "THE OLD BUILD WAS LEFT BEHIND"; exit 1 }
+          if (-not (Select-String -Path "$env:HANGAR_HOME\update.log" -Pattern "replaced" -Quiet)) { "NO WORD OF IT IN update.log"; exit 1 }
+          if (-not (Select-String -Path "$env:HANGAR_HOME\desktop.log" -Pattern "ok  200 /y2/" -Quiet)) { "THE UPDATED APP DID NOT ANSWER ITS PAGES"; exit 1 }
+          "Replaced, the owner's file kept, the updated app answers its pages."
+      - name: Zip
+        if: steps.stamp.outputs.skip != '1'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\Hangar -DestinationPath Hangar-windows.zip
+          Copy-Item VALORANT-Project\valtracker\BUILD BUILD
+      - uses: actions/upload-artifact@v7
+        if: steps.stamp.outputs.skip != '1'
+        with:
+          name: Hangar-windows
+          path: Hangar-windows.zip
+          retention-days: 30
+      # BUILD はサイトの /app/latest が読む（homepage/appbuild.py）: zip と一緒に置き換わる
+      - name: Put it on the release "app" (master)
+        if: steps.stamp.outputs.skip != '1' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        shell: bash
+        working-directory: Home Page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app --yes --cleanup-tag || true
+          gh release create app ../Hangar-windows.zip ../BUILD --target "$GITHUB_SHA" --prerelease \
+            --title "Hangar（PC アプリ）" \
+            --notes "Windows 10 / 11。Hangar-windows.zip を展開して Hangar.exe を開く。サイト一覧、VAL Tracker（Riot クライアントでサインイン）、CoreLab、Y2 Converter（変換はこの PC で）が 1 つのウィンドウに入っています。NewsBridge は公開サイトを開きます。"

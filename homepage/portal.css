@@ -1252,6 +1252,59 @@ button.open {
   margin: 1rem 0 0;
   font-size: 0.875rem;
 }
+/* /app: the PC app's download page */
+.app-get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin: 2rem 0 0;
+}
+.app-download {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1.5rem;
+  border-radius: var(--r);
+  background: var(--link);
+  color: var(--on-link);
+  font-weight: 700;
+  text-decoration: none;
+  transition: filter var(--t) var(--ease);
+}
+.app-download:hover {
+  filter: brightness(1.1);
+}
+.app-facts {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+.app-parts,
+.app-steps {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0;
+  max-width: 44rem;
+}
+.app-parts {
+  padding: 0;
+  list-style: none;
+}
+.app-parts b {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+.app-parts span {
+  color: var(--soft);
+}
+.app-steps {
+  padding-left: 1.25rem;
+}
+.app-note {
+  max-width: 44rem;
+  margin: 1.5rem 0 0;
+  color: var(--soft);
+}
 .notes-days {
   padding-bottom: clamp(3rem, 2rem + 4vw, 6rem);
 }
