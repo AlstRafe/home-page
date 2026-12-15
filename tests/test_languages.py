@@ -209,6 +209,7 @@ class LeakTests(unittest.TestCase):
         self.check("/status")
         self.check("/changes", kana_only=True)
         self.check("/changes?kind=fix&site=/infra", kana_only=True)
+        self.check("/app")
 
     def test_error_pages(self):
         self.check("/nope", status=404)

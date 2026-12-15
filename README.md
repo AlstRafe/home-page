@@ -102,6 +102,7 @@ python -m homepage --demo
 - データは `%LOCALAPPDATA%\Hangar`（`HANGAR_HOME`）。初回に VAL Tracker のアプリのデータを `val` に写す。
 - ビルドは `.github/workflows/desktop.yml`: 4 リポジトリを VM と同じフォルダー名で並べ、PyInstaller、`--check`、印つき zip でのウィンドウ、自己更新を Windows で確かめて、master ではリリース "app"（zip と Hangar-build.txt）に置く。ほかのリポジトリの変更は定期実行で拾う（スタンプがリリースと同じなら何もしない）。
 - サイトは `/app`（ダウンロードページ）と `/app/latest`（リリースにあるビルド、`homepage/appbuild.py`）を答える。
+- ダウンロードページの画面（`homepage/shots/`、4 言語 × ライト/ダーク × 幅 1200/480 の WebP）は `python desktop/shots.py` で撮り直す。アプリの WSGI に VAL Tracker と Y2 Converter の作りもののデータを載せ、Playwright（`desktop/shots.js`）でアプリのウィンドウの大きさで撮る。画面が変わったら撮り直してコミットする（`python desktop/shots.py news` のように一部だけも可）。
 - ソースから: `PYTHONPATH="../VALORANT-Project;../y2-converter" python -m homepage.desktop`（`--check` でページだけ確かめる）。
 
 ## 動いている版と VM の状態

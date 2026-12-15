@@ -501,7 +501,7 @@ class Portal:
                     },
                 )
                 return site.app(environ, start_response)
-        if path in OWN:
+        if path in OWN or path.startswith("/app/shots/"):
             return self._own(environ, start_response, path, method, visitor)
         legacy = next((item for item in self.apps.values() if item.legacy is not None), None)
         if legacy is not None:
@@ -606,6 +606,15 @@ class Portal:
 
             body = apppage.page(environ, self._title(environ), appbuild.latest(wait=False)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
+        if path.startswith("/app/shots/"):  # the download page's pictures (homepage/shots/, desktop/shots.py)
+            from homepage import apppage
+
+            name = path.removeprefix("/app/shots/")
+            body = apppage.shot_file(name)
+            if body is None:
+                return not_found(environ, start_response)
+            current = environ.get("QUERY_STRING", "") == f"v={apppage.shot_version(name)}"
+            return send(start_response, "image/webp", body, web.IMMUTABLE if current else "public, max-age=86400")
         if path == "/app/latest":  # the PC app's build on its release (homepage/appbuild.py)
             body = json.dumps(appbuild.latest()).encode()
             return send(start_response, "application/json", body, "public, max-age=300")

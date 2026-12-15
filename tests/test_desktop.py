@@ -132,6 +132,43 @@ class SiteAnswersTheAppTests(unittest.TestCase):
         self.assertIn("2025", body)  # the released build's day
         self.assertIn('href="/app"', call(self.portal, "/")[2])  # the list links to it
 
+    def test_download_page_shows_each_site_in_the_apps_window(self):
+        from homepage import apppage
+
+        shots = ["list", *(part[0] for part in apppage.PARTS)]
+        for lang in ("ja", "ko", "en-GB", "zh-TW"):
+            body = call(self.portal, "/app", HTTP_COOKIE=f"lang={lang}")[2]
+            self.assertEqual(body.count('class="app-window"'), len(shots))
+            for shot in shots:
+                for theme in ("light", "dark"):
+                    for width in apppage.SHOT_WIDTHS:
+                        name = f"{shot}-{theme}-{lang}-{width}.webp"
+                        self.assertTrue((apppage.SHOTS / name).is_file(), name)
+                        self.assertIn(f"/app/shots/{name}?v=", body)
+            self.assertNotIn(
+                'alt=""', body.replace('<img src="/favicon.svg" alt=""', "")
+            )  # every picture says what it is
+
+    def test_app_pictures(self):
+        from homepage import apppage
+
+        name = "val-dark-en-GB-1200.webp"
+        status, headers, body = call(self.portal, f"/app/shots/{name}", QUERY_STRING=f"v={apppage.shot_version(name)}")
+        self.assertEqual((status, headers["Content-Type"]), (200, "image/webp"))
+        self.assertIn("immutable", headers["Cache-Control"])
+        for wrong in ("../portal.css", "val-dark-en-GB-1200.png", "nothing-dark-ja-1200.webp", "x/../og.png"):
+            self.assertEqual(call(self.portal, f"/app/shots/{wrong}")[0], 404, wrong)
+
+    def test_download_page_without_pictures(self):
+        """Hangar's own copy of the portal carries no pictures (desktop.yml): its download page goes without them."""
+        from homepage import apppage
+
+        with mock.patch.object(apppage, "SHOTS", Path(tempfile.mkdtemp())):
+            status, _, body = call(self.portal, "/app")
+        self.assertEqual(status, 200)
+        self.assertNotIn("app-window", body)
+        self.assertIn("VAL Tracker", body)
+
     def test_changes_json_in_the_shape_the_app_reads(self):
         status, _, body = call(self.portal, "/changes.json")
         self.assertEqual(status, 200)

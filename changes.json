@@ -2,6 +2,15 @@
   "changes": [
     {
       "day": "2026-12-15",
+      "pr": [67],
+      "kind": "better",
+      "ja": "PC アプリのダウンロードページに、アプリの中の各サイトの画面を載せました（言語とダークモードに合わせて切り替わります）。",
+      "ko": "PC 앱 다운로드 페이지에 앱 안의 각 사이트 화면을 넣었습니다(언어와 다크 모드에 맞춰 바뀝니다).",
+      "en-GB": "The PC app's download page now shows each site as it looks in the app, in your language and theme.",
+      "zh-TW": "PC 應用程式的下載頁面加入了應用程式中各網站的畫面（會依語言與深色模式切換）。"
+    },
+    {
+      "day": "2026-12-15",
       "pr": [62],
       "kind": "better",
       "ja": "言語メニューの言語名から括弧書きを外しました（English・中文）。",
