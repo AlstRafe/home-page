@@ -73,7 +73,7 @@ jobs:
         run: >-
           python -m pip install -r VALORANT-Project/requirements.txt -r VALORANT-Project/requirements-desktop.txt
           -r y2-converter/requirements.txt pyinstaller==6.22.3 pillow==13.0.0
-      # パッケージは bundle の最上位、各リポジトリの changes.json と CoreLab はクローンと同じ名前のフォルダー
+      # パッケージ（とそのテンプレートなど。--collect-data は --paths のパッケージを見つけない）は bundle の最上位、各リポジトリの changes.json と CoreLab はクローンと同じ名前のフォルダー
       # （homepage/desktop.py の _own_folders）。VAL Tracker の changes.json は最上位にも（VAL のシェルが読む）
       - name: Build
         if: steps.stamp.outputs.skip != '1'
@@ -82,7 +82,26 @@ jobs:
           --paths "Home Page" --paths VALORANT-Project --paths y2-converter
           --icon "Home Page/homepage/apple-touch-icon.png"
           --collect-submodules homepage --collect-submodules valtracker --collect-submodules y2conv
-          --collect-data homepage --collect-data valtracker --collect-data y2conv
+          --add-data "Home Page/homepage/portal.css;homepage"
+          --add-data "Home Page/homepage/page.html;homepage"
+          --add-data "Home Page/homepage/favicon.svg;homepage"
+          --add-data "Home Page/homepage/apple-touch-icon.png;homepage"
+          --add-data "Home Page/homepage/icon-192.png;homepage"
+          --add-data "Home Page/homepage/icon-512.png;homepage"
+          --add-data "Home Page/homepage/icon-maskable.png;homepage"
+          --add-data "Home Page/homepage/og.png;homepage"
+          --add-data "Home Page/homepage/icons;homepage/icons"
+          --add-data "Home Page/homepage/phrases/ja.json;homepage/phrases"
+          --add-data "Home Page/homepage/phrases/zh-hant.json;homepage/phrases"
+          --add-data "VALORANT-Project/valtracker/templates;valtracker/templates"
+          --add-data "VALORANT-Project/valtracker/static;valtracker/static"
+          --add-data "VALORANT-Project/valtracker/phrases/ja.json;valtracker/phrases"
+          --add-data "VALORANT-Project/valtracker/phrases/zh-hant.json;valtracker/phrases"
+          --add-data "VALORANT-Project/valtracker/BUILD;valtracker"
+          --add-data "y2-converter/y2conv/templates;y2conv/templates"
+          --add-data "y2-converter/y2conv/static;y2conv/static"
+          --add-data "y2-converter/y2conv/phrases/ja.json;y2conv/phrases"
+          --add-data "y2-converter/y2conv/phrases/zh-hant.json;y2conv/phrases"
           --add-data "Home Page/sites.toml;Home Page"
           --add-data "Home Page/changes.json;Home Page"
           --add-data "VALORANT-Project/changes.json;."
