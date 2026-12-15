@@ -1,7 +1,7 @@
 """日本語の漏れ: ko / en-GB / zh-TW で開いた portal のページに日本語（かな、ko と en-GB では漢字も）が出ないこと。
 
 描画したページの見える文字（本文、title・aria-label・placeholder・alt、<title>）を調べる。言語メニューの
-「日本語」「中文（台灣）」はその言語自身の名前なので除く。リリースノートは他言語の用語を引用することがあるので
+「日本語」「中文」はその言語自身の名前なので除く。zh-TW では繁体字（Big5）に無い漢字（簡体字・新字体）も漏れとみなす。リリースノートは他言語の用語を引用することがあるので
 （「'政策'·'指令碼'」など）かなだけを見る。ほかに、コードの中の訳す文（text(lang, "…") と say("…")）すべてに
 3 言語の訳があること、sites.toml と changes.json の文がそろっていることも確かめる。"""
 
@@ -32,7 +32,15 @@ from homepage import health, i18n, server, split  # noqa: E402
 OTHERS = ("ko", "en-GB", "zh-TW")
 KANA = re.compile(r"[぀-ヿ]")  # ひらがな・カタカナ（「・」「ー」も）
 HAN = re.compile(r"[㐀-鿿]")
-MENU_NAMES = ("日本語", "中文（台灣）")
+MENU_NAMES = ("日本語", "中文")
+
+
+def in_big5(char: str) -> bool:
+    try:
+        char.encode("cp950")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 class Visible(HTMLParser):
@@ -70,7 +78,11 @@ def leaks(page: str, lang: str, kana_only: bool = False) -> list[str]:
     for words in reader.found:
         for name in MENU_NAMES:
             words = words.replace(name, "")
-        if KANA.search(words) or (not kana_only and lang != "zh-TW" and HAN.search(words)):
+        if (
+            KANA.search(words)
+            or (not kana_only and lang != "zh-TW" and HAN.search(words))
+            or (lang == "zh-TW" and not all(in_big5(char) for char in HAN.findall(words)))
+        ):
             bad.append(words)
     return bad
 
