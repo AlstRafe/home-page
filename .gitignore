@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 instance/
 node_modules/
+# Android (android/): Gradle's output and caches
+android/**/build/
+android/.gradle/
+android/.kotlin/
+android/local.properties

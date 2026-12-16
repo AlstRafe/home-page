@@ -1,0 +1,58 @@
+# Hangar for Android (android/, Kotlin): the sites in their own window. Builds the APK on every push that
+# touches android/ (or by hand) and keeps it as the run's artifact "Hangar-android" for 30 days.
+# With the secrets ANDROID_KEYSTORE (the keystore, base64) and ANDROID_KEYSTORE_PASSWORD every build is signed
+# with the same key, so a new APK installs over the old one; without them each build is signed with a
+# throwaway key (it installs, but as a new app each time).
+name: Android
+
+on:
+  push:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: APK (Kotlin)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: "platforms;android-37.2 build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          gradle-version: 9.9.4
+      - name: The signing key, when the repository has one
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/hangar.keystore"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/hangar.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::notice::No ANDROID_KEYSTORE secret: signed with a throwaway key."
+          fi
+      - run: gradle --no-daemon testDebugUnitTest assembleRelease
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - run: cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Hangar-android.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Hangar-android
+          path: ${{ runner.temp }}/Hangar-android.apk
+          retention-days: 30
