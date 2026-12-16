@@ -1,6 +1,15 @@
 {
   "changes": [
     {
+      "day": "2026-12-17",
+      "pr": [71],
+      "kind": "better",
+      "ja": "PC アプリの中で NewsBridge を開いても、アプリの外（公開サイト）に移らなくなりました。アプリで選んだ言語のまま読め、「サイト一覧」でアプリの一覧に戻れます。回線が無いときはそう出ます。",
+      "ko": "PC 앱에서 NewsBridge를 열어도 앱 밖(공개 사이트)으로 이동하지 않습니다. 앱에서 고른 언어 그대로 읽을 수 있고, ‘사이트 목록’으로 앱의 목록에 돌아올 수 있습니다. 인터넷이 끊기면 그렇게 알려 줍니다.",
+      "en-GB": "Opening NewsBridge in the PC app no longer takes you out of the app to the public site: it reads in the language you chose in the app, “Site list” returns to the app’s list, and it tells you when you are offline.",
+      "zh-TW": "在 PC 應用程式中開啟 NewsBridge 時，不會再離開應用程式跳到公開網站。可以用在應用程式中選的語言閱讀，按「網站列表」回到應用程式的列表；沒有網路時也會顯示。"
+    },
+    {
       "day": "2026-12-16",
       "pr": [68],
       "kind": "better",

@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -41,12 +42,68 @@ def repo(root: Path, name: str, path: str, when: int) -> None:
     git(folder, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x", when=when)
 
 
-class ElsewhereTests(unittest.TestCase):
-    def test_keeps_the_path_and_query(self):
-        site = homepage.build([homepage.App("/news", "/news", desktop.Elsewhere("https://example.org/"), "N")])
-        status, headers, _ = call(site, "/news/article/3?page=2")
-        self.assertEqual(status, 302)
-        self.assertEqual(headers["Location"], "https://example.org/news/article/3?page=2")
+class RelayedTests(unittest.TestCase):
+    """NewsBridge through the app: a stand-in public site on this machine."""
+
+    @classmethod
+    def setUpClass(cls):
+        import http.server
+
+        seen = cls.seen = []
+
+        class Public(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("Cookie"), self.headers.get("Host")))
+                if self.path.startswith("/news/old"):
+                    self.send_response(301)
+                    self.send_header("Location", f"https://{self.headers['Host']}/news/new")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                body = b"page " + self.path.encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Set-Cookie", "newsbridge-topics=a; Domain=example.org; Path=/; Secure")
+                self.send_header("Strict-Transport-Security", "max-age=1")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Public)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        relay = desktop.Relayed(f"http://127.0.0.1:{cls.server.server_port}")
+        cls.site = homepage.build([homepage.App("/news", "/news", relay, "N")])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def test_the_page_comes_through_the_app(self):
+        status, headers, body = call(
+            self.site, "/news/article/3?page=2", HTTP_COOKIE="lang=ko; session=owner; newsbridge-topics=x"
+        )
+        self.assertEqual((status, body), (200, "page /news/article/3?page=2"))
+        path, cookie, host = self.seen[-1]
+        self.assertEqual(cookie, "lang=ko; newsbridge-topics=x")  # VAL Tracker's session stays in the app
+        self.assertEqual(host, f"127.0.0.1:{self.server.server_port}")
+        self.assertNotIn("Strict-Transport-Security", headers)
+        self.assertNotIn("Domain", headers["Set-Cookie"])
+
+    def test_a_redirect_stays_in_the_app(self):
+        status, headers, _ = call(self.site, "/news/old")
+        self.assertEqual((status, headers["Location"]), (301, "/news/new"))
+
+    def test_offline_says_so_in_the_readers_language(self):
+        site = homepage.build([homepage.App("/news", "/news", desktop.Relayed("http://127.0.0.1:9", timeout=2), "N")])
+        status, _, body = call(site, "/news/", HTTP_COOKIE="lang=en-GB")
+        self.assertEqual(status, 502)
+        self.assertIn("NewsBridge can't be opened", body)
+        self.assertIn('href="/news/"', body)
 
 
 class CarryOverTests(unittest.TestCase):
@@ -194,8 +251,10 @@ class AppTests(unittest.TestCase):
         self.assertEqual(call(self.app, "/")[0], 200)
         self.assertEqual(call(self.app, "/val/live")[2], "val /live")
         self.assertEqual(call(self.app, "/y2/api/health")[0], 200)
-        status, headers, _ = call(self.app, "/news/")
-        self.assertEqual((status, headers["Location"]), (302, desktop.PUBLIC + "/news/"))
+        with mock.patch.object(
+            desktop.Relayed, "__call__", lambda self, environ, start: start("204 No Content", []) or []
+        ):
+            self.assertEqual(call(self.app, "/news/")[0], 204)  # through the app, not a jump to the public site
 
     def test_the_owner_is_never_a_visitor(self):
         status, _, body = call(self.app, "/y2/")
