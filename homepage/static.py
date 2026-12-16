@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import html
 import os
@@ -125,8 +124,8 @@ class StaticFiles:
             web.address(environ) if page is not None and self.SHARE.search(page) else "",
         )
         home = "\n".join(made) if any(made) else ""
-        packed = file.suffix.lower() in self.GZIP_TYPES and stamp[1] >= web.GZIP_MIN and web.takes_gzip(environ)
-        tag = '"' + hashlib.sha1(f"{stamp}{home}{versions}".encode()).hexdigest()[:16] + ('-gz"' if packed else '"')
+        packed = web.packing(environ) if file.suffix.lower() in self.GZIP_TYPES and stamp[1] >= web.GZIP_MIN else ""
+        tag = '"' + hashlib.sha1(f"{stamp}{home}{versions}".encode()).hexdigest()[:16] + self._tag_end(packed)
         current = not is_page and environ.get("QUERY_STRING", "") == f"v={web.short(stamp)}"
         headers = [
             ("Content-Type", kind),
@@ -141,9 +140,9 @@ class StaticFiles:
         if tag in environ.get("HTTP_IF_NONE_MATCH", ""):
             start_response("304 Not Modified", headers)
             return [b""]
-        body = self._gzip(file, (stamp, versions), home, page) if packed else self._body(file, home, page)
+        body = self._packed(file, (stamp, versions), home, page, packed) if packed else self._body(file, home, page)
         if packed:
-            headers.append(("Content-Encoding", "gzip"))
+            headers.append(("Content-Encoding", packed))
         start_response("200 OK", [*headers, ("Content-Length", str(len(body)))])
         return [body]
 
@@ -160,8 +159,8 @@ class StaticFiles:
             scripts = self._bundles.get(address)
         if scripts is None:
             return not_found(environ, start_response, environ.get("homepage.site", ""))
-        packed = web.takes_gzip(environ)
-        tag = '"' + address.rsplit("/", 1)[-1][:-3] + ('-gz"' if packed else '"')
+        packed = web.packing(environ)
+        tag = '"' + address.rsplit("/", 1)[-1][:-3] + self._tag_end(packed)
         headers = [
             ("Content-Type", self.TYPES[".js"]),
             ("Cache-Control", web.IMMUTABLE),
@@ -174,7 +173,7 @@ class StaticFiles:
             start_response("304 Not Modified", headers)
             return [b""]
         stamps = tuple(web.stamp(script) for script in scripts)
-        kept = self._gzipped.get((Path(address), str(packed)))
+        kept = self._gzipped.get((Path(address), packed))
         if kept and kept[0] == stamps:
             body = kept[1]
         else:
@@ -182,11 +181,10 @@ class StaticFiles:
                 body = b"".join(script.read_bytes().rstrip(b"\n") + b"\n" for script in scripts)
             except OSError:
                 return not_found(environ, start_response, environ.get("homepage.site", ""))
-            if packed:
-                body = gzip.compress(body, compresslevel=9, mtime=0)  # once per change of the scripts
-            self._gzipped[(Path(address), str(packed))] = (stamps, body)
+            body = web.pack(body, packed, kept=True)  # once per change of the scripts
+            self._gzipped[(Path(address), packed)] = (stamps, body)
         if packed:
-            headers.append(("Content-Encoding", "gzip"))
+            headers.append(("Content-Encoding", packed))
         start_response("200 OK", [*headers, ("Content-Length", str(len(body)))])
         return [body]
 
@@ -259,14 +257,19 @@ class StaticFiles:
             )
         return self._with_home_link(body, back, lang) if back else body
 
-    def _gzip(self, file: Path, made_from: tuple, home: str, page: bytes | None) -> bytes:
-        kept = self._gzipped.get((file, home))
+    @staticmethod
+    def _tag_end(packed: str) -> str:
+        """The ETag's end: each encoding of the same file is a different body."""
+        return {"gzip": '-gz"', "zstd": '-zst"'}.get(packed, '"')
+
+    def _packed(self, file: Path, made_from: tuple, home: str, page: bytes | None, packed: str) -> bytes:
+        kept = self._gzipped.get((file, home + "\n" + packed))
         if kept and kept[0] == made_from:
             return kept[1]
-        body = gzip.compress(self._body(file, home, page), compresslevel=6, mtime=0)
+        body = web.pack(self._body(file, home, page), packed, kept=True)
         if len(self._gzipped) >= self.GZIP_KEPT:  # a page's copies differ by the name it was asked under
             self._gzipped.clear()
-        self._gzipped[(file, home)] = (made_from, body)
+        self._gzipped[(file, home + "\n" + packed)] = (made_from, body)
         return body
 
     def _with_home_link(self, body: bytes, home: str, lang: str) -> bytes:

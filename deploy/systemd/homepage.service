@@ -24,6 +24,9 @@ CPUWeight=400
 # until it was rebooted from the OCI console. Above MemoryHigh this service alone is slowed down and
 # pushed to swap; at MemoryMax (or its swap share full) the kernel kills only this service and systemd
 # starts it again in a few seconds, while the other sites and SSH keep answering.
+# The site list is the front door and uses ~30 MB, but sat half in swap between visitors, so a first
+# visit waited for it to come back (3.9 s, 2026-12-16): this much of it stays in memory.
+MemoryLow=48M
 MemoryHigh=150M
 MemoryMax=200M
 MemorySwapMax=100M

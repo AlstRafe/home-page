@@ -126,7 +126,10 @@ entry = "nothing:site"
         self.assertIn('href="/shop/today">today</a>', page)
         self.assertIn("/broken を読み込めませんでした", page)
         self.assertEqual(call(portal, "/shop/a")[2], "/shop /a")
-        self.assertEqual(call(portal, "/robots.txt")[2], "User-agent: *\nDisallow: /search\nDisallow: /shop/api/\n")
+        self.assertEqual(
+            call(portal, "/robots.txt")[2],
+            "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\nDisallow: /search\nDisallow: /shop/api/\n",
+        )
 
     def test_names_and_the_public_name(self):
         names = server.Hosts(["100.70.1.2", "haruxera.tail1234.ts.net", "HARUXERA", None])

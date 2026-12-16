@@ -1,6 +1,15 @@
 {
   "changes": [
     {
+      "day": "2026-12-16",
+      "pr": [68],
+      "kind": "better",
+      "ja": "すべてのサイトで、ページ・スタイル・スクリプトを小さく圧縮して送るようにしました（zstd 対応のブラウザーでは gzip より約 2 割小さく、VAL Tracker の初回は約 300 KB 減）。サイト一覧もすぐ出るようにしました。",
+      "ko": "모든 사이트에서 페이지·스타일·스크립트를 더 작게 압축해 보냅니다(zstd를 지원하는 브라우저에서는 gzip보다 약 20% 작고, VAL Tracker 첫 방문은 약 300 KB 줄었습니다). 사이트 목록도 바로 뜹니다.",
+      "en-GB": "Every site now sends its pages, styles and scripts more tightly compressed (about a fifth smaller than gzip in browsers that take zstd; about 300 KB less on a first visit to VAL Tracker), and the site list opens straight away.",
+      "zh-TW": "所有網站的頁面、樣式與指令碼都以更小的壓縮傳送（支援 zstd 的瀏覽器比 gzip 小約兩成，VAL Tracker 首次造訪約少 300 KB），網站列表也能立刻顯示。"
+    },
+    {
       "day": "2026-12-15",
       "pr": [67],
       "kind": "better",

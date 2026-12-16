@@ -6,10 +6,16 @@ sites (homepage/static.py). Nothing here knows about sites.toml.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 from email.utils import formatdate
 from pathlib import Path
 from urllib.parse import quote
+
+try:  # Python 3.14+: Zstandard in the standard library (the VM's Python; older ones send gzip only)
+    from compression import zstd
+except ImportError:  # pragma: no cover - Python before 3.14
+    zstd = None
 
 PACKAGE = Path(__file__).resolve().parent
 #: What every page of the portal says about itself, the same as News Site's pages (newsreader/web/security.py).
@@ -98,7 +104,34 @@ def address(environ) -> str:
 
 
 def takes_gzip(environ) -> bool:
-    return "gzip" in environ.get("HTTP_ACCEPT_ENCODING", "").lower()
+    return packing(environ) != ""
+
+
+def packing(environ) -> str:
+    """How text is sent to this browser: "zstd" (about a fifth smaller than gzip for the same scripts and
+    styles; Chrome, Edge and Firefox), "gzip" or "" (as it is). An encoding with q=0 counts as refused."""
+    taken = set()
+    for part in environ.get("HTTP_ACCEPT_ENCODING", "").lower().split(","):
+        name, _, params = part.partition(";")
+        q = params.strip().removeprefix("q=").strip() if params.strip().startswith("q=") else "1"
+        try:
+            if float(q) > 0:
+                taken.add(name.strip())
+        except ValueError:
+            taken.add(name.strip())
+    if zstd is not None and "zstd" in taken:
+        return "zstd"
+    return "gzip" if "gzip" in taken or "*" in taken else ""
+
+
+def pack(body: bytes, how: str, kept: bool = False) -> bytes:
+    """``body`` in the encoding ``packing()`` chose. ``kept``: the result is kept and sent many times (a
+    file, a bundle: made once per change), so the small size is worth its time (zstd 17: a 2 MB bundle in about a second); else fast for one answer."""
+    if how == "zstd":
+        return zstd.compress(body, level=17 if kept else 6)
+    if how == "gzip":
+        return gzip.compress(body, compresslevel=9 if kept else 6, mtime=0)
+    return body
 
 
 def plain(start_response, status: str, body: bytes):
