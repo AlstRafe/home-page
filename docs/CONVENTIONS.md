@@ -50,6 +50,8 @@
 | JavaScript                             | Prettier              | ESLint（警告 0 件まで）               | Prettier・ESLint                               |
 | CSS・JSON・Markdown・YAML              | Prettier              | `prettier --check`                    | Prettier（`esbenp.prettier-vscode`）           |
 | TOML                                   | Taplo                 | `taplo fmt --check`                   | Even Better TOML（`tamasfe.even-better-toml`） |
+| Go（home-page `deploy/watchdog/`）     | `gofmt`               | `go vet`・`go test`                   | Go（`golang.go`）                              |
+| Rust（infra-game `wasm/jq/`）          | `cargo fmt`           | `cargo clippy -D warnings`            | rust-analyzer（`rust-lang.rust-analyzer`）     |
 | シェルスクリプト                       | 手で                  | ShellCheck（warning 以上）・`bash -n` | ShellCheck（`timonwong.shellcheck`）           |
 | HTML・Jinja テンプレート               | 整形しない            | 各リポジトリのテスト                  | Jinja（`samuelcolvin.jinjahtml`、色分けだけ）  |
 | そのほか（`.bat`・systemd・Caddyfile） | EditorConfig だけ     | —                                     | EditorConfig（`editorconfig.editorconfig`）    |
@@ -69,23 +71,27 @@
 
 ## ツールの版と入れ方
 
-| ツール                        | 版                                                                       | 決めている場所                                               |
-| ----------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| Ruff                          | 0.17.7                                                                   | `ci.yml`（`uvx ruff@0.17.7`）、README のコマンド             |
-| Prettier                      | 3.10.3                                                                   | `package.json`（4 リポジトリ）                               |
-| Taplo                         | 0.9.3                                                                    | `ci.yml`（`uvx taplo@0.9.3`）、README のコマンド             |
-| ESLint・`@eslint/js`・globals | 10.17.0・10.0.1・17.15.0                                                 | `package.json`（home-page 以外）                             |
-| Playwright                    | 1.66.0                                                                   | `package.json`（infra-game・valorant-project・y2-converter） |
-| Python                        | 3.15（3.15.3）                                                           | `ci.yml`、VM は `deploy/setup.sh` の `PYTHON`（uv で入れる） |
-| Node                          | 26（LTS）                                                                | `ci.yml`                                                     |
-| Actions                       | checkout・setup-python・setup-node・upload-artifact v7、setup-uv v10.4.2 | `*.yml`                                                      |
-| ランナー                      | ubuntu-26.04・windows-2025                                               | `*.yml`                                                      |
-| Caddy                         | 2.11.9 以上（公式 apt）                                                  | `deploy/setup.sh` の `CADDY`                                 |
+| ツール                        | 版                                                                                 | 決めている場所                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Ruff                          | 0.17.7                                                                             | `ci.yml`（`uvx ruff@0.17.7`）、README のコマンド             |
+| Prettier                      | 3.10.3                                                                             | `package.json`（4 リポジトリ）                               |
+| Taplo                         | 0.9.3                                                                              | `ci.yml`（`uvx taplo@0.9.3`）、README のコマンド             |
+| ESLint・`@eslint/js`・globals | 10.17.0・10.0.1・17.15.0                                                           | `package.json`（home-page 以外）                             |
+| Playwright                    | 1.66.0                                                                             | `package.json`（infra-game・valorant-project・y2-converter） |
+| Python                        | 3.15（3.15.3）                                                                     | `ci.yml`、VM は `deploy/setup.sh` の `PYTHON`（uv で入れる） |
+| Node                          | 26（LTS）                                                                          | `ci.yml`                                                     |
+| Actions                       | checkout・setup-python・setup-node・setup-go・upload-artifact v7、setup-uv v10.4.2 | `*.yml`                                                      |
+| ランナー                      | ubuntu-26.04・windows-2025                                                         | `*.yml`                                                      |
+| Caddy                         | 2.11.9 以上（公式 apt）                                                            | `deploy/setup.sh` の `CADDY`                                 |
+| Go                            | 1.27.5                                                                             | `deploy/watchdog/go.mod`（CI は `go-version-file`）          |
+| Rust                          | 1.100.1                                                                            | infra-game `wasm/jq/rust-toolchain.toml`                     |
+| TypeScript                    | 7.0.2                                                                              | infra-game `package.json`（JS の型チェックだけ、`tsc -p .`） |
 
 - `package.json` の版は `^` なしで固定する。`npm install` しておくと VS Code の Prettier・ESLint 拡張もリポジトリの版を使うので、保存時の整形と CI が一致する
 - Ruff・Taplo の VS Code 拡張は拡張に入っている版を使う。版の違いで差が出たら CI が正しい
 - Ruff と Taplo はネイティブ版を `uvx`（PyPI）で動かす。npm の `@taplo/cli` は Windows でファイルを 1 つも見つけられず、チェックが素通りになるので使わない
 - 版はいつも市場に出ている最新版（2026-12-14 の持ち主の決定）。上げるときは 4 リポジトリ同時に。`npm run format`・`uvx ruff@<新しい版> format .`・`uvx taplo@<新しい版> fmt` で差分を見て、整形だけのコミットは `.git-blame-ignore-revs` へ
+- Go・Rust の成果物（VM が毎分動かす `deploy/bin/watchdog-<arch>`、ブラウザが読む infra-game `wasm/corelab-jq.wasm`）はコミットする。VM（1/8 OCPU）ではビルドしない。CI が同じ版で作り直して 1 バイトも違わないことを確かめるので、ソースを変えたら各フォルダの `build.sh` で作り直して一緒にコミットする
 - 新しいツールを足すときは、対になる VS Code 拡張も持ち主の VS Code に入れる（入れられないツールは使わない）
 
 ## コマンド

@@ -393,7 +393,7 @@ install_units() {
 # so a step that failed (PyPI unreachable, say) is simply tried again a minute later. VERSION is
 # written last: the server restarts into the new News Site only once its packages are in place.
 sync_changes() {
-  install_python >/dev/null || true  # before the units: sites-watchdog and sites-diag run on it
+  install_python >/dev/null || true  # before the units: sites-diag runs on it
   if [ "$(cat "$STATE/units" 2>/dev/null)" != "$(units_stamp)" ]; then
     # Only the services whose own unit changed start again (a new timer must not take the sites down).
     local unit restart=()

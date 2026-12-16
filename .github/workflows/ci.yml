@@ -48,6 +48,28 @@ jobs:
           sed -e 's/@NAME@/example.duckdns.org/g' -e 's/@BIND@/127.0.0.1/g' deploy/Caddyfile > "$RUNNER_TEMP/Caddyfile"
           caddy validate --adapter caddyfile --config "$RUNNER_TEMP/Caddyfile"
 
+  go:
+    # deploy/bin/watchdog-<arch> (the VM's minute-by-minute watchdog, Go) is committed so the VM never builds it:
+    # it must be what deploy/watchdog/ makes, byte for byte, with the Go of go.mod.
+    name: Watchdog (Go)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: deploy/watchdog
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: deploy/watchdog/go.mod
+          cache: false # the standard library only
+      - run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+      - run: go vet ./...
+      - run: go test ./...
+      - run: sh build.sh
+      - name: The committed binaries are the ones this source makes
+        run: git diff --exit-code --stat -- ../bin/
+
   lint:
     name: Style (Ruff, Prettier, Taplo)
     runs-on: ubuntu-26.04
