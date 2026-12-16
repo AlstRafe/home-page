@@ -13,6 +13,10 @@
 # Home Page answers this name as a visitor's (HOME_PUBLIC_HOSTS), as it does the Funnel name. Requests
 # under any other name never get past Caddy, so none reaches the server as the owner's (localhost).
 @NAME@ {
+    # Text a site sends as it is (VAL Tracker's pages, styles and scripts: 308 KB before, 2026-12-16) is
+    # compressed here, zstd or gzip as the browser takes; an answer a site compressed itself passes as it is.
+    # Audio, video, images and downloads are never touched (only text types, from 512 bytes).
+    encode zstd gzip
     # News Site, VAL Tracker and Y2 Converter run in processes of their own (homepage/split.py): straight there. A new
     # commit restarts that process (its port is closed for up to a minute on this VM's eighth of a CPU):
     # a request then waits for it to be back, instead of answering 502.

@@ -669,10 +669,14 @@ class Portal:
         return self.visitor_hosts is not None and bool(self.visitor_hosts(environ.get("HTTP_HOST", "")))
 
     def robots(self) -> str:
-        """Crawlers may read pages (link previews come from them) but not call the sites' APIs or searches."""
+        """Crawlers may read pages but not call the sites' APIs or searches, nor walk what each site disallows.
+        X's card maker (Twitterbot) is the one link-preview fetcher that keeps to robots.txt: it reads only
+        a link someone shared, so it may read everything (the other preview fetchers ignore the file)."""
         paths = ["/search", *(item.mount + part for item in self.apps.values() for part in item.disallow)]
         paths += [part for item in self.apps.values() for part in (item.legacy or ())]
-        return "User-agent: *\n" + "".join(f"Disallow: {part}\n" for part in dict.fromkeys(paths))
+        return "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\n" + "".join(
+            f"Disallow: {part}\n" for part in dict.fromkeys(paths)
+        )
 
     def versions(self, visitor: bool = True) -> dict:
         """What is live now (``/version.json``): each site's git commit ("/" is Home Page itself), and

@@ -4,7 +4,6 @@ the light/dark script and button."""
 from __future__ import annotations
 
 import base64
-import gzip
 import hashlib
 import html
 
@@ -70,12 +69,11 @@ def send(
 ):
     """``vary``: the answer is in the visitor's language. ``environ``: gzipped when the browser takes it
     (a page that fits the first packets of a new connection arrives a round trip sooner)."""
-    packed = environ is not None and len(body) >= web.GZIP_MIN and web.takes_gzip(environ)
-    if packed:
-        body = gzip.compress(body, compresslevel=6, mtime=0)
+    packed = web.packing(environ) if environ is not None and len(body) >= web.GZIP_MIN else ""
+    body = web.pack(body, packed)
     answer = headers(content_type, len(body), cache, form)
     if packed:
-        answer.append(("Content-Encoding", "gzip"))
+        answer.append(("Content-Encoding", packed))
     varies = [*(["Accept-Encoding"] if environ is not None else []), *(["Cookie", "Accept-Language"] if vary else [])]
     if varies:
         answer.append(("Vary", ", ".join(varies)))

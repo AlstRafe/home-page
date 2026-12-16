@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import homepage
+from homepage import web
 
 H = "localhost"
 PUBLIC = "haruxera.tail1234.ts.net"
@@ -227,6 +228,36 @@ name = "Memo"
         self.assertIn(b"mission = 2", gzip.decompress(body))
         self.assertNotIn("Content-Encoding", call(self.portal, "/infra/", HTTP_ACCEPT_ENCODING="gzip")[1])  # small
 
+    @unittest.skipIf(web.zstd is None, "Zstandard needs Python 3.14+")
+    def test_browsers_that_take_zstd_get_it_and_q0_refuses_an_encoding(self):
+        script = self.game / "js" / "app.js"
+        script.write_text("var mission = 1;\n" * 400, encoding="utf-8")
+        accept = "gzip, deflate, br, zstd"  # what Chrome sends
+        status, headers, body = call(self.portal, "/infra/js/app.js", raw=True, HTTP_ACCEPT_ENCODING=accept)
+        self.assertEqual((status, headers["Content-Encoding"]), (200, "zstd"))
+        self.assertEqual(web.zstd.decompress(body), script.read_bytes())
+        self.assertTrue(headers["ETag"].endswith('-zst"'))
+        self.assertEqual(int(headers["Content-Length"]), len(body))
+        gz = call(self.portal, "/infra/js/app.js", raw=True, HTTP_ACCEPT_ENCODING="gzip, zstd;q=0")[1]
+        self.assertEqual(gz["Content-Encoding"], "gzip")
+        self.assertNotEqual(gz["ETag"], headers["ETag"])
+        self.assertNotIn("Content-Encoding", call(self.portal, "/infra/js/app.js", HTTP_ACCEPT_ENCODING="identity")[1])
+        status, headers, body = call(self.portal, "/", raw=True, HTTP_ACCEPT_ENCODING=accept)  # the list too
+        self.assertEqual((status, headers["Content-Encoding"]), (200, "zstd"))
+        self.assertIn(b"<h1>", web.zstd.decompress(body))
+
+    def test_scripts_in_a_template_are_bundled_for_loading_later(self):
+        (self.game / "js" / "a.js").write_bytes(b"var a = 1;\n")
+        (self.game / "js" / "b.js").write_bytes(b"var b = 2;\n")
+        (self.game / "index.html").write_text(
+            '<!doctype html><html><body><script src="js/app.js" defer></script>\n<template id="later">\n'
+            '  <script src="./js/a.js" defer></script>\n  <script src="js/b.js" defer></script>\n</template></body></html>',
+            encoding="utf-8",
+        )
+        page = call(self.portal, "/infra/")[2]
+        name = re.search(r'<template id="later">\s*<script src="(_bundle/\w+\.js)" defer></script>', page).group(1)
+        self.assertEqual(call(self.portal, "/infra/" + name)[2], "var a = 1;\nvar b = 2;\n")
+
     def test_a_pages_scripts_are_kept_until_they_change(self):
         script = self.game / "js" / "app.js"
         (self.game / "index.html").write_text(
@@ -438,7 +469,10 @@ name = "Gone"
         self.assertEqual(call(self.portal, "/relay/v1/ping", method="POST")[2], "news  /relay/v1/ping POST")
         self.assertEqual(call(self.portal, "/api/saved", method="POST")[2], "news  /api/saved POST")
         robots = call(self.portal, "/robots.txt")[2]
-        self.assertEqual(robots, "User-agent: *\nDisallow: /search\nDisallow: /news/api/\nDisallow: /relay/\n")
+        self.assertEqual(
+            robots,
+            "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\nDisallow: /search\nDisallow: /news/api/\nDisallow: /relay/\n",
+        )
         crawler = "Mozilla/5.0 (compatible; GPTBot/1.2)"
         status, _, body = call(self.portal, "/news/api/articles", HTTP_USER_AGENT=crawler)
         self.assertEqual((status, body), (403, "Disallowed for crawlers by /robots.txt\n"), "a crawler keeps to it")
