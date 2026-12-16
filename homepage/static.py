@@ -55,8 +55,9 @@ class StaticFiles:
         ".wasm": "application/wasm",
     }
     #: The site's own files only; inline style attributes and data: images are allowed, nothing is fetched elsewhere.
+    #: 'wasm-unsafe-eval' lets a page compile its own WebAssembly (CoreLab's jq, wasm/corelab-jq.wasm); eval stays off.
     CSP = (
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
         "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
     HOME_LINK = (
