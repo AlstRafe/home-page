@@ -61,7 +61,7 @@ py -3 deploy\migrate.py
 1. `deploy/setup.sh` と `deploy/update.sh` の `repos()` に `<リポジトリ名> "<フォルダ名>"` を足し、`sites.toml` に `[[site]]` を足して master へ（フォルダは PC と同じ並び。まだ取得していないサイトは一覧に出ないだけ）
 2. 公開リポジトリ（いまは全部）なら鍵は要らない: 1 分ほどで VM が HTTPS で取得する（2026-12-15 から）。非公開のときだけ、VM が鍵を作り、サイト一覧の持ち主欄（持ち主としてログインした端末で `https://haruxera.duckdns.org/`。スマホでよい）に登録先と鍵が出る。そのページの **Add deploy key** に鍵を貼る（Title は `sites-server`、Allow write access は付けない）。どちらも master ブランチが要る
 3. 1 分ほどで VM が取得し、requirements.txt のパッケージを入れ、サーバーを再起動して読み込む（持ち主欄の鍵は消える）。PC から今すぐなら `ssh -t vm "sudo bash '/srv/sites/Home Page/deploy/setup.sh' --repos"`（鍵の表示、登録後にもう一度で取得）
-4. 別のプロセスで動かすなら（重い仕事のあるサイト）: `deploy/systemd/homepage-<名前>.service`（`HOME_ONLY`・`HOME_PORT`）、`homepage.service` の `HOME_SPLIT`、`deploy/Caddyfile` の振り分け、`setup.sh` の `SITE_UNITS`・`site_ports`、`watchdog.py`・`diag.py` に足す（例: Y2 Converter `/y2` → 5003、優先度は最低）
+4. 別のプロセスで動かすなら（重い仕事のあるサイト）: `deploy/systemd/homepage-<名前>.service`（`HOME_ONLY`・`HOME_PORT`）、`homepage.service` の `HOME_SPLIT`、`deploy/Caddyfile` の振り分け、`setup.sh` の `SITE_UNITS`・`site_ports`、`watchdog/main.go` の `Sites`（と `sh watchdog/build.sh`）・`diag.py` に足す（例: Y2 Converter `/y2` → 5003、優先度は最低）
 5. 公開されたのを確かめてから、`deploy/livecheck.py` と `deploy/uptime.py` の確認先にそのサイトを足す
 
 VM からの外向きの通信（HTTPS）は制限していないので、サイトが使う外部の API（VAL Tracker なら api.henrikdev.xyz・valorant-api.com・media.valorant-api.com）はそのまま使える。API キーが要るサイトは、持ち主のログインをした端末からそのサイトの設定ページで入れる（VAL Tracker は `/val/settings`）。
@@ -105,8 +105,10 @@ update.sh                1 分ごとに GitHub から取り込む（sites-update
 import_news_data.py      PC から来た News Site のデータを取り込む
 backup.py                News Site の instance/ を毎日保存（sites-backup.timer）
 diag.py                  VM の状態を state/diag.json に（root、5 分ごと、sites-diag.timer）。/_ops が合言葉つきで返す
-watchdog.py              サーバーが 3 分続けて答えないと再起動（root、1 分ごと、sites-watchdog.timer）。答えた・答えないを
-                         state/uptime.json に日ごとに数える（公開の稼働状況 /status の元）
+watchdog/                サーバーが 3 分続けて答えないと再起動（Go、root、1 分ごと、sites-watchdog.timer）。答えた・答えないを
+                         state/uptime.json に日ごとに数える（公開の稼働状況 /status の元）。毎分動くので Python をやめた:
+                         1 回の CPU 約 75 ms → 6 ms、systemctl 13 回 → 1 回（2026-12-17 測定）
+bin/watchdog-<arch>      その成果物（x86-64 / arm64。CI が同じ手順で作り直してバイト一致を確かめる。VM ではビルドしない）
 keepalive.py             Always Free の VM が回収されないように（sites-keepalive.service）
 livecheck.py             公開アドレスを外から確かめる（GitHub Actions の Live site、15 分ごとの Uptime も）
 systemd/                 homepage.service（サーバー: 一覧と /infra）、homepage-news/-val.service（News・VAL を別プロセスで、homepage/split.py）、news-collector.timer（毎時の収集）ほか

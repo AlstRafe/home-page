@@ -1,4 +1,5 @@
-"""稼働状況（/status・/status.json、homepage/health.py）と、その元の記録（deploy/watchdog.py の record）。"""
+"""稼働状況（/status・/status.json、homepage/health.py）。元の記録 state/uptime.json は deploy/watchdog（Go）が書き、
+その数え方のテストは deploy/watchdog/main_test.go にある。"""
 
 from __future__ import annotations
 
@@ -14,7 +15,6 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "deploy"))
-import watchdog  # noqa: E402
 from test_homepage import NEWS, PUBLIC, call  # noqa: E402
 
 import homepage  # noqa: E402
@@ -25,43 +25,36 @@ NOW = datetime(2026, 12, 7, 12, 0, tzinfo=JST).timestamp()
 VAL = "homepage-val.service"
 
 
+def record(data: dict, unit: str, now: float, problem: str | None, ms: int | None) -> None:
+    """One check written the way deploy/watchdog (Go, Record) writes it: counts per JST day, the last check,
+    an outage from the second failed minute in a row."""
+    item = data.setdefault("units", {}).setdefault(unit, {})
+    day = datetime.fromtimestamp(now, JST).date().isoformat()
+    answered, checks, total = item.setdefault("days", {}).get(day, [0, 0, 0])
+    ok = problem is None
+    item["days"][day] = [answered + ok, checks + 1, total + (ms or 0 if ok else 0)]
+    item["last"] = {"t": round(now), "ok": ok, "ms": ms if ok else None, "why": problem}
+    outages = data.setdefault("outages", [])
+    open_one = next((o for o in outages if o["unit"] == unit and o["end"] is None), None)
+    if ok:
+        item["fails"] = 0
+        item.pop("since", None)
+        if open_one:
+            open_one["end"] = round(now)
+        return
+    item["fails"] = item.get("fails", 0) + 1
+    item.setdefault("since", round(now))
+    if item["fails"] >= 2 and open_one is None:
+        outages.append({"unit": unit, "start": item["since"], "end": None, "why": problem})
+
+
 def history(minutes: int, down_from: int | None = None, unit: str = VAL) -> dict:
     """``minutes`` checks a minute apart up to NOW; from ``down_from`` minutes before NOW on, no answer."""
     data: dict = {}
     for back in range(minutes, 0, -1):
         problem = "TimeoutError: timed out" if down_from is not None and back <= down_from else None
-        watchdog.record(data, unit, NOW - back * 60, problem, None if problem else 20)
+        record(data, unit, NOW - back * 60, problem, None if problem else 20)
     return data
-
-
-class RecordTests(unittest.TestCase):
-    def test_counts_per_jst_day_and_opens_an_outage_after_two_failed_minutes(self):
-        data = history(10, down_from=3)
-        item = data["units"][VAL]
-        self.assertEqual(item["days"]["2026-12-07"], [7, 10, 140])
-        self.assertEqual(
-            item["last"], {"t": round(NOW - 60), "ok": False, "ms": None, "why": "TimeoutError: timed out"}
-        )
-        self.assertEqual(len(data["outages"]), 1)
-        self.assertIsNone(data["outages"][0]["end"])
-        self.assertEqual(data["outages"][0]["start"], round(NOW - 180))  # from the first failed minute
-        watchdog.record(data, VAL, NOW, None, 15)
-        self.assertEqual(data["outages"][0]["end"], round(NOW))
-        self.assertNotIn("since", data["units"][VAL])
-
-    def test_one_failed_minute_is_no_outage_and_old_days_go(self):
-        data = history(5, down_from=1)
-        watchdog.record(data, VAL, NOW, None, 10)
-        self.assertEqual(data["outages"], [])
-        for day in range(100):
-            watchdog.record(data, VAL, NOW - day * 86400, None, 10)
-        self.assertEqual(len(data["units"][VAL]["days"]), watchdog.KEEP_DAYS)
-
-    def test_the_file_is_readable_by_the_sites_account(self):
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, folder, True)
-        watchdog.save({"units": {}}, folder / "uptime.json", indent=None)
-        self.assertEqual((folder / "uptime.json").stat().st_mode & 0o044, 0o044)
 
 
 class HealthTests(unittest.TestCase):

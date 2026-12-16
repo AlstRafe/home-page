@@ -5,3 +5,5 @@
 *.sh text eol=lf
 # A patch keeps the lines it changes exactly as they are.
 *.patch -text
+# Built by deploy/watchdog/build.sh (CI checks them byte for byte); never diffed or merged as text.
+deploy/bin/* binary

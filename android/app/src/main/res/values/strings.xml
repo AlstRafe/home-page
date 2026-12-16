@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hangar</string>
+    <!-- The site this app may open without the address bar (it vouches back in /.well-known/assetlinks.json) -->
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://haruxera.duckdns.org\"}}]</string>
+    <color name="paper">#fbfbfa</color>
+</resources>

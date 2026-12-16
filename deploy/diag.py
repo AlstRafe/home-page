@@ -356,7 +356,7 @@ def snaps(folder: Path = Path("/snap")) -> list[str]:
 
 
 def watchdog() -> dict:
-    """What deploy/watchdog.py last saw (failed checks in a row, restarts in the last hour)."""
+    """What deploy/watchdog (Go) last saw (failed checks in a row, restarts in the last hour)."""
     try:
         return json.loads((ROOT / "state" / "watchdog.json").read_text(encoding="utf-8"))
     except OSError, ValueError:
