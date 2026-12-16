@@ -114,6 +114,7 @@ jobs:
           --add-data "Infra Game/og.png;Infra Game"
           --add-data "Infra Game/css;Infra Game/css"
           --add-data "Infra Game/js;Infra Game/js"
+          --add-data "Infra Game/wasm/corelab-jq.wasm;Infra Game/wasm"
           "Home Page/desktop/Hangar.py"
       - name: The built app answers every site (no window)
         if: steps.stamp.outputs.skip != '1'
