@@ -246,6 +246,18 @@ class Served:
         return self.wsgi_app(environ, start_response)
 
 
+def y2_done(job, notify=None, lang=None) -> str:
+    """Y2 Converter finished a conversion: a Windows notification (only while the owner is in another program and
+    never over the game: valtracker.tray). Selecting it brings the window back on Y2 Converter."""
+    from valtracker import desktop as shell
+    from y2conv import i18n as y2_i18n
+
+    ok = job.status == "done"
+    words = y2_i18n.text(lang or shell.dialog_lang(), "変換が終わりました" if ok else "変換できませんでした")
+    name = job.file.name if ok and job.file is not None else job.title
+    return (notify or shell.notify)(words, name or "Y2 Converter", "/y2/")
+
+
 def apps(folder: Path, val) -> list[App]:
     """The sites the app runs itself, and NewsBridge as a link to the public site."""
     # Y2 Converter fetches ffmpeg and deno here at the first conversion (y2conv/tools.py), not in the download
@@ -255,7 +267,7 @@ def apps(folder: Path, val) -> list[App]:
 
     return [
         App("/val", "/val", val, "VAL Tracker"),
-        App("/y2", "/y2", y2_app(mount="/y2", work=folder / "y2", mode="pc"), Y2_NAME),
+        App("/y2", "/y2", y2_app(mount="/y2", work=folder / "y2", mode="pc", on_done=y2_done), Y2_NAME),
         App("/news", "/news", Relayed(PUBLIC), "NewsBridge"),
     ]
 
