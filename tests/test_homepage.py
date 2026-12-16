@@ -157,7 +157,9 @@ home_link = "own"
         self.assertEqual(status, 200)
         self.assertIn("<title>CoreLab</title>", body)
         self.assertNotIn("サイト一覧", body)  # home_link = "own": the site has its own way back
-        self.assertIn("script-src 'self'", headers["Content-Security-Policy"])
+        # its own WebAssembly may be compiled (the terminal's jq), eval may not
+        self.assertIn("script-src 'self' 'wasm-unsafe-eval';", headers["Content-Security-Policy"])
+        self.assertNotIn("'unsafe-eval'", headers["Content-Security-Policy"])
         status, headers, _ = call(self.portal, "/infra/js/app.js")
         self.assertEqual((status, headers["Content-Type"]), (200, "text/javascript; charset=utf-8"))
         (self.game / ".claude").mkdir()
