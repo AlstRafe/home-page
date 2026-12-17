@@ -270,7 +270,7 @@ class PushTests(unittest.TestCase):
             ec.ECDSA(hashes.SHA256()),
         )
 
-    def subscribe(self, endpoint=ENDPOINT, sites=("/infra",), **headers):
+    def subscribe(self, endpoint=ENDPOINT, sites=("/",), **headers):  # "/": the list itself, always there
         body = json.dumps(
             {"subscription": {"endpoint": endpoint, "keys": self.keys}, "sites": list(sites), "lang": "ko"}
         )
@@ -287,7 +287,7 @@ class PushTests(unittest.TestCase):
     def test_subscribing(self):
         self.assertEqual(call(self.portal, "/push/key", host=PUBLIC)[0], 200)
         self.assertEqual(self.subscribe()[0], 200)
-        self.assertEqual(push.subscriptions()[self.ENDPOINT]["sites"], ["/infra"])
+        self.assertEqual(push.subscriptions()[self.ENDPOINT]["sites"], ["/"])
         self.assertEqual(push.subscriptions()[self.ENDPOINT]["lang"], "ko")
         # not to any server: only the browsers' push services
         for endpoint in (
@@ -302,7 +302,7 @@ class PushTests(unittest.TestCase):
 
     def test_new_release_note_lines_reach_who_chose_that_site(self):
         self.assertEqual(self.subscribe()[0], 200)
-        val = notes.Source("/infra", lambda lang: "CoreLab", None)
+        val = notes.Source("/", lambda lang: "Hangar", None)
         line = {
             "day": date(2026, 12, 17),
             "kind": "new",
@@ -313,11 +313,11 @@ class PushTests(unittest.TestCase):
         self.assertEqual(push.news([line]), {})  # the first look only remembers
         newer = dict(line, texts={"ja": "直しました", "ko": "고쳤습니다"})
         fresh = push.news([line, newer])
-        self.assertEqual(list(fresh), ["/infra"])
+        self.assertEqual(list(fresh), ["/"])
         sent = []
         self.assertEqual(push.announce(fresh, lambda endpoint, entry, message: sent.append(message) or 201), 1)
         self.assertEqual(sent[0]["body"], "고쳤습니다")
-        self.assertEqual(sent[0]["url"], "/changes?site=/infra")
+        self.assertEqual(sent[0]["url"], "/changes")
         self.assertEqual(push.news([line, newer]), {})
         # a device that is gone (410) is forgotten
         push.announce(fresh, lambda *args: 410)
