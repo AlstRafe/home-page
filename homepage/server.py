@@ -39,7 +39,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
-from homepage import CONFIG, MOUNT, OWNER_KEY, PACKAGE, VISITOR_KEY, App, build, ops, owner_page, pages, split
+from homepage import (
+    CONFIG,
+    MOUNT,
+    OWNER_KEY,
+    PACKAGE,
+    VISITOR_KEY,
+    App,
+    build,
+    common,
+    ops,
+    owner_page,
+    pages,
+    push,
+    split,
+)
 from homepage import owner as owner_history
 from homepage.owner import Owner, without_cookie
 
@@ -668,9 +682,13 @@ def main(argv: list[str] | None = None) -> int:
                 return f"新しいアドレス {new} が使えるようになりました"
         return None
 
-    app = Public(portal, names.visitor, settings.moved_to, Owner())
+    # 全サイト共通の部品（homepage/common.py）: どのプロセスでも、どのページにも同じに
+    layered = common.Layer(portal)
+    app = Public(layered, names.visitor, settings.moved_to, Owner())
     if only:
-        app = split.FromMain(app, portal, apps, secret)
+        app = split.FromMain(app, layered, apps, secret)
+    else:  # 新しいリリースノートの行を、通知を選んだ端末へ（homepage/push.py）
+        push.watch(portal.release_lines)
     app = Guard(app)
     if os.environ.get("HOME_SUPERVISED") == "1":  # the VM and launcher.py: not tests, not a quick run by hand
         if only:

@@ -34,7 +34,8 @@ STATE="$ROOT/state"
 PORT=5000
 DIRECT=/etc/sites  # --direct: the DuckDNS name and its token (root only)
 NOTES="$ROOT/Home Page/instance/owner-notes"  # shown to the owner on the site list (homepage: Portal.owner_notes)
-PACKAGES=("waitress>=3.0.2,<4" "keyrings.alt>=5.0.2,<6")
+# Pillow and cryptography: every page's link-preview card and the notifications (homepage/ogcard.py, push.py).
+PACKAGES=("waitress>=3.0.2,<4" "keyrings.alt>=5.0.2,<6" "Pillow>=13,<14" "cryptography>=51,<52")
 # Every part is the newest release (owner's rule, 2026-12-14; versions table in docs/CONVENTIONS.md).
 # Python is not Ubuntu's (24.04 has 3.12) but Astral's standalone CPython, put in place by uv: a new
 # PYTHON here moves the VM over by itself within minutes of the push (switch_python), with the old
@@ -392,8 +393,16 @@ install_units() {
 # What update.sh runs every minute after pulling: each step only when what it depends on changed,
 # so a step that failed (PyPI unreachable, say) is simply tried again a minute later. VERSION is
 # written last: the server restarts into the new News Site only once its packages are in place.
+# The CJK font the link-preview cards are drawn with (homepage/ogcard.py): once; without it the sites keep their og.png.
+install_fonts() {
+  [ -f /usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc ] && return 0
+  say "共有カード用のフォント（Noto Sans CJK）"
+  DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -q --no-install-recommends fonts-noto-cjk >/dev/null
+}
+
 sync_changes() {
   install_python >/dev/null || true  # before the units: sites-diag runs on it
+  install_fonts || true
   if [ "$(cat "$STATE/units" 2>/dev/null)" != "$(units_stamp)" ]; then
     # Only the services whose own unit changed start again (a new timer must not take the sites down).
     local unit restart=()
@@ -691,6 +700,7 @@ main() {
     *) echo "使い方: sudo bash setup.sh [--repos | --import FILE | --units | --funnel | --direct NAME | --owner [off] | --sync]" >&2; exit 2 ;;
   esac
   install_packages
+  install_fonts
   add_swap
   make_account
   make_keys

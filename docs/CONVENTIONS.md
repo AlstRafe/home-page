@@ -234,6 +234,18 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 - 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`?kind=new|better|fix` で種類、両方とも `/changes.atom` にも効く）とトップの「最近の変更」（1 サイト 2 行まで）・各サイトの区画の最新 1 行、NewsBridge `/news/changes`、CoreLab `#/changes`（`/infra/changes` は sites.toml の `aliases` でそこへ）、VAL Tracker `/val/changes`、Y2 Converter `/y2/changes`。どのサイトも `<mount>/changes` で開ける。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
 - 読み込みと形の検査は Home Page・News Site・VAL Tracker・Y2 Converter で同じ `changes.py`（Home Page は `homepage/changes.py`）、CoreLab は `js/ui/changes.js`。各リポジトリのテストが自分の `changes.json` を検査する（4 言語の抜け・日付の順・`kind`）
 
+### 全サイト共通の部品（2026-12-17）
+
+Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が、どのサイトのどの HTML ページにも `</head>` の前で同じ部品を足す。各サイトのリポジトリは何もしなくてよいが、次は守る:
+
+- ヘッダーにダークモードのボタン（`#theme`・`#theme-toggle`・`#themeBtn` のどれか）を置く。その前に全サイト横断検索の虫眼鏡が入る（入らない幅では出さない）
+- `Ctrl+K` を自分で使うサイト（CoreLab・VAL Tracker）では、横断検索は `Ctrl+Shift+K`。新しく `Ctrl+K` を使うときは `common.js` の `ownCtrlK` に足す
+- 色と書体は CONVENTIONS の変数名（`--bg`・`--screen`・`--ink`・`--soft`・`--line`・`--edge`・`--link`・`--on-link`・`--sans`・`--r`）で読む。名前を変えない
+- CSP は Layer が `'self'` を足す（スクリプト・スタイル・fetch・Service Worker）。インラインのスクリプトは今までどおりハッシュで
+- 文字の大きさは `<html data-text-size>` の `zoom`。`html` に `zoom` を書かない
+- `/settings`・`/sw.js`・`/_common/*`・`/push/*` は一覧の持ち物（サイトのアドレスにしない）。Service Worker はページを電波がないとき用に取っておく: 個人のデータを返すページは `Cache-Control: no-store` か `private` で返す
+- 共有カード: トップ以外のページは `<title>` から描いた og:image（[`homepage/ogcard.py`](../homepage/ogcard.py)）に置き換わる。題名は「ページ名 · サイト名」「ページ名 | サイト名」の形にすると、サイト名が小さく分かれて入る
+
 ### リンクのプレビューとアイコン
 
 - `og.png`（1200×630）、`apple-touch-icon.png`（180×180）、`favicon.svg`。ホーム画面に追加できるように manifest（192・512・maskable のアイコン）

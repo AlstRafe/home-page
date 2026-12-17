@@ -1,0 +1,838 @@
+// どのサイトのページにも足す共通の部品（homepage/common.py の Layer が </head> の前に入れる）:
+// - 全サイト横断の検索・移動（Ctrl+K。CoreLab と VAL Tracker は自分の Ctrl+K があるので Ctrl+Shift+K）と、ヘッダーの虫眼鏡
+// - 最近見たもの（このブラウザの localStorage "recent"。設定ページで止める・消す）
+// - 初めての人への 3 枚の案内（どこか 1 サイトで 1 度だけ）
+// - 電波がなくても見たページを開けるようにする Service Worker（/sw.js）の登録
+// - 設定ページ（/settings）の部品: 文字の大きさ・ダークモード・最近見たもの・通知・保存したページ・案内
+// 文は 4 言語をここに持つ（ページの <html lang> で選ぶ）。サイトの一覧と名前は /_common/sites.json から。
+(function () {
+  "use strict";
+  var d = document;
+  var root = d.documentElement;
+  var LANGS = ["ja", "ko", "en-GB", "zh-TW"];
+  var lang =
+    LANGS.indexOf(root.lang) >= 0
+      ? root.lang
+      : /^ko/.test(root.lang)
+        ? "ko"
+        : /^en/.test(root.lang)
+          ? "en-GB"
+          : /^zh/.test(root.lang)
+            ? "zh-TW"
+            : "ja";
+  var WORDS = {
+    "ja": {
+      find: "全サイトを検索",
+      hint: "サイト・ページ・最近見たものを探す",
+      searchIn: "「{q}」を {site} で検索",
+      recent: "最近見たもの",
+      sites: "サイト",
+      pages: "ページ",
+      none: "当てはまるものがありません",
+      keys: "↑↓ で選ぶ　Enter で開く　Esc で閉じる",
+      next: "次へ",
+      done: "閉じる",
+      openSettings: "設定を開く",
+      step: "{n} / {all}",
+      tour2: "言語とダークモード",
+      tour2Body:
+        "右上で日本語・한국어・English・中文と、ダークモードを切り替えられます。選んだものは全サイトで同じです。",
+      tour3: "全サイトを検索",
+      tour3Body:
+        "虫眼鏡か Ctrl+K で、どのサイトからでもほかのサイトの検索・ページ・最近見たものへ移れます。文字の大きさや通知は設定ページで変えられます。",
+      saved: "保存しました",
+      cleared: "消しました",
+      empty: "まだありません",
+      offlineCount: "この端末に保存したページ: {n} 件",
+      pushOn: "この端末で受け取っています",
+      pushOff: "受け取っていません",
+      pushStart: "この端末で受け取る",
+      pushStop: "受け取るのをやめる",
+      pushTest: "試しに 1 件送る",
+      pushSent: "送りました。数秒で届きます",
+      pushDenied: "通知がブラウザで止められています。アドレスバーのサイト設定から許可してください。",
+      pushNone:
+        "このブラウザでは通知を受け取れません。iPhone と iPad は、共有ボタンから「ホーム画面に追加」して開くと受け取れます。",
+      pushServer: "いまは通知を送れません。時間をおいてもう一度どうぞ。",
+      pushPick: "知らせてほしいサイトを 1 つ以上選んでください。",
+      ago: { now: "いま", m: "{n} 分前", h: "{n} 時間前", d: "{n} 日前" },
+    },
+    "ko": {
+      find: "모든 사이트 검색",
+      hint: "사이트, 페이지, 최근 본 항목 찾기",
+      searchIn: "{site}에서 \u201c{q}\u201d 검색",
+      recent: "최근 본 항목",
+      sites: "사이트",
+      pages: "페이지",
+      none: "해당하는 항목이 없습니다",
+      keys: "↑↓ 선택　Enter 열기　Esc 닫기",
+      next: "다음",
+      done: "닫기",
+      openSettings: "설정 열기",
+      step: "{n} / {all}",
+      tour2: "언어와 다크 모드",
+      tour2Body:
+        "오른쪽 위에서 日本語·한국어·English·中文과 다크 모드를 바꿀 수 있습니다. 고른 설정은 모든 사이트에 같이 적용됩니다.",
+      tour3: "모든 사이트 검색",
+      tour3Body:
+        "돋보기나 Ctrl+K로 어느 사이트에서든 다른 사이트의 검색, 페이지, 최근 본 항목으로 바로 갈 수 있습니다. 글자 크기와 알림은 설정 페이지에서 바꿀 수 있습니다.",
+      saved: "저장했습니다",
+      cleared: "지웠습니다",
+      empty: "아직 없습니다",
+      offlineCount: "이 기기에 저장한 페이지: {n}개",
+      pushOn: "이 기기에서 받고 있습니다",
+      pushOff: "받지 않고 있습니다",
+      pushStart: "이 기기에서 받기",
+      pushStop: "그만 받기",
+      pushTest: "시험으로 1건 보내기",
+      pushSent: "보냈습니다. 몇 초 안에 도착합니다",
+      pushDenied: "브라우저에서 알림이 막혀 있습니다. 주소창의 사이트 설정에서 허용해 주세요.",
+      pushNone:
+        "이 브라우저에서는 알림을 받을 수 없습니다. iPhone과 iPad는 공유 버튼에서 \u201c홈 화면에 추가\u201d한 뒤 열면 받을 수 있습니다.",
+      pushServer: "지금은 알림을 보낼 수 없습니다. 잠시 후 다시 시도해 주세요.",
+      pushPick: "알림을 받을 사이트를 하나 이상 골라 주세요.",
+      ago: { now: "방금", m: "{n}분 전", h: "{n}시간 전", d: "{n}일 전" },
+    },
+    "en-GB": {
+      find: "Search all sites",
+      hint: "Find a site, a page or something you viewed",
+      searchIn: "Search {site} for \u2018{q}\u2019",
+      recent: "Recently viewed",
+      sites: "Sites",
+      pages: "Pages",
+      none: "Nothing matches",
+      keys: "\u2191\u2193 to choose   Enter to open   Esc to close",
+      next: "Next",
+      done: "Close",
+      openSettings: "Open settings",
+      step: "{n} of {all}",
+      tour2: "Language and dark mode",
+      tour2Body:
+        "Switch between 日本語, 한국어, English and 中文, and turn dark mode on or off, at the top right. Your choice applies on every site.",
+      tour3: "Search all sites",
+      tour3Body:
+        "Use the magnifier or Ctrl+K on any site to jump to another site\u2019s search, its pages or what you viewed recently. Text size and notifications are on the settings page.",
+      saved: "Saved",
+      cleared: "Cleared",
+      empty: "Nothing yet",
+      offlineCount: "Pages kept on this device: {n}",
+      pushOn: "This device receives them",
+      pushOff: "Not receiving",
+      pushStart: "Receive them on this device",
+      pushStop: "Stop receiving",
+      pushTest: "Send one as a test",
+      pushSent: "Sent. It should arrive in a few seconds",
+      pushDenied: "Notifications are blocked in your browser. Allow them in the site settings next to the address bar.",
+      pushNone:
+        "This browser cannot receive notifications. On iPhone and iPad, use Share then \u2018Add to Home Screen\u2019 and open it from there.",
+      pushServer: "Notifications cannot be sent right now. Please try again later.",
+      pushPick: "Choose at least one site to hear about.",
+      ago: { now: "just now", m: "{n} min ago", h: "{n} h ago", d: "{n} d ago" },
+    },
+    "zh-TW": {
+      find: "搜尋所有網站",
+      hint: "尋找網站、頁面或最近看過的內容",
+      searchIn: "在 {site} 搜尋「{q}」",
+      recent: "最近看過",
+      sites: "網站",
+      pages: "頁面",
+      none: "沒有符合的項目",
+      keys: "↑↓ 選擇　Enter 開啟　Esc 關閉",
+      next: "下一步",
+      done: "關閉",
+      openSettings: "開啟設定",
+      step: "{n} / {all}",
+      tour2: "語言與深色模式",
+      tour2Body: "在右上角可以切換日本語、한국어、English、中文，以及深色模式。選好的設定在所有網站都相同。",
+      tour3: "搜尋所有網站",
+      tour3Body:
+        "在任何網站按放大鏡或 Ctrl+K，就能前往其他網站的搜尋、頁面或最近看過的內容。文字大小和通知可以在設定頁面調整。",
+      saved: "已儲存",
+      cleared: "已清除",
+      empty: "還沒有",
+      offlineCount: "儲存在這台裝置的頁面：{n} 頁",
+      pushOn: "這台裝置正在接收",
+      pushOff: "沒有接收",
+      pushStart: "在這台裝置接收",
+      pushStop: "停止接收",
+      pushTest: "傳送一則測試",
+      pushSent: "已傳送，幾秒內會收到",
+      pushDenied: "瀏覽器封鎖了通知。請在網址列旁的網站設定中允許。",
+      pushNone: "這個瀏覽器無法接收通知。iPhone 和 iPad 請從分享按鈕「加入主畫面」後再開啟。",
+      pushServer: "現在無法傳送通知，請稍後再試。",
+      pushPick: "請至少選擇一個要通知的網站。",
+      ago: { now: "剛剛", m: "{n} 分鐘前", h: "{n} 小時前", d: "{n} 天前" },
+    },
+  };
+  var w = WORDS[lang];
+  var here = location.pathname;
+  // 自分の Ctrl+K を持つサイト（CoreLab はコマンド検索、VAL Tracker はプレイヤー検索）
+  var ownCtrlK = /^\/(infra|val)(\/|$)/.test(here);
+
+  function say(text, values) {
+    return text.replace(/\{(\w+)\}/g, function (all, key) {
+      return values && key in values ? values[key] : all;
+    });
+  }
+  function load(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function keep(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function make(tag, className, text) {
+    var el = d.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+  function svg(paths) {
+    var ns = "http://www.w3.org/2000/svg";
+    var icon = d.createElementNS(ns, "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    paths.forEach(function (shape) {
+      var el = d.createElementNS(ns, shape[0]);
+      Object.keys(shape[1]).forEach(function (name) {
+        el.setAttribute(name, shape[1][name]);
+      });
+      icon.append(el);
+    });
+    return icon;
+  }
+  function ago(time) {
+    var minutes = Math.max(0, Math.round((Date.now() - time) / 60000));
+    if (minutes < 1) return w.ago.now;
+    if (minutes < 60) return say(w.ago.m, { n: minutes });
+    if (minutes < 60 * 24) return say(w.ago.h, { n: Math.round(minutes / 60) });
+    return say(w.ago.d, { n: Math.round(minutes / 1440) });
+  }
+
+  // --- サイトの一覧（/_common/sites.json、ページの言語で。タブの間はセッションに取っておく） ---------------------
+  var sitesPromise = null;
+  function sites() {
+    if (sitesPromise) return sitesPromise;
+    var key = "common-sites-" + lang;
+    try {
+      var kept = JSON.parse(sessionStorage.getItem(key) || "null");
+      if (kept && kept.sites) return (sitesPromise = Promise.resolve(kept));
+    } catch (e) {
+      // 取っておけなければ毎回読む
+    }
+    sitesPromise = fetch("/_common/sites.json?lang=" + encodeURIComponent(lang), { credentials: "same-origin" })
+      .then(function (answer) {
+        if (!answer.ok) throw new Error(answer.status);
+        return answer.json();
+      })
+      .then(function (data) {
+        try {
+          sessionStorage.setItem(key, JSON.stringify(data));
+        } catch (e) {
+          // そのまま使う
+        }
+        return data;
+      })
+      .catch(function () {
+        sitesPromise = null;
+        return { sites: [], pages: [] };
+      });
+    return sitesPromise;
+  }
+  function siteOf(path, list) {
+    var found = null;
+    list.forEach(function (site) {
+      if (path === site.mount || path.indexOf(site.mount + "/") === 0) found = site;
+    });
+    return found;
+  }
+
+  // --- 最近見たもの -----------------------------------------------------------------------------
+  var RECENT_MAX = 30;
+  // 記録しないページ: 持ち主のログイン・保守・設定そのもの・一覧の検索の中継
+  var NOT_RECORDED = /^\/(owner|_ops|settings|search|_common)(\/|$)|^\/$/;
+  function recent() {
+    var list = load("recent", []);
+    return Array.isArray(list)
+      ? list.filter(function (item) {
+          return item && typeof item.u === "string" && item.u.charAt(0) === "/" && typeof item.t === "string";
+        })
+      : [];
+  }
+  function record() {
+    if (load("recent-off", false) || NOT_RECORDED.test(here) || d.body.classList.contains("missing")) return;
+    var title = (d.title || "").trim();
+    if (!title) return;
+    var address = location.pathname + location.search + (location.hash.length > 2 ? location.hash : "");
+    var list = recent().filter(function (item) {
+      return item.u !== address;
+    });
+    list.unshift({ u: address, t: title.slice(0, 140), at: Date.now() });
+    keep("recent", list.slice(0, RECENT_MAX));
+  }
+
+  // --- 横断検索（Ctrl+K） -----------------------------------------------------------------------
+  var dialog = null;
+  function palette() {
+    if (!dialog) dialog = buildPalette();
+    if (!dialog.open) dialog.showModal();
+    var input = dialog.querySelector("input");
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+    input.focus();
+  }
+  function buildPalette() {
+    var box = make("dialog", "common-palette");
+    box.setAttribute("aria-label", w.find);
+    var form = make("div", "common-palette-field");
+    var input = make("input");
+    input.type = "search";
+    input.placeholder = w.hint;
+    input.setAttribute("aria-label", w.hint);
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-expanded", "true");
+    input.setAttribute("aria-controls", "common-palette-list");
+    input.setAttribute("autocomplete", "off");
+    input.setAttribute("enterkeyhint", "go");
+    form.append(input);
+    var list = make("ul", "common-palette-list");
+    list.id = "common-palette-list";
+    list.setAttribute("role", "listbox");
+    var foot = make("p", "common-palette-keys", w.keys);
+    box.append(form, list, foot);
+    var data = { sites: [], pages: [] };
+    var options = [];
+    var chosen = 0;
+
+    function option(group, text, note, href) {
+      return { group: group, text: text, note: note || "", href: href };
+    }
+    function matches(find, words) {
+      return find.split(/\s+/).every(function (part) {
+        return words.toLowerCase().indexOf(part) >= 0;
+      });
+    }
+    function draw() {
+      var find = input.value.trim().toLowerCase();
+      var raw = input.value.trim();
+      options = [];
+      var seen = recent().filter(function (item) {
+        return !find || matches(find, item.t + " " + item.u);
+      });
+      seen.slice(0, find ? 6 : 5).forEach(function (item) {
+        options.push(option(w.recent, item.t, ago(item.at), item.u));
+      });
+      data.sites.forEach(function (site) {
+        if (!find || matches(find, site.name + " " + site.about + " " + site.mount))
+          options.push(option(w.sites, site.name, site.about, site.mount + "/"));
+        if (find)
+          (site.links || []).forEach(function (link) {
+            if (matches(find, link[0] + " " + site.name)) options.push(option(w.pages, link[0], site.name, link[1]));
+          });
+      });
+      (data.pages || []).forEach(function (page) {
+        if (!find || matches(find, page[0])) options.push(option(w.pages, page[0], "", page[1]));
+      });
+      if (raw) {
+        // 入れた言葉で各サイトを検索（いまいるサイトを先に）。当てはまるものが無ければこれが先頭になる
+        var mine = siteOf(here, data.sites);
+        var searches = data.sites.filter(function (site) {
+          return site.search;
+        });
+        searches.sort(function (a, b) {
+          return (b === mine) - (a === mine);
+        });
+        var asks = searches.map(function (site) {
+          return option(
+            w.find,
+            say(w.searchIn, { q: raw, site: site.name }),
+            site.hint,
+            "/search?site=" + encodeURIComponent(site.mount) + "&q=" + encodeURIComponent(raw),
+          );
+        });
+        options = options.length ? options.concat(asks) : asks;
+      }
+      list.replaceChildren();
+      var group = "";
+      options.forEach(function (item, n) {
+        if (item.group !== group) {
+          group = item.group;
+          var head = make("li", "common-palette-group", group);
+          head.setAttribute("role", "presentation");
+          list.append(head);
+        }
+        var li = make("li", "common-palette-item");
+        li.setAttribute("role", "option");
+        li.id = "common-option-" + n;
+        var a = make("a");
+        a.href = item.href;
+        a.tabIndex = -1;
+        a.append(make("span", "common-palette-text", item.text));
+        if (item.note) a.append(make("span", "common-palette-note", item.note));
+        li.append(a);
+        li.addEventListener("mousemove", function () {
+          if (chosen !== n) {
+            chosen = n;
+            mark();
+          }
+        });
+        list.append(li);
+      });
+      if (!options.length) list.append(make("li", "common-palette-none", w.none));
+      chosen = 0;
+      mark();
+    }
+    function mark() {
+      var items = list.querySelectorAll(".common-palette-item");
+      items.forEach(function (li, n) {
+        li.setAttribute("aria-selected", n === chosen ? "true" : "false");
+      });
+      if (items[chosen]) {
+        input.setAttribute("aria-activedescendant", items[chosen].id);
+        items[chosen].scrollIntoView({ block: "nearest" });
+      } else input.removeAttribute("aria-activedescendant");
+    }
+    input.addEventListener("input", draw);
+    input.addEventListener("keydown", function (event) {
+      if (event.isComposing) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!options.length) return;
+        chosen = (chosen + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length;
+        mark();
+      } else if (event.key === "Enter" && options[chosen]) {
+        event.preventDefault();
+        location.assign(options[chosen].href);
+      }
+    });
+    box.addEventListener("click", function (event) {
+      if (event.target === box) box.close();
+    });
+    sites().then(function (got) {
+      data = got;
+      if (box.open) draw();
+    });
+    d.body.append(box);
+    return box;
+  }
+  function findButton() {
+    var button = make("button", "common-find");
+    button.type = "button";
+    button.title = w.find + (ownCtrlK ? " (Ctrl+Shift+K)" : " (Ctrl+K)");
+    button.setAttribute("aria-label", w.find);
+    button.setAttribute("aria-keyshortcuts", ownCtrlK ? "Control+Shift+K" : "Control+K");
+    button.append(
+      svg([
+        ["circle", { cx: "10.5", cy: "10.5", r: "6.5" }],
+        ["path", { d: "m15.5 15.5 5 5" }],
+      ]),
+    );
+    button.addEventListener("click", palette);
+    return button;
+  }
+  // ヘッダーのダークモードのボタンの前に虫眼鏡（どのサイトもヘッダーにそのボタンを持つ）
+  function placeButton() {
+    var header = d.querySelector("body > header, .site > header, header.topbar, header.top, header.ln");
+    var theme = header && header.querySelector("#theme, #theme-toggle, #themeBtn");
+    if (!theme || d.querySelector(".common-find")) return null;
+    var button = findButton();
+    theme.parentNode.insertBefore(button, theme);
+    // ヘッダーに入りきらない幅（320 px の NewsBridge など）では出さない: ページを横にはみ出させない
+    var fit = function () {
+      var page = d.documentElement;
+      button.hidden = false;
+      if (page.scrollWidth <= innerWidth + 1) return;
+      button.hidden = true;
+      if (page.scrollWidth > innerWidth + 1) button.hidden = false; // はみ出しはこのボタンのせいではない
+    };
+    fit();
+    var waiting = 0;
+    window.addEventListener("resize", function () {
+      clearTimeout(waiting);
+      waiting = setTimeout(fit, 150);
+    });
+    return button;
+  }
+  window.addEventListener(
+    "keydown",
+    function (event) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "k") return;
+      if (event.shiftKey || !ownCtrlK) {
+        event.preventDefault();
+        event.stopPropagation();
+        palette();
+      }
+    },
+    true,
+  );
+
+  // --- 初めての人への案内（3 枚。どこか 1 サイトで 1 度だけ） -----------------------------------------
+  function tour(button) {
+    if (load("tour-done", false) || (NOT_RECORDED.test(here) && here !== "/")) return;
+    if (/^\/infra(\/|$)/.test(here)) return; // CoreLab は自分の「はじめての方へ」を出す
+    if (navigator.webdriver && !sessionStorage.getItem("common-tour-test")) return;
+    if (window.top !== window) return;
+    sites().then(function (data) {
+      var site = siteOf(here, data.sites) || { name: data.home, intro: data.intro };
+      var steps = [
+        { title: site.name, body: site.intro || site.about || data.intro, target: null },
+        { title: w.tour2, body: w.tour2Body, target: d.querySelector("header details.lang, header .lang, #langMenu") },
+        { title: w.tour3, body: w.tour3Body, target: button && !button.hidden ? button : null, settings: true },
+      ];
+      var card = make("section", "common-tour");
+      card.setAttribute("role", "dialog");
+      card.setAttribute("aria-labelledby", "common-tour-title");
+      var count = make("p", "common-tour-count");
+      var title = make("h2", "common-tour-title");
+      title.id = "common-tour-title";
+      var body = make("p", "common-tour-body");
+      var row = make("div", "common-tour-row");
+      var settings = make("a", "common-tour-settings", w.openSettings);
+      settings.href = "/settings";
+      var next = make("button", "common-tour-next", w.next);
+      next.type = "button";
+      var close = make("button", "common-tour-close", "\u00d7");
+      close.type = "button";
+      close.setAttribute("aria-label", w.done);
+      row.append(settings, next);
+      card.append(close, count, title, body, row);
+      var at = 0;
+      var lit = null;
+      function show() {
+        var step = steps[at];
+        count.textContent = say(w.step, { n: at + 1, all: steps.length });
+        title.textContent = step.title;
+        body.textContent = step.body;
+        settings.hidden = !step.settings;
+        next.textContent = at === steps.length - 1 ? w.done : w.next;
+        if (lit) lit.classList.remove("common-spot");
+        lit = step.target && step.target.getClientRects().length ? step.target : null;
+        if (lit) lit.classList.add("common-spot");
+      }
+      function end() {
+        keep("tour-done", true);
+        if (lit) lit.classList.remove("common-spot");
+        card.remove();
+        d.removeEventListener("keydown", escape);
+      }
+      function escape(event) {
+        if (event.key === "Escape" && !(dialog && dialog.open)) end();
+      }
+      next.addEventListener("click", function () {
+        if (at === steps.length - 1) end();
+        else {
+          at += 1;
+          show();
+          next.focus();
+        }
+      });
+      close.addEventListener("click", end);
+      settings.addEventListener("click", function () {
+        keep("tour-done", true);
+      });
+      d.addEventListener("keydown", escape);
+      show();
+      d.body.append(card);
+    });
+  }
+
+  // --- 電波がなくても見たページを開ける（/sw.js） ---------------------------------------------------
+  function offline() {
+    if (
+      !("serviceWorker" in navigator) ||
+      (location.protocol !== "https:" && location.hostname !== "localhost" && location.hostname !== "127.0.0.1")
+    )
+      return;
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {
+      // 登録できなくてもページはそのまま使える
+    });
+  }
+
+  // --- 設定ページ（/settings） -------------------------------------------------------------------
+  function settingsPage(page) {
+    var note = function (where, text) {
+      var out = page.querySelector(where);
+      if (!out) return;
+      out.textContent = text;
+      clearTimeout(out.timer);
+      out.timer = setTimeout(function () {
+        out.textContent = "";
+      }, 4000);
+    };
+
+    // 文字の大きさ（early.js が各ページで最初に当てる）
+    var size = "m";
+    try {
+      size = localStorage.getItem("text-size") || "m";
+    } catch (e) {
+      // 標準のまま
+    }
+    page.querySelectorAll("input[name=text-size]").forEach(function (radio) {
+      radio.checked = radio.value === size;
+      radio.addEventListener("change", function () {
+        try {
+          if (radio.value === "m") localStorage.removeItem("text-size");
+          else localStorage.setItem("text-size", radio.value); // early.js が読む（JSON ではなくそのまま）
+        } catch (e) {
+          return;
+        }
+        if (radio.value === "m") root.removeAttribute("data-text-size");
+        else root.setAttribute("data-text-size", radio.value);
+      });
+    });
+
+    // ダークモード（各サイトと同じ localStorage "theme"。ヘッダーのボタンと同じ働き）
+    var theme = function () {
+      try {
+        return localStorage.getItem("theme") || "auto";
+      } catch (e) {
+        return "auto";
+      }
+    };
+    page.querySelectorAll("input[name=theme]").forEach(function (radio) {
+      radio.checked = radio.value === theme();
+      radio.addEventListener("change", function () {
+        try {
+          if (radio.value === "auto") localStorage.removeItem("theme");
+          else localStorage.setItem("theme", radio.value);
+        } catch (e) {
+          return;
+        }
+        if (radio.value === "auto") root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", radio.value);
+      });
+    });
+
+    // 最近見たもの
+    var list = page.querySelector("#common-recent");
+    var drawRecent = function () {
+      if (!list) return;
+      list.replaceChildren();
+      var items = recent();
+      items.slice(0, 12).forEach(function (item) {
+        var li = make("li");
+        var a = make("a", "", item.t);
+        a.href = item.u;
+        li.append(a, make("span", "common-when", ago(item.at)));
+        list.append(li);
+      });
+      if (!items.length) list.append(make("li", "common-empty", w.empty));
+    };
+    drawRecent();
+    var off = page.querySelector("#common-recent-off");
+    if (off) {
+      off.checked = !!load("recent-off", false);
+      off.addEventListener("change", function () {
+        keep("recent-off", off.checked ? true : null);
+        note("#common-recent-said", w.saved);
+      });
+    }
+    var forget = page.querySelector("#common-recent-clear");
+    if (forget)
+      forget.addEventListener("click", function () {
+        keep("recent", null);
+        drawRecent();
+        note("#common-recent-said", w.cleared);
+      });
+
+    // 保存したページ（Service Worker のキャッシュ）
+    var count = page.querySelector("#common-offline-count");
+    var countPages = function () {
+      if (!count || !window.caches) return;
+      caches
+        .open("pages")
+        .then(function (cache) {
+          return cache.keys();
+        })
+        .then(function (keys) {
+          count.textContent = say(w.offlineCount, { n: keys.length });
+        })
+        .catch(function () {
+          count.textContent = say(w.offlineCount, { n: 0 });
+        });
+    };
+    countPages();
+    var drop = page.querySelector("#common-offline-clear");
+    if (drop)
+      drop.addEventListener("click", function () {
+        if (!window.caches) return;
+        caches.delete("pages").then(function () {
+          countPages();
+          note("#common-offline-said", w.cleared);
+        });
+      });
+
+    // 初めての案内をもう一度
+    var again = page.querySelector("#common-tour-again");
+    if (again)
+      again.addEventListener("click", function () {
+        keep("tour-done", null);
+      });
+
+    pushSettings(page);
+  }
+
+  // 通知（Web Push）: サーバーの鍵（/push/key）で購読し、選んだサイトと言語を /push/subscribe へ
+  function pushSettings(page) {
+    var box = page.querySelector("#common-push");
+    if (!box) return;
+    var state = box.querySelector("#common-push-state");
+    var start = box.querySelector("#common-push-start");
+    var stop = box.querySelector("#common-push-stop");
+    var test = box.querySelector("#common-push-test");
+    var picks = box.querySelectorAll("input[name=push-site]");
+    var said = function (text) {
+      state.textContent = text;
+    };
+    var supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    if (!supported) {
+      said(w.pushNone);
+      start.disabled = true;
+      return;
+    }
+    var chosenSites = function () {
+      return Array.prototype.filter
+        .call(picks, function (input) {
+          return input.checked;
+        })
+        .map(function (input) {
+          return input.value;
+        });
+    };
+    var post = function (path, body) {
+      return fetch(path, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }).then(function (answer) {
+        if (!answer.ok) throw new Error(answer.status);
+        return answer.json();
+      });
+    };
+    var registration = function () {
+      offline();
+      return navigator.serviceWorker.ready;
+    };
+    var current = null;
+    var show = function () {
+      start.hidden = !!current;
+      stop.hidden = test.hidden = !current;
+      start.textContent = w.pushStart;
+      said(current ? w.pushOn : Notification.permission === "denied" ? w.pushDenied : w.pushOff);
+    };
+    var mine = load("push-sites", null);
+    picks.forEach(function (input) {
+      if (Array.isArray(mine)) input.checked = mine.indexOf(input.value) >= 0;
+      input.addEventListener("change", function () {
+        keep("push-sites", chosenSites());
+        if (current)
+          post("/push/subscribe", { subscription: current.toJSON(), sites: chosenSites(), lang: lang })
+            .then(function () {
+              said(w.saved);
+            })
+            .catch(function () {
+              said(w.pushServer);
+            });
+      });
+    });
+    registration()
+      .then(function (reg) {
+        return reg.pushManager.getSubscription();
+      })
+      .then(function (sub) {
+        current = sub;
+        show();
+      })
+      .catch(show);
+    start.addEventListener("click", function () {
+      var wanted = chosenSites();
+      if (!wanted.length) return said(w.pushPick);
+      start.disabled = true;
+      var key;
+      fetch("/push/key", { credentials: "same-origin" })
+        .then(function (answer) {
+          if (!answer.ok) throw new Error("server");
+          return answer.json();
+        })
+        .then(function (data) {
+          key = data.key;
+          return Notification.requestPermission();
+        })
+        .then(function (permission) {
+          if (permission !== "granted") throw new Error("denied");
+          return registration();
+        })
+        .then(function (reg) {
+          var raw = atob(key.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((key.length + 3) % 4));
+          var bytes = new Uint8Array(raw.length);
+          for (var i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+        })
+        .then(function (sub) {
+          current = sub;
+          keep("push-sites", wanted);
+          return post("/push/subscribe", { subscription: sub.toJSON(), sites: wanted, lang: lang });
+        })
+        .then(show)
+        .catch(function (error) {
+          said(error && error.message === "denied" ? w.pushDenied : w.pushServer);
+        })
+        .then(function () {
+          start.disabled = false;
+        });
+    });
+    stop.addEventListener("click", function () {
+      if (!current) return;
+      var endpoint = current.endpoint;
+      current
+        .unsubscribe()
+        .catch(function () {
+          return null;
+        })
+        .then(function () {
+          current = null;
+          show();
+          return post("/push/unsubscribe", { endpoint: endpoint });
+        })
+        .catch(function () {
+          return null;
+        });
+    });
+    test.addEventListener("click", function () {
+      if (!current) return;
+      post("/push/test", { endpoint: current.endpoint })
+        .then(function () {
+          said(w.pushSent);
+        })
+        .catch(function () {
+          said(w.pushServer);
+        });
+    });
+  }
+
+  // --- 始める ----------------------------------------------------------------------------------
+  function begin() {
+    record();
+    window.addEventListener("hashchange", function () {
+      setTimeout(record, 400); // CoreLab の画面は # で変わり、題名はそのあとで書き換わる
+    });
+    var button = placeButton();
+    var page = d.getElementById("common-settings");
+    if (page) settingsPage(page);
+    tour(button);
+    offline();
+  }
+  if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", begin);
+  else begin();
+})();

@@ -367,6 +367,187 @@ TEXTS = {
         "en-GB": "Did you mean",
         "zh-TW": "您是不是要找",
     },
+    # 全サイト共通の部品（homepage/common.py・push.py）
+    "この設定は JavaScript を使います。ブラウザで JavaScript を有効にしてください。": {
+        "ko": "이 설정은 JavaScript를 사용합니다. 브라우저에서 JavaScript를 켜 주세요.",
+        "en-GB": "These settings need JavaScript. Please turn it on in your browser.",
+        "zh-TW": "這些設定需要 JavaScript，請在瀏覽器中啟用。",
+    },
+    "文字の大きさ": {
+        "ko": "글자 크기",
+        "en-GB": "Text size",
+        "zh-TW": "文字大小",
+    },
+    "ダークモード": {
+        "ko": "다크 모드",
+        "en-GB": "Dark mode",
+        "zh-TW": "深色模式",
+    },
+    "最近見たもの": {
+        "ko": "최근 본 항목",
+        "en-GB": "Recently viewed",
+        "zh-TW": "最近看過",
+    },
+    "記録しない": {
+        "ko": "기록하지 않기",
+        "en-GB": "Do not record",
+        "zh-TW": "不要記錄",
+    },
+    "履歴を消す": {
+        "ko": "기록 지우기",
+        "en-GB": "Clear history",
+        "zh-TW": "清除記錄",
+    },
+    "オフライン": {
+        "ko": "오프라인",
+        "en-GB": "Offline",
+        "zh-TW": "離線",
+    },
+    "保存したページを消す": {
+        "ko": "저장한 페이지 지우기",
+        "en-GB": "Remove kept pages",
+        "zh-TW": "清除儲存的頁面",
+    },
+    "初めての案内": {
+        "ko": "처음 안내",
+        "en-GB": "First-visit guide",
+        "zh-TW": "初次導覽",
+    },
+    "一覧でもう一度見る": {
+        "ko": "목록에서 다시 보기",
+        "en-GB": "Show it again on the site list",
+        "zh-TW": "在網站列表再看一次",
+    },
+    "全サイト共通の設定": {
+        "ko": "모든 사이트 공통 설정",
+        "en-GB": "Settings for every site",
+        "zh-TW": "所有網站共用的設定",
+    },
+    "設定（文字の大きさ・通知・最近見たもの）": {
+        "ko": "설정 (글자 크기, 알림, 최근 본 항목)",
+        "en-GB": "Settings (text size, notifications, recently viewed)",
+        "zh-TW": "設定（文字大小、通知、最近看過）",
+    },
+    "全サイトの更新履歴": {
+        "ko": "모든 사이트의 변경 기록",
+        "en-GB": "Release notes of every site",
+        "zh-TW": "所有網站的更新記錄",
+    },
+    "知らせてほしいサイト": {
+        "ko": "알림 받을 사이트",
+        "en-GB": "Sites to hear about",
+        "zh-TW": "要通知的網站",
+    },
+    "この端末で受け取る": {
+        "ko": "이 기기에서 받기",
+        "en-GB": "Receive them on this device",
+        "zh-TW": "在這台裝置接收",
+    },
+    "受け取るのをやめる": {
+        "ko": "그만 받기",
+        "en-GB": "Stop receiving",
+        "zh-TW": "停止接收",
+    },
+    "試しに 1 件送る": {
+        "ko": "시험으로 1건 보내기",
+        "en-GB": "Send one as a test",
+        "zh-TW": "傳送一則測試",
+    },
+    "ここで選んだものは、このブラウザで開く全サイト（{names}）に同じに効きます。サーバーには送りません（通知だけは配信先を預かります）。": {
+        "ko": "여기서 고른 설정은 이 브라우저로 여는 모든 사이트({names})에 똑같이 적용됩니다. 서버에는 보내지 않습니다(알림만 받을 주소를 맡아 둡니다).",
+        "en-GB": "What you choose here applies to every site you open in this browser ({names}). Nothing is sent to the server, except where to deliver notifications if you turn them on.",
+        "zh-TW": "這裡選的設定，會同樣套用到這個瀏覽器開啟的所有網站（{names}）。不會傳到伺服器（只有通知會保存傳送位址）。",
+    },
+    "ページ全体を拡大・縮小します。全サイトに同じに効き、次に開いたときも覚えています。": {
+        "ko": "페이지 전체를 확대·축소합니다. 모든 사이트에 똑같이 적용되고, 다음에 열 때도 기억합니다.",
+        "en-GB": "Makes whole pages larger or smaller. It applies on every site and is remembered next time.",
+        "zh-TW": "放大或縮小整個頁面。所有網站都會套用，下次開啟時也會記得。",
+    },
+    "開いたページをこのブラウザに 30 件まで覚えて、どのサイトからでも Ctrl+K（虫眼鏡）で戻れるようにしています。": {
+        "ko": "연 페이지를 이 브라우저에 30개까지 기억해, 어느 사이트에서든 Ctrl+K(돋보기)로 돌아갈 수 있게 합니다.",
+        "en-GB": "Up to 30 pages you open are remembered in this browser, so you can go back to them from any site with Ctrl+K (the magnifier).",
+        "zh-TW": "在這個瀏覽器記住最多 30 個開過的頁面，從任何網站都能用 Ctrl+K（放大鏡）回去。",
+    },
+    "開いたページを新しい 40 件までこの端末に取っておき、電波がないときはそれを出します。ホーム画面に追加すると、アプリのように開けます。": {
+        "ko": "연 페이지를 최근 40개까지 이 기기에 저장해 두고, 인터넷이 없을 때는 그것을 보여 줍니다. 홈 화면에 추가하면 앱처럼 열 수 있습니다.",
+        "en-GB": "The 40 most recent pages you open are kept on this device and shown when you have no connection. Add the site to your home screen to open it like an app.",
+        "zh-TW": "在這台裝置保存最近開啟的 40 個頁面，沒有網路時就顯示它們。加入主畫面後，可以像應用程式一樣開啟。",
+    },
+    "初めて開いたときに出る 3 枚の案内を、もう一度出します。": {
+        "ko": "처음 열었을 때 나오는 3장의 안내를 다시 보여 줍니다.",
+        "en-GB": "Shows the three-step guide from your first visit again.",
+        "zh-TW": "再次顯示第一次開啟時出現的 3 張導覽。",
+    },
+    "選んだサイトのリリースノートに新しい変更が載ると、この端末に知らせます。送るのは変更の 1 行とリンクだけで、名前やメールアドレスは使いません。": {
+        "ko": "고른 사이트의 릴리스 노트에 새 변경이 올라오면 이 기기에 알려 줍니다. 보내는 것은 변경 한 줄과 링크뿐이며, 이름이나 이메일 주소는 쓰지 않습니다.",
+        "en-GB": "When a new change appears in the release notes of a site you pick, this device gets a notification. It carries only that line and a link; no name or email address is used.",
+        "zh-TW": "選擇的網站在更新記錄中有新的變更時，會通知這台裝置。只傳送那一行變更與連結，不使用姓名或電子郵件。",
+    },
+    "通知のテスト": {
+        "ko": "알림 테스트",
+        "en-GB": "Test notification",
+        "zh-TW": "通知測試",
+    },
+    "この端末に届いています。リリースノートに新しい行が載ると、こうして知らせます。": {
+        "ko": "이 기기에 도착했습니다. 릴리스 노트에 새 줄이 올라오면 이렇게 알려 줍니다.",
+        "en-GB": "This device receives them. New lines in the release notes will arrive like this.",
+        "zh-TW": "這台裝置收到了。更新記錄有新內容時，會像這樣通知。",
+    },
+    "{site} の更新": {
+        "ko": "{site} 업데이트",
+        "en-GB": "New in {site}",
+        "zh-TW": "{site} 的更新",
+    },
+    "（ほか {n} 件）": {
+        "ko": " (외 {n}건)",
+        "en-GB": " (and {n} more)",
+        "zh-TW": "（另有 {n} 則）",
+    },
+    "設定": {
+        "ko": "설정",
+        "en-GB": "Settings",
+        "zh-TW": "設定",
+    },
+    "通知": {
+        "ko": "알림",
+        "en-GB": "Notifications",
+        "zh-TW": "通知",
+    },
+    "標準": {
+        "ko": "보통",
+        "en-GB": "Standard",
+        "zh-TW": "標準",
+    },
+    "小さめ": {
+        "ko": "작게",
+        "en-GB": "Smaller",
+        "zh-TW": "較小",
+    },
+    "大きめ": {
+        "ko": "크게",
+        "en-GB": "Larger",
+        "zh-TW": "較大",
+    },
+    "とても大きい": {
+        "ko": "아주 크게",
+        "en-GB": "Largest",
+        "zh-TW": "特大",
+    },
+    "端末に合わせる": {
+        "ko": "기기 설정에 맞추기",
+        "en-GB": "Match the device",
+        "zh-TW": "跟隨裝置",
+    },
+    "ライト": {
+        "ko": "라이트",
+        "en-GB": "Light",
+        "zh-TW": "淺色",
+    },
+    "ダーク": {
+        "ko": "다크",
+        "en-GB": "Dark",
+        "zh-TW": "深色",
+    },
 }
 
 _EN_MONTHS = (

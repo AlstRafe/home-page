@@ -210,6 +210,7 @@ class LeakTests(unittest.TestCase):
         self.check("/changes", kana_only=True)
         self.check("/changes?kind=fix&site=/infra", kana_only=True)
         self.check("/app")
+        self.check("/settings")
 
     def test_error_pages(self):
         self.check("/nope", status=404)
@@ -228,6 +229,25 @@ class LeakTests(unittest.TestCase):
     def test_owner_login_page(self):
         public = server.Public(self.portal, lambda host: host == PUBLIC)
         self.check("/owner", app=public)
+
+    def test_shared_parts_are_in_the_language(self):
+        """全サイト共通の部品: 横断検索のサイト一覧（/_common/sites.json）と、各サイトのページに足すスクリプトの文。"""
+        for lang in OTHERS:
+            _, _, body = call(self.portal, "/_common/sites.json", host=PUBLIC, HTTP_COOKIE=f"lang={lang}")
+            data = json.loads(body)
+            words = json.dumps(
+                [data["home"], data["pages"], [site["hint"] for site in data["sites"]]], ensure_ascii=False
+            )
+            self.assertFalse(KANA.search(words), (lang, words))
+        script = (ROOT / "homepage" / "common" / "common.js").read_text(encoding="utf-8")
+        for lang in OTHERS:
+            start = script.index(f"    {json.dumps(lang)}: {{")
+            block = script[start : script.index("\n    },", start)]
+            self.assertFalse(KANA.search(block), lang)
+            if lang == "zh-TW":
+                for name in i18n.NAMES.values():  # 言語の名前はそれぞれの言葉で
+                    block = block.replace(name, "")
+                block.encode("cp950")  # 繁體字だけ（簡体字・日本の新字体を使わない）
 
     def test_manifest_is_in_the_language(self):
         for lang in OTHERS:
