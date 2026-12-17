@@ -56,6 +56,17 @@ class RelayedTests(unittest.TestCase):
 
             def do_GET(self):
                 seen.append((self.path, self.headers.get("Cookie"), self.headers.get("Host")))
+                if self.path.startswith("/news/packed"):
+                    import gzip
+
+                    body = gzip.compress(b"<html><head></head><body>packed</body></html>")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Encoding", "gzip")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
                 if self.path.startswith("/news/old"):
                     self.send_response(301)
                     self.send_header("Location", f"https://{self.headers['Host']}/news/new")
@@ -93,6 +104,12 @@ class RelayedTests(unittest.TestCase):
         self.assertEqual(host, f"127.0.0.1:{self.server.server_port}")
         self.assertNotIn("Strict-Transport-Security", headers)
         self.assertNotIn("Domain", headers["Set-Cookie"])
+
+    def test_a_packed_page_is_opened_for_the_app(self):
+        status, headers, body = call(self.site, "/news/packed")
+        self.assertEqual((status, body), (200, "<html><head></head><body>packed</body></html>"))
+        self.assertNotIn("Content-Encoding", headers)
+        self.assertEqual(headers["Content-Length"], str(len(body)))
 
     def test_a_redirect_stays_in_the_app(self):
         status, headers, _ = call(self.site, "/news/old")
@@ -252,7 +269,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(call(self.app, "/val/live")[2], "val /live")
         self.assertEqual(call(self.app, "/y2/api/health")[0], 200)
         with mock.patch.object(
-            desktop.Relayed, "__call__", lambda self, environ, start: start("204 No Content", []) or []
+            desktop.Relayed, "__call__", lambda self, environ, start: (start("204 No Content", []), [])[1]
         ):
             self.assertEqual(call(self.app, "/news/")[0], 204)  # through the app, not a jump to the public site
 
@@ -265,6 +282,31 @@ class AppTests(unittest.TestCase):
         desktop.y2_done(done, lambda *words: said.append(words) or "", "en-GB")
         desktop.y2_done(failed, lambda *words: said.append(words) or "", "ja")
         self.assertEqual(said, [("Conversion finished", "Song.mp3", "/y2/"), ("変換できませんでした", "Song", "/y2/")])
+
+    def test_every_page_gets_the_apps_keys_and_switcher(self):
+        status, headers, body = call(self.app, "/", HTTP_COOKIE="lang=en-GB", HTTP_ACCEPT_ENCODING="gzip, zstd")
+        self.assertEqual(status, 200)
+        self.assertNotIn("Content-Encoding", headers)  # nothing packed on 127.0.0.1: the page is opened
+        self.assertIn('<script src="/hangar/shell.js" defer', body)
+        self.assertIn("Go to a site", body)
+        self.assertEqual(int(headers["Content-Length"]), len(body.encode()))
+        policy = dict(
+            part.strip().split(" ", 1) for part in headers["Content-Security-Policy"].split(";") if part.strip()
+        )
+        self.assertIn("'self'", policy["script-src"])
+        self.assertIn('/hangar/shell.js" defer', call(self.app, "/y2/")[2])
+        self.assertEqual(call(self.app, "/hangar/shell.js")[0], 200)
+        self.assertEqual(call(self.app, "/hangar/shell.css")[0], 200)
+        self.assertNotIn("hangar/shell", call(self.app, "/y2/api/health")[2])
+
+    def test_the_update_strip_when_a_new_version_is_ready(self):
+        from types import SimpleNamespace
+
+        val = SimpleNamespace(config={"VAL_UPDATE": {"commit": "x"}})
+        served = desktop.Served(self.app.portal, val)
+        self.assertIn('data-update="/val/settings"', call(served, "/")[2])
+        val.config["VAL_UPDATE"] = None
+        self.assertIn('data-update=""', call(served, "/")[2])
 
     def test_the_owner_is_never_a_visitor(self):
         status, _, body = call(self.app, "/y2/")
