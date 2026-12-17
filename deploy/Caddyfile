@@ -53,9 +53,14 @@
     # serves its folder itself (the server adds only bundling and versioned addresses); any other page gets
     # deploy/fallback/index.html (what happened, when it comes back, where else to go) as a 503 that reloads
     # itself. The Uptime check still sees the 503 of the other pages.
-    handle_errors 502 503 504 {
-        header Cache-Control "no-store"
-        @infra path /infra /infra/*
+    # (handle_errors with status codes needs Caddy 2.8; the expression works on Ubuntu's older one too.)
+    handle_errors {
+        @infra {
+            expression `{err.status_code} in [502, 503, 504]`
+            path /infra /infra/*
+        }
+        @down expression `{err.status_code} in [502, 503, 504]`
+        header @down Cache-Control "no-store"
         handle @infra {
             uri strip_prefix /infra
             root * "/srv/sites/Infra Game"
@@ -64,7 +69,7 @@
                 status 200
             }
         }
-        handle {
+        handle @down {
             header Retry-After "30"
             header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
             root * "/srv/sites/Home Page/deploy/fallback"
