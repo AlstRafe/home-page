@@ -9,11 +9,14 @@ ordinary 404, so the address says nothing about itself. It only reads: what depl
 Query (any mix): ``memory=1`` (what this process holds), ``profile=N`` (N seconds, at most 60, of
 which threads burn CPU and where: /proc per thread plus sampled stacks), ``site=/val`` (the same,
 answered by that site's own process, homepage/split.py). Every answer carries ``requests``: what this
-process was asked since it started, by address prefix, with the time spent.
+process was asked since it started, by address prefix, with the time spent and its percentiles
+(p50/p95/p99), the answers by status class, and ``errors``: the exceptions by kind and address with
+the last few tracebacks (each one also goes to the journal as one JSON line, ``"event": "error"``).
 """
 
 from __future__ import annotations
 
+import bisect
 import gc
 import hashlib
 import hmac
@@ -23,7 +26,8 @@ import secrets
 import sys
 import threading
 import time
-from collections import Counter, defaultdict
+import traceback
+from collections import Counter, defaultdict, deque
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -32,6 +36,8 @@ from homepage import crawlers
 STATE = Path(__file__).resolve().parents[2] / "state"
 #: SHA-256 of the maintenance token (hex), beside owner.json. No file: /_ops is off.
 TOKEN_FILE = STATE / "ops-token.sha256"
+#: deploy/backup.py's newest copy, encrypted (only the owner's PC can read it): /_ops/backup hands it out.
+OFFSITE = STATE.parent / "backup" / "offsite.tar.gz.age"
 #: Where deploy/diag.py writes.
 DIAG = STATE / "diag.json"
 #: An answer at most this big (the journal parts are cut by diag.py already).
@@ -44,6 +50,12 @@ PROFILE_LIMIT = 60
 TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 #: Distinct address prefixes counted at most (scanners make up endless paths).
 TALLY_KEYS = 200
+#: Upper ends (seconds) of the buckets the percentiles are read from: 5 ms, 10 ms ... about 82 s,
+#: doubling (a percentile is the bucket's upper end, at most twice the true value: enough to see
+#: "p95 0.08 s" turn into "p95 5 s"). Constant memory per prefix, a bisect per request.
+BUCKETS = tuple(0.005 * 2**step for step in range(15))
+#: The last tracebacks kept for /_ops (the journal has them all).
+ERRORS_KEPT = 20
 
 
 def _expected() -> str:
@@ -123,23 +135,52 @@ def memory() -> dict:
     return found
 
 
+def percentiles(counts: list[int]) -> dict:
+    """{"p50": s, "p95": s, "p99": s} from bucket counts (BUCKETS, plus one more for anything slower)."""
+    total = sum(counts)
+    found = {}
+    for name, share in (("p50", 0.5), ("p95", 0.95), ("p99", 0.99)):
+        if not total:
+            found[name] = 0.0
+            continue
+        wanted, seen = share * total, 0
+        for index, count in enumerate(counts):
+            seen += count
+            if seen >= wanted:
+                found[name] = BUCKETS[index] if index < len(BUCKETS) else round(BUCKETS[-1] * 2, 1)
+                break
+    return found
+
+
+def log(event: str, **fields) -> None:
+    """One JSON line in the journal (stderr), so the VM's errors can be counted and searched by field
+    (``journalctl -u homepage -o cat | grep '"event": "error"'``)."""
+    line = {"event": event, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **fields}
+    print(json.dumps(line, ensure_ascii=False, default=str), file=sys.stderr, flush=True)
+
+
 class Tally:
     """What this process is asked: per address prefix (two path segments) and kind of client
-    (homepage.crawlers.kind), how many and how many seconds until the answer started, and which
-    non-browser User-Agents asked most. A dict update under a lock per request."""
+    (homepage.crawlers.kind), how many, how many seconds until the answer started (total, longest and
+    the percentiles), how many answers of each status class, and which non-browser User-Agents asked
+    most; plus the exceptions (``error``). A dict update under a lock per request."""
 
     def __init__(self) -> None:
         self.started = time.time()
         self._lock = threading.Lock()
-        self._rows: dict[str, list] = defaultdict(lambda: [0, 0.0, 0.0])
+        self._rows: dict[str, list] = defaultdict(lambda: [0, 0.0, 0.0, [0] * (len(BUCKETS) + 1), Counter()])
         self._agents: Counter = Counter()
+        self._all = [0] * (len(BUCKETS) + 1)  # people's requests only: what a visitor waits
+        self._errors: Counter = Counter()
+        self._last: deque = deque(maxlen=ERRORS_KEPT)
 
-    def add(self, environ, seconds: float) -> None:
+    def add(self, environ, seconds: float, status: str = "") -> None:
         path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
         prefix = "/".join(path.split("/")[:3]) or "/"
         agent = environ.get("HTTP_USER_AGENT", "")
         who = crawlers.kind(agent)
         key = f"{who} {prefix[:60]}"
+        bucket = bisect.bisect_left(BUCKETS, seconds)
         with self._lock:
             if key not in self._rows and len(self._rows) >= TALLY_KEYS:
                 key = f"{who} (other)"
@@ -147,17 +188,56 @@ class Tally:
             row[0] += 1
             row[1] += seconds
             row[2] = max(row[2], seconds)
+            row[3][bucket] += 1
+            row[4][(status[:1] or "?") + "xx"] += 1
+            if who == "person":
+                self._all[bucket] += 1
             if who != "person" and (agent[:120] in self._agents or len(self._agents) < TALLY_KEYS):
                 self._agents[agent[:120]] += 1
+
+    def error(self, environ, exc: BaseException) -> None:
+        """An exception a request raised: counted by kind and address, the last few kept with their
+        traceback's tail, and one JSON line to the journal."""
+        path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
+        prefix = "/".join(path.split("/")[:3]) or "/"
+        kind = f"{type(exc).__module__}.{type(exc).__qualname__}".removeprefix("builtins.")
+        frames = traceback.extract_tb(exc.__traceback__)[-3:]
+        where = " < ".join(f"{Path(frame.filename).stem}:{frame.name}:{frame.lineno}" for frame in reversed(frames))
+        entry = {
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "method": environ.get("REQUEST_METHOD", "GET"),
+            "path": path[:200],
+            "type": kind,
+            "message": str(exc)[:300],
+            "where": where,
+        }
+        with self._lock:
+            key = f"{kind} {prefix[:60]}"
+            if key in self._errors or len(self._errors) < TALLY_KEYS:
+                self._errors[key] += 1
+            self._last.append(entry)
+        log("error", **entry)
 
     def report(self) -> dict:
         with self._lock:
             rows = sorted(self._rows.items(), key=lambda item: -item[1][1])
             agents = self._agents.most_common(20)
+            people = list(self._all)
+            errors = self._errors.most_common(30)
+            last = list(self._last)
         return {
             "since": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.started)),
-            "by_seconds": {key: [count, round(total, 2), round(most, 2)] for key, (count, total, most) in rows[:40]},
+            # [count, total s, longest s]: kept in this shape (scripts read it); the rest is in "detail"
+            "by_seconds": {
+                key: [count, round(total, 2), round(most, 2)] for key, (count, total, most, _, _) in rows[:40]
+            },
+            "detail": {
+                key: {**percentiles(buckets), "status": dict(statuses)}
+                for key, (_, _, _, buckets, statuses) in rows[:40]
+            },
+            "people": {"count": sum(people), **percentiles(people)},
             "agents": dict(agents),
+            "errors": {"by_kind": dict(errors), "last": last},
         }
 
 

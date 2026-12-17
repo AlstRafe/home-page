@@ -2,6 +2,10 @@
 
     python backup.py INSTANCE_FOLDER BACKUP_FOLDER [KEEP]
 
+The newest copy is also written encrypted, as ``offsite.tar.gz.age`` beside them, for the age public keys in
+deploy/backup-recipients.txt (``age`` must be installed; setup.sh does): /_ops/backup hands that file to
+.github/workflows/offsite-backup.yml, which keeps it on GitHub, away from this VM and its region.
+
 The databases are copied through SQLite's backup (consistent even while the site writes to them);
 the newest KEEP copies (default 14) stay. The saved articles are not in it (they are big, and the
 collector keeps adding to them); the boot volume they are on stays with the VM.
@@ -9,7 +13,9 @@ collector keeps adding to them); the boot volume they are on stays with the VM.
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -17,6 +23,26 @@ from datetime import datetime
 from pathlib import Path
 
 SKIP = {"collector.lock"}
+RECIPIENTS = Path(__file__).resolve().with_name("backup-recipients.txt")
+OFFSITE = "offsite.tar.gz.age"
+
+
+def encrypt(source: Path, folder: Path, recipients: Path = RECIPIENTS) -> str:
+    """``folder/offsite.tar.gz.age``: ``source`` encrypted for the recipients (a word on what happened)."""
+    age = shutil.which("age")
+    if age is None:
+        return "age がないので暗号化した写しは作りません"
+    if not recipients.is_file():
+        return "受け取り手の鍵（backup-recipients.txt）がありません"
+    part = folder / (OFFSITE + ".part")
+    try:
+        subprocess.run([age, "-R", str(recipients), "-o", str(part), str(source)], check=True, timeout=600)
+    except (OSError, subprocess.SubprocessError) as error:
+        part.unlink(missing_ok=True)
+        return f"暗号化に失敗: {error}"
+    part.chmod(0o600)
+    part.replace(folder / OFFSITE)
+    return f"{OFFSITE}（{(folder / OFFSITE).stat().st_size // 1024} KB）"
 
 
 def is_sqlite(path: Path) -> bool:
@@ -64,7 +90,9 @@ def main(argv: list[str]) -> int:
         path.unlink()
     for path in folder.glob("news-instance-*.part"):
         path.unlink()  # 途中で止まった古い版が残した書きかけ（今は失敗時にその場で消す）
-    print(f"{target.name}（{target.stat().st_size // 1024} KB）、古いもの {len(old)} 個を削除")
+    print(
+        f"{target.name}（{target.stat().st_size // 1024} KB）、古いもの {len(old)} 個を削除、{encrypt(target, folder)}"
+    )
     return 0
 
 

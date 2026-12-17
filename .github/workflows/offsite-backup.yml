@@ -1,0 +1,47 @@
+# 別リージョンへのバックアップ: every morning the VM's newest copy of News Site's data, encrypted on the VM for the
+# owner's key (deploy/backup.py, deploy/backup-recipients.txt), is fetched from /_ops/backup and kept here as a
+# workflow artifact for 90 days: on GitHub, away from the Oracle VM, its disk and its region. Needs the
+# OPS_TOKEN secret (the maintenance token from /owner); without it the run only says so.
+# Restore: download the artifact, then `age -d -i backup-key.txt offsite.tar.gz.age > news-instance.tar.gz`.
+name: Offsite backup
+
+on:
+  schedule:
+    - cron: "10 21 * * *" # 06:10 JST, after the VM's own backup (about 04:30)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    name: Fetch and keep
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - id: get
+        env:
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
+        run: |
+          if [ -z "$OPS_TOKEN" ]; then
+            echo "::notice::OPS_TOKEN の secret がないので取りに行きません（Settings → Secrets and variables → Actions）。"
+            echo "got=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$OPS_TOKEN" in Bearer*) header="$OPS_TOKEN" ;; *) header="Bearer $OPS_TOKEN" ;; esac
+          mkdir -p backup
+          curl -fsS --retry 3 --retry-delay 20 -m 300 -H "Authorization: $header" \
+            -o backup/offsite.tar.gz.age https://haruxera.duckdns.org/_ops/backup
+          head -c 21 backup/offsite.tar.gz.age | grep -qx 'age-encryption.org/v1' || {
+            echo "::error::暗号化されたファイルではありません"
+            exit 1
+          }
+          ls -l backup
+          echo "got=true" >> "$GITHUB_OUTPUT"
+      - if: steps.get.outputs.got == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: offsite-${{ github.run_id }}
+          path: backup/offsite.tar.gz.age
+          retention-days: 90
+          compression-level: 0 # encrypted: it does not compress

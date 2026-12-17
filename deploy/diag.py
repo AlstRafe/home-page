@@ -48,6 +48,26 @@ LINES = 80
 #: Error lines kept (the last 24 hours).
 ERRORS = 120
 DAY = 86400
+#: 予算: each site process's CPU (share of one CPU, averaged between two runs, 5 minutes) and memory
+#: (share of its unit's MemoryHigh). keepalive is left out: it burns CPU at night on purpose (Oracle's
+#: idle reclaim), and the collector's hourly burst is its job.
+CPU_BUDGET = {
+    "homepage.service": 0.06,
+    "homepage-news.service": 0.08,
+    "homepage-val.service": 0.10,
+    "homepage-y2.service": 0.08,
+    "caddy.service": 0.04,
+}
+MEMORY_SHARE = 0.9
+#: The whole VM: memory a new request can still get, free disk, and CPU waiting (PSI some avg300, %).
+MIN_AVAILABLE_MB = 60
+MIN_DISK_GB = 2.0
+MAX_CPU_PRESSURE = 40.0
+#: An over-budget reading counts after this many runs in a row (one slow run is no alert).
+STRIKES = 2
+#: 死活通知 (healthchecks.io などの dead man's switch): its ping URL, saved by the owner on /owner. Pinged every
+#: run (``/fail`` with the alerts when there are any), so an e-mail comes when the VM stops pinging at all.
+HEARTBEAT = ROOT / "state" / "heartbeat-url"
 #: Fields journalctl hands over (the rest of each entry is never read).
 FIELDS = "__REALTIME_TIMESTAMP,_SYSTEMD_UNIT,UNIT,PRIORITY,MESSAGE,_HOSTNAME,SYSLOG_IDENTIFIER,_PID"
 
@@ -174,7 +194,7 @@ def memory() -> dict:
 
 
 def unit(name: str) -> dict:
-    fields = "ActiveState,SubState,Result,NRestarts,MainPID,MemoryCurrent,MemorySwapCurrent,ExecMainStartTimestamp"
+    fields = "ActiveState,SubState,Result,NRestarts,MainPID,MemoryCurrent,MemoryHigh,MemorySwapCurrent,ExecMainStartTimestamp"
     shown = dict(
         line.split("=", 1) for line in run("systemctl", "show", name, "-p", fields).splitlines() if "=" in line
     )
@@ -419,6 +439,87 @@ def versions() -> dict:
     }
 
 
+def _mb(value: str) -> float | None:
+    return int(value) / 2**20 if value.isdigit() else None
+
+
+def budgets(found: dict, previous: dict) -> tuple[list[str], dict]:
+    """(alerts, strikes): what is over its budget now and has been for STRIKES runs in a row."""
+    over: list[tuple[str, str]] = []
+    now_cpu = (found.get("system") or {}).get("unit_cpu") or {}
+    old_cpu = ((previous.get("system") or {}).get("unit_cpu")) or {}
+    try:
+        wall = time.mktime(time.strptime(found["collected"], "%Y-%m-%dT%H:%M:%S%z")) - time.mktime(
+            time.strptime(previous["collected"], "%Y-%m-%dT%H:%M:%S%z")
+        )
+    except KeyError, TypeError, ValueError:
+        wall = 0
+    for name, budget in CPU_BUDGET.items():
+        before = str((old_cpu.get(name) or {}).get("CPUUsageNSec", ""))
+        after = str((now_cpu.get(name) or {}).get("CPUUsageNSec", ""))
+        if wall > 60 and before.isdigit() and after.isdigit() and int(after) >= int(before):
+            share = (int(after) - int(before)) / 1e9 / wall
+            if share > budget:
+                over.append((f"cpu {name}", f"{name} の CPU {share:.0%}（予算 {budget:.0%}）"))
+    for name, info in (found.get("units") or {}).items():
+        current, high = _mb(str(info.get("MemoryCurrent", ""))), _mb(str(info.get("MemoryHigh", "")))
+        if current is not None and high and current > high * MEMORY_SHARE:
+            over.append(
+                (
+                    f"memory {name}",
+                    f"{name} のメモリ {current:.0f} MB（MemoryHigh {high:.0f} MB の {MEMORY_SHARE:.0%} 超）",
+                )
+            )
+    available = str((found.get("memory") or {}).get("MemAvailable", "")).split()[0:1]
+    if available and available[0].isdigit() and int(available[0]) / 1024 < MIN_AVAILABLE_MB:
+        over.append(("memory vm", f"VM の空きメモリ {int(available[0]) / 1024:.0f} MB（{MIN_AVAILABLE_MB} MB 未満）"))
+    if isinstance(found.get("disk_free_gb"), (int, float)) and found["disk_free_gb"] < MIN_DISK_GB:
+        over.append(("disk", f"ディスクの空き {found['disk_free_gb']} GB（{MIN_DISK_GB} GB 未満）"))
+    for line in ((found.get("system") or {}).get("pressure") or {}).get("cpu", [])[:1]:
+        for part in line.split():
+            if part.startswith("avg300="):
+                value = float(part[7:])
+                if value > MAX_CPU_PRESSURE:
+                    over.append(("pressure cpu", f"CPU 待ち {value:.0f}%（5 分平均、{MAX_CPU_PRESSURE:.0f}% 超）"))
+    old = previous.get("budget_strikes") if isinstance(previous.get("budget_strikes"), dict) else {}
+    strikes = {key: int(old.get(key, 0)) + 1 for key, _ in over}
+    return [text for key, text in over if strikes[key] >= STRIKES], strikes
+
+
+def local_sites() -> list[str]:
+    """Each site process on its own port, its cheapest page as the watchdog asks it (problems only)."""
+    problems = []
+    for port, path in ((5000, "/robots.txt"), (5001, "/robots.txt"), (5002, "/robots.txt"), (5003, "/robots.txt")):
+        try:
+            request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"User-Agent": "sites-diag"})
+            with urllib.request.urlopen(request, timeout=20) as answer:
+                if answer.status >= 500:
+                    problems.append(f"{port}{path}: {answer.status}")
+        except urllib.error.HTTPError as error:
+            if error.code >= 500:
+                problems.append(f"{port}{path}: {error.code}")
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            problems.append(f"{port}{path}: {type(error).__name__}")
+    return problems
+
+
+def heartbeat(alerts: list[str], path: Path = HEARTBEAT) -> str:
+    """Pings the owner's dead man's switch (``/fail`` with the alerts when there are any). The result in a word."""
+    try:
+        url = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return "off"
+    if not url.startswith("https://") or any(c.isspace() for c in url):
+        return "bad url"
+    target = url.rstrip("/") + ("/fail" if alerts else "")
+    try:
+        request = urllib.request.Request(target, data="\n".join(alerts).encode()[:9000], method="POST")
+        with urllib.request.urlopen(request, timeout=15) as answer:
+            return f"{answer.status}{' fail' if alerts else ''}"
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        return f"{type(error).__name__}"
+
+
 def collect(previous: dict | None = None) -> dict:
     previous = previous or {}
     disk = shutil.disk_usage("/")
@@ -427,7 +528,7 @@ def collect(previous: dict | None = None) -> dict:
     checked = probe(news_translation, previous)
     if checked:
         news_translation["azure_probe"] = checked
-    return {
+    found = {
         "collected": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "uptime": run("uptime"),
         "memory": memory(),
@@ -446,6 +547,11 @@ def collect(previous: dict | None = None) -> dict:
             f"{p.name} {p.stat().st_size // 1024} KB" for p in sorted((ROOT / "backup").glob("news-instance-*"))[-5:]
         ],
     }
+    alerts, strikes = budgets(found, previous)
+    down = local_sites()
+    alerts += [f"サイトのプロセスが答えません: {item}" for item in down]
+    found.update({"alerts": alerts, "budget_strikes": strikes, "heartbeat": heartbeat(alerts)})
+    return found
 
 
 def main(argv: list[str]) -> int:

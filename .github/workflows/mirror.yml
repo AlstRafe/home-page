@@ -1,0 +1,76 @@
+# 予備のサイト: https://alstrafe.github.io/home-page/ on GitHub Pages, for when the VM is down (the fallback
+# page and the offline page link here). It carries what needs no server: CoreLab (infra-game's master, as it
+# is) and a page with the way to the real sites. Made again after a push here, every day (for CoreLab's
+# changes) and by hand. Pages must be on with the source "GitHub Actions" (Settings → Pages); until then the
+# run only says so.
+name: Mirror (GitHub Pages)
+
+on:
+  push:
+    branches: [master]
+    paths: ["deploy/mirror/**", ".github/workflows/mirror.yml"]
+  schedule:
+    - cron: "23 20 * * *" # 05:23 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" --jq .build_type 2>/dev/null | grep -qx workflow; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::GitHub Pages がまだオンではありません（Settings → Pages → Source: GitHub Actions）。予備のサイトは作りません。"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.pages.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: deploy/mirror
+      - if: steps.pages.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/infra-game
+          ref: master
+          path: corelab
+      - if: steps.pages.outputs.enabled == 'true'
+        run: |
+          mkdir -p site/infra
+          cp deploy/mirror/index.html site/
+          rsync -a --exclude '.*' --exclude tests --exclude node_modules --exclude 'package*.json' \
+            --exclude tsconfig.json --exclude 'wasm/jq' corelab/ site/infra/
+          du -sh site
+      - if: steps.pages.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: needs.build.outputs.enabled == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

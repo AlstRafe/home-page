@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import html
+import time
 
 from homepage import i18n, web
 from homepage.phrases import mark
@@ -124,7 +125,7 @@ def shell(
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<meta name="color-scheme" content="light dark"><script>{THEME_SCRIPT}</script><title>{title}</title>{head}'
         f'<link rel="icon" href="{e(home)}favicon.svg" type="image/svg+xml">'
-        f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}"></head>'
+        f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}" integrity="{web.integrity("portal.css")}"></head>'
         f'<body class="{body}"><header class="ln"><a class="brand" href="{e(home)}">{e(brand) or back}</a>'
         f'<div class="tools">{theme_button(lang)}{i18n.menu(lang)}</div></header><main>{main}</main>'
         + (
@@ -144,11 +145,76 @@ def small_page(lang: str, home: str, title: str, main: str, brand: str = "") -> 
     ).encode()
 
 
-def owner_page(environ, start_response, state: str, problem: str = "", extra=(), token: str = ""):
+#: 操作履歴 (homepage.owner.record) の言葉.
+HISTORY_WORDS = {
+    "login": "ログイン",
+    "wrong": "パスワード違い",
+    "busy": "試行が多すぎて拒否",
+    "logout": "ログアウト",
+    "ops-token": "保守用の合言葉を作成",
+    "heartbeat": "死活通知の URL を保存",
+    "heartbeat-off": "死活通知をオフ",
+}
+
+
+def heartbeat_form(lang: str, heartbeat: dict | None) -> str:
+    """死活通知: healthchecks.io などの ping URL。VM が 5 分ごとに送り、途絶えるとそのサービスがメールする。"""
+    if heartbeat is None:
+        return ""
+    e = html.escape
+    now = (
+        e(
+            i18n.text(
+                lang, "送信先: {host}（最後の結果: {last}）", host=heartbeat["host"], last=heartbeat["last"] or "-"
+            )
+        )
+        if heartbeat["host"]
+        else e(i18n.text(lang, "まだ設定されていません。"))
+    )
+    return (
+        f'<h2>{e(i18n.text(lang, "死活通知"))}</h2><p class="lead">'
+        + mark(
+            i18n.text(
+                lang,
+                "VM が 5 分ごとにこの URL へ合図を送ります。合図が途絶えるか問題があると、"
+                "そのサービス（healthchecks.io など）からメールが届きます。空にして保存するとオフ。",
+            ),
+            lang,
+        )
+        + f'</p><p>{now}</p><form method="post" action="/owner" class="signin">'
+        '<input type="hidden" name="do" value="heartbeat">'
+        f'<label for="hb">{e(i18n.text(lang, "ping URL（https://）"))}</label>'
+        '<input id="hb" name="url" type="url" inputmode="url" placeholder="https://hc-ping.com/…" autocomplete="off">'
+        f'<button class="back" type="submit">{e(i18n.text(lang, "保存"))}</button></form>'
+    )
+
+
+def history_table(lang: str, history) -> str:
+    """/owner の操作履歴: いつ（日本時間）・何を・どこから・どの端末で。"""
+    if not history:
+        return ""
+    e = html.escape
+    rows = "".join(
+        f"<tr><td>{e(time.strftime('%m/%d %H:%M', time.gmtime(item['at'] + 9 * 3600)))}</td>"
+        f"<td>{e(i18n.text(lang, HISTORY_WORDS.get(item['do'], item['do'])))}</td>"
+        f"<td><code>{e(item['from'])}</code></td><td>{e(item['device'])}</td></tr>"
+        for item in history
+    )
+    return (
+        f'<h2>{e(i18n.text(lang, "操作履歴"))}</h2><table class="history"><thead><tr>'
+        f"<th>{e(i18n.text(lang, '日時（日本時間）'))}</th><th>{e(i18n.text(lang, '操作'))}</th>"
+        f"<th>{e(i18n.text(lang, '接続元'))}</th><th>{e(i18n.text(lang, '端末'))}</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table>"
+    )
+
+
+def owner_page(
+    environ, start_response, state: str, problem: str = "", extra=(), token: str = "", history=(), heartbeat=None
+):
     """持ち主のログイン (/owner under a public name, answered by homepage.server.Public): state
     "form" (the password), "in" (this device is the owner's: sign out) or "off" (no password set);
     problem: a SIGN_IN_PROBLEMS key, after a try. token: a maintenance token just made (homepage/ops.py),
-    shown this once."""
+    shown this once. history: the newest operations (homepage.owner.history), shown when signed in."""
     lang = i18n.chosen(environ)
 
     def say(ja: str) -> str:
@@ -202,6 +268,8 @@ def owner_page(environ, start_response, state: str, problem: str = "", extra=(),
         )
     else:
         lead, form = "", ""
+    if state == "in":
+        form += heartbeat_form(lang, heartbeat) + history_table(lang, history)
     lead = f'<p class="lead">{lead}</p>' if lead else ""
     heading = say("持ち主のログイン")
     back = f'<p class="go"><a class="back" href="/"><span class="arrow-back" aria-hidden="true">←</span>{say("サイト一覧")}</a></p>'
@@ -262,10 +330,11 @@ def server_error(environ, start_response, code: str = "500", exc_info=None):
     return [body]
 
 
-def not_found(environ, start_response, site: str = "", others=()):
+def not_found(environ, start_response, site: str = "", others=(), similar=()):
     """404: a page in the visitor's language with the way back for browsers, two words for the rest.
     site: the name of the site the address is under (a link to its top comes first).
-    others: (name, address) of the sites the visitor may have meant (on the list's own addresses)."""
+    others: (name, address) of the sites the visitor may have meant (on the list's own addresses).
+    similar: (name, address) of addresses close to the one asked for, shown first as 「もしかして」."""
     if "text/html" not in environ.get("HTTP_ACCEPT", ""):
         return web.plain(start_response, "404 Not Found", b"Not Found")
     lang = i18n.chosen(environ)
@@ -285,6 +354,15 @@ def not_found(environ, start_response, site: str = "", others=()):
         f'<p class="lead">{mark(i18n.text(lang, "アドレスが変わったか、なくなった可能性があります。"), lang)}</p>'
         f'<p class="go">{links}</p>'
     )
+    if similar:
+        main += (
+            f'<h2>{e(i18n.text(lang, "もしかして"))}</h2><nav class="others" aria-label="{e(i18n.text(lang, "もしかして"))}"><ul>'
+            + "".join(
+                f'<li><a href="{e(href)}">{e(name)} <code>{e(href)}</code><span aria-hidden="true">›</span></a></li>'
+                for name, href in similar
+            )
+            + "</ul></nav>"
+        )
     if others:
         main += (
             f'<nav class="others" aria-label="{e(i18n.text(lang, "サイトへ移動"))}"><ul>'

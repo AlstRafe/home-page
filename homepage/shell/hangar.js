@@ -13,6 +13,12 @@
   var sites = JSON.parse(me.getAttribute("data-sites") || "[]");
   var words = JSON.parse(me.getAttribute("data-words") || "{}");
   var marks = JSON.parse(me.getAttribute("data-bookmarks") || "[]");
+  // 全サイト共通の Ctrl+K（homepage/common/common.js）にも、ブックマークとアプリの設定を出す
+  window.hangarPages = marks
+    .map(function (mark) {
+      return ["☆ " + mark.title, mark.page];
+    })
+    .concat([[words.settings || "", "/hangar/"]]);
   var here = location.pathname;
   var onVal = here === "/val" || here.indexOf("/val/") === 0;
 

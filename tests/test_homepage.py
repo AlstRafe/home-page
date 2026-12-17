@@ -473,7 +473,7 @@ name = "Gone"
         robots = call(self.portal, "/robots.txt")[2]
         self.assertEqual(
             robots,
-            "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\nDisallow: /search\nDisallow: /news/api/\nDisallow: /relay/\n",
+            "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\nDisallow: /search\nDisallow: /news/api/\nDisallow: /relay/\n\nSitemap: http://localhost/sitemap.xml\n",
         )
         crawler = "Mozilla/5.0 (compatible; GPTBot/1.2)"
         status, _, body = call(self.portal, "/news/api/articles", HTTP_USER_AGENT=crawler)
