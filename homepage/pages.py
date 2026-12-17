@@ -29,12 +29,7 @@ THEME_SCRIPT = (
     'try{if(t==="auto")localStorage.removeItem("theme");else localStorage.setItem("theme",t)}catch(e){}set(t)});'
     'var l=d.querySelector("details.lang");if(l){d.addEventListener("click",function(e){if(!l.contains(e.target))l.open=false});'
     'l.addEventListener("keydown",function(e){if(e.key==="Escape"&&l.open){l.open=false;l.querySelector("summary").focus()}})}});'
-    'addEventListener("storage",function(e){if(e.key==="theme"||e.key===null)set(get())});'
-    # the service worker (homepage/sw.js): the offline page when the server cannot be reached at all
-    # (Trusted Types: register() takes a script URL only from a policy, here "sw", which knows this one address)
-    'if(location.protocol==="https:"&&"serviceWorker"in navigator){var u="/sw.js";'
-    'if(window.trustedTypes)u=trustedTypes.createPolicy("sw",{createScriptURL:function(){return"/sw.js"}}).createScriptURL(u);'
-    "navigator.serviceWorker.register(u).catch(function(){})}})();"
+    'addEventListener("storage",function(e){if(e.key==="theme"||e.key===null)set(get())})})();'
 )
 THEME_HASH = "'sha256-" + base64.b64encode(hashlib.sha256(THEME_SCRIPT.encode()).digest()).decode() + "'"
 #: What the login page says after a try (homepage.owner.Owner.login), and its status.
@@ -56,8 +51,7 @@ def headers(content_type: str, length: int, cache: str, form: bool = False) -> l
         (
             "Content-Security-Policy",
             f"default-src 'none'; script-src {THEME_HASH}; style-src 'self'; img-src 'self'; "
-            f"manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action {action}; frame-ancestors 'none'; "
-            "require-trusted-types-for 'script'; trusted-types sw",
+            f"manifest-src 'self'; base-uri 'none'; form-action {action}; frame-ancestors 'none'",
         ),
         *web.SECURITY_HEADERS,
     ]

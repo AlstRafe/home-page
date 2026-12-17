@@ -90,7 +90,7 @@ VM へは鍵の SSH でも入れる（Tailscale がなくてよい）: PC の公
 ## 止まったとき・見張り（2026-12-17）
 
 - **予備のサイト**: https://alstrafe.github.io/home-page/（GitHub Pages、`.github/workflows/mirror.yml` が毎日作る）。CoreLab の写しと各サイトへのリンク。VM ごと止まったときのため
-- **フェイルオーバー**: サイトのプロセスが答えないと、Caddy が CoreLab を自分でフォルダから配り、ほかのページには [`fallback/index.html`](fallback/index.html)（原因・戻る目安・予備のサイト、20 秒ごとに読み直す 503）を返す。一度でも開いたブラウザは、VM に届かないときも Service Worker（`homepage/sw.js`）が同じページを出す
+- **フェイルオーバー**: サイトのプロセスが答えないと、Caddy が CoreLab を自分でフォルダから配り、ほかのページには [`fallback/index.html`](fallback/index.html)（原因・戻る目安・予備のサイト、20 秒ごとに読み直す 503）を返す
 - **外形監視**: Uptime（15 分ごと、GitHub の都合でよく遅れる）が止まると issue「サイトが答えていません」。`OPS_TOKEN` の Actions secret があると VM の中の警告（CPU・メモリの予算、ディスク、答えないプロセス、この 1 時間の例外）も issue「VM の警告（予算・エラー）」に
 - **死活通知**: `/owner`（ログイン中）に healthchecks.io などの ping URL を入れると、VM が 5 分ごとに合図を送る（問題があれば `/fail`）。合図が途絶えるとそのサービスからメールが来る。GitHub の cron より確実
 - **予算**: `deploy/diag.py` の `CPU_BUDGET`（プロセスごとの CPU、5 分平均）、`MemoryHigh` の 90 %、空きメモリ 60 MB、ディスク 2 GB、CPU 待ち 40 %。2 回続いたら警告（`/_ops` の `diag.alerts`）。keepalive は数えない（Oracle の回収よけで、わざと使っている）

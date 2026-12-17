@@ -100,13 +100,8 @@ OWN = (
     "/portal.webmanifest",
     "/_ops",
     "/_ops/backup",
-    "/sw.js",
-    "/offline.html",
     "/sitemap.xml",
 )
-#: The page the service worker (homepage/sw.js) shows when a page cannot be reached at all; Caddy shows the
-#: same file when a site's process stays down (deploy/Caddyfile handle_errors).
-OFFLINE_PAGE = HOME / "deploy" / "fallback" / "index.html"
 #: Set by the server (homepage.server.Public) in the WSGI environ of a request under a public name:
 #: VISITOR_KEY True for a visitor's, OWNER_KEY True for the owner's signed-in device. No request can
 #: set them, unlike a header; the sites read them (News Site's public.py).
@@ -614,35 +609,6 @@ class Portal:
         if path == "/sitemap.xml":
             body = self.sitemap(environ, visitor).encode()
             return send(start_response, "application/xml", body, "public, max-age=3600", environ=environ)
-        if path == "/sw.js":  # its own CSP: it may fetch from this origin (the portal pages' CSP allows nothing)
-            body = web.read(PACKAGE / "sw.js")
-            start_response(
-                "200 OK",
-                [
-                    ("Content-Type", "text/javascript; charset=utf-8"),
-                    ("Content-Length", str(len(body))),
-                    ("Cache-Control", "no-cache"),
-                    ("Content-Security-Policy", "default-src 'none'; connect-src 'self'"),
-                    *web.SECURITY_HEADERS,
-                ],
-            )
-            return [body]
-        if path == "/offline.html":  # no script at all; its styles are inline
-            body = web.read(OFFLINE_PAGE)
-            start_response(
-                "200 OK",
-                [
-                    ("Content-Type", "text/html; charset=utf-8"),
-                    ("Content-Length", str(len(body))),
-                    ("Cache-Control", "no-cache"),
-                    (
-                        "Content-Security-Policy",
-                        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
-                    ),
-                    *web.SECURITY_HEADERS,
-                ],
-            )
-            return [body]
         if path == "/search":
             return self._search(environ, start_response, visitor)
         if path == "/_ops":  # 保守用（homepage/ops.py）。合言葉が無ければほかと同じ 404

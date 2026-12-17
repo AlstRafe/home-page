@@ -31,7 +31,7 @@ class HeaderAuditTests(unittest.TestCase):
         self.app = server.Public(portal, server.Hosts(["haruxera"], [PUBLIC]).visitor, owner=Owner(folder / "o.json"))
 
     def test_every_page_passes(self):
-        for path in ("/", "/changes", "/status", "/app", "/owner", "/nowhere", "/offline.html", "/infra/"):
+        for path in ("/", "/changes", "/status", "/app", "/owner", "/nowhere", "/infra/"):
             status, headers, _ = call(self.app, path, host=PUBLIC, HTTP_ACCEPT="text/html")
             self.assertIn(status, (200, 404), path)
             self.assertEqual(audit.problems(headers), [], path)
