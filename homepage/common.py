@@ -1,0 +1,411 @@
+"""全サイト共通の部品（homepage/common/）: どのサイトのどのページにも、サーバーが同じものを足す。
+
+各サイト（NewsBridge・CoreLab・VAL Tracker・Y2 Converter・一覧）のリポジトリは触らずに、このサーバーを通る HTML の
+``</head>`` の前に 3 つのタグを入れる（``Layer``）。VM ではサイトごとのプロセス（homepage/split.py）もこのサーバーなので、
+Caddy がどのプロセスへ渡しても同じになる。入れるもの:
+
+- ``early.js``: 設定ページで選んだ文字の大きさを最初の描画の前に
+- ``common.css``・``common.js``: 全サイト横断の検索（Ctrl+K とヘッダーの虫眼鏡）、最近見たもの、初めての案内、
+  ページの移り変わり（View Transitions）、オフライン用の Service Worker（``/sw.js``）の登録、設定ページの部品
+- 共有カード: そのページの題名を描いた og:image（homepage/ogcard.py）。サイトのトップは各サイトの og.png のまま
+
+ページの CSP には、ここのファイル（'self'）と /_common/sites.json・/push/ への fetch（connect-src 'self'）を足す。
+一覧のサーバーだけが答えるもの（Caddy が一覧のプロセスへ渡すアドレス）: ``/settings``（設定ページ）、
+``/_common/sites.json``（横断検索のサイト一覧）、``/push/*``（通知、homepage/push.py）。
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode
+
+from homepage import i18n, ogcard, push, web
+from homepage.phrases import mark
+
+PACKAGE_FILES = Path(__file__).resolve().parent / "common"
+#: アドレス -> (ファイル, 種類)。?v= が今の版なら 1 年取っておいてよい
+FILES = {
+    "/_common/common.js": ("common.js", "text/javascript; charset=utf-8"),
+    "/_common/common.css": ("common.css", "text/css; charset=utf-8"),
+    "/_common/early.js": ("early.js", "text/javascript; charset=utf-8"),
+    "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
+}
+MARK = b"/_common/common.js"
+OG_PATH = "/_common/og.png"
+TITLE = re.compile(rb"<title[^>]*>(.*?)</title>", re.S | re.I)
+OG_IMAGE = re.compile(rb'<meta\s+property="og:image"\s+content="[^"]*"\s*/?>', re.I)
+OG_EXTRA = re.compile(rb'<meta\s+(?:property="og:image:(?:width|height|alt|type)"|name="twitter:image")[^>]*>', re.I)
+TWITTER_CARD = re.compile(rb'<meta\s+name="twitter:card"\s+content="[^"]*"\s*/?>', re.I)
+#: 一覧の HTML の中で、題名から作ったカードにしないページ（トップは各サイトの og.png のほうが中身を伝える）
+TOP = re.compile(r"^/(?:[a-z0-9-]+/?)?$")
+#: CSP に 'self' を足す指示
+WIDEN = ("script-src", "style-src", "connect-src", "img-src", "worker-src", "manifest-src")
+
+
+def asset(name: str) -> str:
+    return f"/_common/{name}?v={web.version(PACKAGE_FILES / name)}"
+
+
+def tags() -> str:
+    return (
+        f'<link rel="stylesheet" href="{asset("common.css")}">'
+        f'<script src="{asset("early.js")}"></script>'
+        f'<script src="{asset("common.js")}" defer></script>'
+    )
+
+
+def widen(policy: str) -> str:
+    """ページの CSP に、共通の部品（同じオリジンのスクリプト・スタイル・fetch・Service Worker）を足したもの。"""
+    parts = [part.split() for part in policy.split(";") if part.strip()]
+    named = {words[0].lower(): words for words in parts}
+    default = named.get("default-src", [])
+    for name in WIDEN:
+        words = named.get(name)
+        if words is None:
+            if "'self'" in default or "*" in default:
+                continue
+            parts.append([name, "'self'"])
+            continue
+        if "'none'" in words:
+            words.remove("'none'")
+        if "'self'" not in words and "*" not in words:
+            words.insert(1, "'self'")
+    return "; ".join(" ".join(words) for words in parts)
+
+
+def _document(environ) -> bool:
+    dest = environ.get("HTTP_SEC_FETCH_DEST")
+    if dest is not None:
+        return dest in ("document", "iframe")
+    return "text/html" in environ.get("HTTP_ACCEPT", "")
+
+
+class Layer:
+    """WSGI: 共通のファイルを配り、HTML のページに共通の部品を足す（一覧も各サイトも同じ）。"""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    def __call__(self, environ, start_response):
+        path = environ.get("PATH_INFO", "")
+        method = environ.get("REQUEST_METHOD", "GET")
+        if path in FILES and method in ("GET", "HEAD"):
+            return self._file(environ, start_response, path)
+        if path == OG_PATH and method in ("GET", "HEAD"):
+            return self._og(environ, start_response)
+        if method != "GET" or not _document(environ):
+            return self.app(environ, start_response)
+        wanted = web.packing(environ)
+        environ = dict(environ)
+        environ.pop("HTTP_ACCEPT_ENCODING", None)  # 中身に足すので、包まずにもらう（あとでここで包む）
+        seen: dict = {}
+
+        def held(status, headers, exc_info=None):
+            seen["status"], seen["headers"], seen["exc"] = status, list(headers), exc_info
+            return lambda data: seen.setdefault("written", []).append(data)
+
+        answer = self.app(environ, held)
+        chunks = iter(answer)
+        first = []
+        if "status" not in seen:  # start_response を最初の 1 片で呼ぶアプリ
+            first = [next(chunks, b"")]
+        headers = seen.get("headers", [])
+        kind = next((value for name, value in headers if name.lower() == "content-type"), "")
+        packed = any(name.lower() == "content-encoding" for name, _ in headers)
+        if not seen.get("status", "").startswith("200") or "text/html" not in kind or packed:
+            start_response(seen["status"], headers, seen.get("exc"))
+            return _rest(seen.get("written", []) + first, chunks, answer)
+        try:
+            body = b"".join(seen.get("written", [])) + b"".join(first) + b"".join(chunks)
+        finally:
+            close = getattr(answer, "close", None)
+            if close:
+                close()
+        body = self._add(body, environ)
+        if wanted and len(body) >= web.GZIP_MIN:
+            body = web.pack(body, wanted)
+        else:
+            wanted = ""
+        out = []
+        for name, value in headers:
+            low = name.lower()
+            if low == "content-length":
+                continue
+            if low == "content-security-policy":
+                value = widen(value)
+            out.append((name, value))
+        out.append(("Content-Length", str(len(body))))
+        if wanted:
+            out.append(("Content-Encoding", wanted))
+        if not any(name.lower() == "vary" and "accept-encoding" in value.lower() for name, value in out):
+            out.append(("Vary", "Accept-Encoding"))
+        start_response(seen["status"], out, seen.get("exc"))
+        return [body]
+
+    def _add(self, body: bytes, environ) -> bytes:
+        if MARK in body or b"</head>" not in body:  # 2 度足さない（一覧のプロセスがサイトのプロセスから受けたもの）
+            return body
+        body = self._card(body, environ)
+        return body.replace(b"</head>", tags().encode() + b"</head>", 1)
+
+    def _card(self, body: bytes, environ) -> bytes:
+        """トップ以外のページの og:image を、そのページの題名のカードに。"""
+        path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
+        if TOP.match(path) and OG_IMAGE.search(body):
+            return body
+        found = TITLE.search(body)
+        if not found or not ogcard.ready():
+            return body
+        title = html.unescape(found.group(1).decode("utf-8", "replace")).strip()
+        if not title:
+            return body
+        title, label = ogcard.split_title(title)
+        host = environ.get("HTTP_HOST", "")
+        query = urlencode({"t": title[:200], "s": label[:40], "k": ogcard.sign(title[:200], label[:40], host)})
+        url = f"{environ.get('wsgi.url_scheme', 'http')}://{host}{OG_PATH}?{query}"
+        meta = (
+            f'<meta property="og:image" content="{html.escape(url)}">'
+            '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+        ).encode()
+        body = OG_EXTRA.sub(b"", body)
+        if OG_IMAGE.search(body):
+            body = OG_IMAGE.sub(lambda _: meta, body, count=1)
+        else:
+            body = body.replace(b"</head>", meta + b"</head>", 1)
+        twitter = b'<meta name="twitter:card" content="summary_large_image">'
+        if TWITTER_CARD.search(body):
+            return TWITTER_CARD.sub(lambda _: twitter, body, count=1)
+        return body.replace(b"</head>", twitter + b"</head>", 1)
+
+    def _file(self, environ, start_response, path: str):
+        name, kind = FILES[path]
+        current = environ.get("QUERY_STRING", "") == f"v={web.version(PACKAGE_FILES / name)}"
+        body = web.read(PACKAGE_FILES / name)
+        packed = web.packing(environ) if len(body) >= web.GZIP_MIN else ""
+        body = web.pack(body, packed)
+        cache = web.IMMUTABLE if current and path != "/sw.js" else "no-cache"
+        headers = [
+            ("Content-Type", kind),
+            ("Content-Length", str(len(body))),
+            ("Cache-Control", cache),
+            ("Vary", "Accept-Encoding"),
+            ("X-Content-Type-Options", "nosniff"),
+        ]
+        if packed:
+            headers.append(("Content-Encoding", packed))
+        if path == "/sw.js":
+            headers.append(("Service-Worker-Allowed", "/"))
+        start_response("200 OK", headers)
+        return [b""] if environ.get("REQUEST_METHOD") == "HEAD" else [body]
+
+    def _og(self, environ, start_response):
+        asked = dict(parse_qsl(web.wsgi_text(environ.get("QUERY_STRING", ""))))
+        body = None
+        if ogcard.ready():
+            body = ogcard.card(asked.get("t", ""), asked.get("s", ""), environ.get("HTTP_HOST", ""), asked.get("k", ""))
+        if body is None:
+            return web.plain(start_response, "404 Not Found", b"Not Found")
+        start_response(
+            "200 OK",
+            [
+                ("Content-Type", "image/png"),
+                ("Content-Length", str(len(body))),
+                ("Cache-Control", "public, max-age=604800"),
+                ("X-Content-Type-Options", "nosniff"),
+            ],
+        )
+        return [b""] if environ.get("REQUEST_METHOD") == "HEAD" else [body]
+
+
+def _rest(already: list, chunks, answer):
+    """包みも足しもしない答えを、そのまま流す（ダウンロードや動画も止めずに）。"""
+    try:
+        yield from already
+        yield from chunks
+    finally:
+        close = getattr(answer, "close", None)
+        if close:
+            close()
+
+
+# -- 一覧のサーバーだけが答えるもの ---------------------------------------------------------------------
+
+
+def sites_json(portal, environ, visitor: bool) -> dict:
+    """横断検索の材料: 訪問者に見えるサイト（名前・説明・検索の有無・よく使うページ）と、一覧のページ。"""
+    lang = i18n.chosen(environ)
+    settings = {**portal.settings, **portal.page_texts.get(lang, {})}
+    found = []
+    for site in portal.sites:
+        if not site.listed or (visitor and not site.public):
+            continue
+        found.append(
+            {
+                "mount": site.mount,
+                "name": site.say(lang, "name"),
+                "about": site.say(lang, "subtitle") or site.say(lang, "description"),
+                "intro": site.say(lang, "description"),
+                "search": bool(site.search),
+                "hint": site.say(lang, "search_hint")
+                or i18n.text(lang, "{name} の中を検索", name=site.say(lang, "name")),
+                "links": [[text, site.mount + path] for text, path in site.shortcuts(lang)],
+            }
+        )
+    say = lambda ja: i18n.text(lang, ja)  # noqa: E731
+    return {
+        "home": say("サイト一覧"),
+        "intro": str(settings.get("lead", "")),
+        "sites": found,
+        "pages": [
+            [say("サイト一覧"), "/"],
+            [say("設定（文字の大きさ・通知・最近見たもの）"), "/settings"],
+            [say("全サイトの更新履歴"), "/changes"],
+            [say("稼働状況"), "/status"],
+            [say("PC アプリ"), "/app"],
+        ],
+    }
+
+
+def settings_page(portal, environ, visitor: bool, title: str) -> str:
+    """``/settings``: 全サイトで同じに効く、このブラウザの設定（部品は common.js が動かす）。"""
+    lang = i18n.chosen(environ)
+    e = html.escape
+    say = lambda ja, **values: e(i18n.text(lang, ja, **values))  # noqa: E731
+    home = environ.get("SCRIPT_NAME", "") + "/"
+
+    def radios(name: str, choices) -> str:
+        return "".join(
+            f'<label class="choice"><input type="radio" name="{name}" value="{value}">'
+            f"<span{f' class=size-{value}' if name == 'text-size' else ''}>{say(text)}</span></label>"
+            for value, text in choices
+        )
+
+    sizes = radios("text-size", (("s", "小さめ"), ("m", "標準"), ("l", "大きめ"), ("xl", "とても大きい")))
+    themes = radios("theme", (("auto", "端末に合わせる"), ("light", "ライト"), ("dark", "ダーク")))
+    current = ' aria-current="true"'
+    langs = "".join(
+        f'<a href="?{i18n.COOKIE}={code}" lang="{code}" hreflang="{code}"{current if code == lang else ""}>'
+        f"{e(i18n.NAMES[code])}</a>"
+        for code in i18n.LANGS
+    )
+    shown = [site for site in portal.sites if site.listed and (site.public or not visitor)]
+    picks = "".join(
+        f'<label class="choice"><input type="checkbox" name="push-site" value="{e(mount)}">'
+        f"<span>{e(name)}</span></label>"
+        for mount, name in [("/", title), *((site.mount, site.say(lang, "name")) for site in shown)]
+    )
+    push_part = ""
+    if push.available():
+        push_part = (
+            f'<section class="notes-day settings-part" id="common-push"><h2>{say("通知")}</h2><div>'
+            f'<p class="lead">{mark(i18n.text(lang, "選んだサイトのリリースノートに新しい変更が載ると、この端末に知らせます。送るのは変更の 1 行とリンクだけで、名前やメールアドレスは使いません。"), lang)}</p>'
+            f'<fieldset><legend>{say("知らせてほしいサイト")}</legend><div class="choices">{picks}</div></fieldset>'
+            f'<p class="settings-row"><button type="button" class="button" id="common-push-start">{say("この端末で受け取る")}</button>'
+            f'<button type="button" class="button quiet" id="common-push-stop" hidden>{say("受け取るのをやめる")}</button>'
+            f'<button type="button" class="button quiet" id="common-push-test" hidden>{say("試しに 1 件送る")}</button></p>'
+            f'<p class="said" id="common-push-state" role="status"></p></div></section>'
+        )
+    main = (
+        f'<div class="notes-head"><h1>{mark(i18n.text(lang, "設定"), lang)}</h1>'
+        f'<p class="lead">{mark(i18n.text(lang, "ここで選んだものは、このブラウザで開く全サイト（{names}）に同じに効きます。サーバーには送りません（通知だけは配信先を預かります）。", names=(" · " if lang != "ja" else "・").join(site.say(lang, "name") for site in shown)), lang)}</p>'
+        '<noscript><p class="lead">'
+        f"{say('この設定は JavaScript を使います。ブラウザで JavaScript を有効にしてください。')}</p></noscript></div>"
+        '<div class="notes-days" id="common-settings">'
+        f'<section class="notes-day settings-part"><h2>{say("文字の大きさ")}</h2><div>'
+        f'<p class="lead">{mark(i18n.text(lang, "ページ全体を拡大・縮小します。全サイトに同じに効き、次に開いたときも覚えています。"), lang)}</p>'
+        f'<fieldset><legend class="visually-hidden">{say("文字の大きさ")}</legend><div class="choices">{sizes}</div></fieldset></div></section>'
+        f'<section class="notes-day settings-part"><h2>{say("ダークモード")}</h2><div>'
+        f'<fieldset><legend class="visually-hidden">{say("ダークモード")}</legend><div class="choices">{themes}</div></fieldset></div></section>'
+        f'<section class="notes-day settings-part"><h2>{say("言語")}</h2><div>'
+        f'<nav class="choices" aria-label="{say("言語")}">{langs}</nav></div></section>'
+        f'<section class="notes-day settings-part"><h2>{say("最近見たもの")}</h2><div>'
+        f'<p class="lead">{mark(i18n.text(lang, "開いたページをこのブラウザに 30 件まで覚えて、どのサイトからでも Ctrl+K（虫眼鏡）で戻れるようにしています。"), lang)}</p>'
+        '<ol class="settings-recent" id="common-recent"></ol>'
+        f'<p class="settings-row"><label class="choice"><input type="checkbox" id="common-recent-off"><span>{say("記録しない")}</span></label>'
+        f'<button type="button" class="button quiet" id="common-recent-clear">{say("履歴を消す")}</button></p>'
+        '<p class="said" id="common-recent-said" role="status"></p></div></section>'
+        f"{push_part}"
+        f'<section class="notes-day settings-part"><h2>{say("オフライン")}</h2><div>'
+        f'<p class="lead">{mark(i18n.text(lang, "開いたページを新しい 40 件までこの端末に取っておき、電波がないときはそれを出します。ホーム画面に追加すると、アプリのように開けます。"), lang)}</p>'
+        '<p id="common-offline-count"></p>'
+        f'<p class="settings-row"><button type="button" class="button quiet" id="common-offline-clear">{say("保存したページを消す")}</button></p>'
+        '<p class="said" id="common-offline-said" role="status"></p></div></section>'
+        f'<section class="notes-day settings-part"><h2>{say("初めての案内")}</h2><div>'
+        f'<p class="lead">{mark(i18n.text(lang, "初めて開いたときに出る 3 枚の案内を、もう一度出します。"), lang)}</p>'
+        f'<p class="settings-row"><a class="button quiet" id="common-tour-again" href="{e(home)}">{say("一覧でもう一度見る")}</a></p></div></section>'
+        "</div>"
+    )
+    head = f'<meta name="description" content="{say("全サイト共通の設定")}">'
+    return _shell(lang, home, f"{say('設定')} · {e(title)}", main, title, head)
+
+
+def _shell(lang, home, page_title, main, brand, head):
+    from homepage.pages import shell
+
+    return shell(lang, home, page_title, main, brand=brand, body="notes settings", head=head)
+
+
+def read_json(environ) -> dict | None:
+    """同じオリジンのページから送られた JSON（4 KB まで）。ほかは None。"""
+    origin = environ.get("HTTP_ORIGIN")
+    scheme = environ.get("wsgi.url_scheme", "http")
+    if environ.get("HTTP_SEC_FETCH_SITE", "same-origin") != "same-origin" or (
+        origin is not None and origin != f"{scheme}://{environ.get('HTTP_HOST', '')}"
+    ):
+        return None
+    if "application/json" not in environ.get("CONTENT_TYPE", ""):
+        return None
+    try:
+        length = int(environ.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        return None
+    if not 0 < length <= push.BODY_BYTES:
+        return None
+    try:
+        found = json.loads(environ["wsgi.input"].read(length))
+    except ValueError, UnicodeDecodeError:
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def push_route(portal, environ, start_response, path: str, visitor: bool):
+    """``/push/key``（GET）と ``/push/subscribe``・``/push/unsubscribe``・``/push/test``（POST）。"""
+
+    def answer(status: str, data: dict | None = None):
+        body = json.dumps(data or {}).encode()
+        start_response(
+            status,
+            [
+                ("Content-Type", "application/json"),
+                ("Content-Length", str(len(body))),
+                ("Cache-Control", "no-store"),
+                ("X-Content-Type-Options", "nosniff"),
+            ],
+        )
+        return [body]
+
+    if not push.available():
+        return answer("404 Not Found")
+    method = environ.get("REQUEST_METHOD", "GET")
+    if path == "/push/key":
+        if method not in ("GET", "HEAD"):
+            return answer("405 Method Not Allowed")
+        return answer("200 OK", {"key": push.public_key()})
+    if path not in ("/push/subscribe", "/push/unsubscribe", "/push/test"):
+        return answer("404 Not Found")
+    if method != "POST":
+        return answer("405 Method Not Allowed")
+    body = read_json(environ)
+    if body is None:
+        return answer("400 Bad Request", {"error": "body"})
+    if path == "/push/subscribe":
+        mounts = {"/", *(site.mount for site in portal.sites if site.listed and (site.public or not visitor))}
+        problem = push.subscribe(body, mounts)
+        return answer("400 Bad Request", {"error": problem}) if problem else answer("200 OK", {"ok": True})
+    if path == "/push/unsubscribe":
+        push.unsubscribe(body.get("endpoint"))
+        return answer("200 OK", {"ok": True})
+    return answer("200 OK", {"ok": True}) if push.test(body.get("endpoint")) else answer("429 Too Many Requests")

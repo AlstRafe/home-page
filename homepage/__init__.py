@@ -97,6 +97,13 @@ OWN = (
     "/version.json",
     "/portal.webmanifest",
     "/_ops",
+    # 全サイト共通の部品（homepage/common.py）: 設定ページ、横断検索のサイト一覧、通知
+    "/settings",
+    "/_common/sites.json",
+    "/push/key",
+    "/push/subscribe",
+    "/push/unsubscribe",
+    "/push/test",
 )
 #: Set by the server (homepage.server.Public) in the WSGI environ of a request under a public name:
 #: VISITOR_KEY True for a visitor's, OWNER_KEY True for the owner's signed-in device. No request can
@@ -501,6 +508,12 @@ class Portal:
                     },
                 )
                 return site.app(environ, start_response)
+        if path.startswith("/push/") and path in OWN:
+            if self.allowed_hosts is not None and not self.allowed_hosts(environ.get("HTTP_HOST", "")):
+                return web.plain(start_response, "400 Bad Request", b"Bad Request")
+            from homepage import common
+
+            return common.push_route(self, environ, start_response, path, visitor)
         if path in OWN or path.startswith("/app/shots/"):
             return self._own(environ, start_response, path, method, visitor)
         legacy = next((item for item in self.apps.values() if item.legacy is not None), None)
@@ -618,6 +631,16 @@ class Portal:
         if path == "/app/latest":  # the PC app's build on its release (homepage/appbuild.py)
             body = json.dumps(appbuild.latest()).encode()
             return send(start_response, "application/json", body, "public, max-age=300")
+        if path == "/settings":
+            from homepage import common
+
+            body = common.settings_page(self, environ, visitor, self._title(environ)).encode("utf-8")
+            return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
+        if path == "/_common/sites.json":
+            from homepage import common
+
+            body = json.dumps(common.sites_json(self, environ, visitor), ensure_ascii=False).encode()
+            return send(start_response, "application/json", body, "no-cache", vary=True, environ=environ)
         if path == "/status":
             body = health.page(environ, self._health_rows(environ, visitor), self._title(environ)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
@@ -817,6 +840,11 @@ class Portal:
             if site.public or not visitor
         ]
         return found
+
+    def release_lines(self) -> list[dict]:
+        """Every line of the release notes a visitor may read (the notifications, homepage/push.py)."""
+        self.refresh()
+        return notes.gather(self._sources(visitor=True))
 
     def _health_rows(self, environ, visitor: bool) -> list[health.Row]:
         """The /status lines: the list itself, then every site the visitor sees, each with what serves it."""
