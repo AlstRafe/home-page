@@ -128,7 +128,7 @@ entry = "nothing:site"
         self.assertEqual(call(portal, "/shop/a")[2], "/shop /a")
         self.assertEqual(
             call(portal, "/robots.txt")[2],
-            "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\nDisallow: /search\nDisallow: /shop/api/\n",
+            "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\nDisallow: /search\nDisallow: /shop/api/\n\nSitemap: http://localhost/sitemap.xml\n",
         )
 
     def test_names_and_the_public_name(self):

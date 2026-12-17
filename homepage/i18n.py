@@ -362,6 +362,11 @@ TEXTS = {
         "en-GB": "Save",
         "zh-TW": "儲存",
     },
+    "もしかして": {
+        "ko": "혹시 이 페이지인가요",
+        "en-GB": "Did you mean",
+        "zh-TW": "您是不是要找",
+    },
 }
 
 _EN_MONTHS = (

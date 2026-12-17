@@ -1,5 +1,5 @@
 """The pictures of the download page (/app): each site as it looks in Hangar's window, in the four languages and
-both themes, as WebP 1200 and 480 pixels wide in homepage/shots/ (homepage/apppage.py shows them).
+both themes, as WebP and AVIF 1200 and 480 pixels wide in homepage/shots/ (homepage/apppage.py shows them).
 
     python desktop/shots.py [list val y2 corelab news: only these again]
 
@@ -102,8 +102,10 @@ def main() -> int:
                     height = round(picture.height * width / picture.width)
                     small = picture.resize((width, height), Image.Resampling.LANCZOS)
                     small.save(OUT / f"{png.stem}-{width}.webp", "WEBP", quality=80, method=6)
-    total = sum(path.stat().st_size for path in OUT.glob("*.webp"))
-    print(f"{len(list(OUT.glob('*.webp')))} pictures, {total // 1024} KiB in {OUT.relative_to(ROOT)}")
+                    # AVIF beside it (about a quarter smaller; the page offers it first, <picture>)
+                    small.save(OUT / f"{png.stem}-{width}.avif", "AVIF", quality=55, speed=4)
+    total = sum(path.stat().st_size for path in OUT.glob("*.*"))
+    print(f"{len(list(OUT.glob('*.webp')))} pictures (WebP + AVIF), {total // 1024} KiB in {OUT.relative_to(ROOT)}")
     wsgi.close()
     return 0
 

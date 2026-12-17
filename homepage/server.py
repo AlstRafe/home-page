@@ -452,6 +452,41 @@ def _version(app: App) -> str:
         return ""
 
 
+#: 起動時のウォームアップ: how long after the start the pages are first asked (the listener is up by
+#: then) and in which languages (each one renders its own templates and phrase tables once).
+WARM_DELAY = 3.0
+WARM_LANGS = ("ja", "ko", "en-GB", "zh-TW")
+
+
+def warm_pages(port: int, paths: list[str], delay: float = WARM_DELAY, langs=WARM_LANGS) -> threading.Thread:
+    """Asks this server for ``paths`` in every language once it is listening, one at a time, so the first
+    visitor after a restart (a push restarts the processes) does not pay for imports, templates and caches."""
+
+    def run() -> None:
+        import urllib.request
+
+        time.sleep(delay)
+        began = time.monotonic()
+        for path in paths:
+            for lang in langs:
+                request = urllib.request.Request(
+                    f"http://{LOOPBACK}:{port}{quote(path)}",
+                    headers={"Accept": "text/html", "Accept-Language": lang, "User-Agent": "sites-warmup"},
+                )
+                try:
+                    with urllib.request.urlopen(request, timeout=60) as answer:
+                        answer.read()
+                except OSError:
+                    break  # a page that fails is the watchdog's business: no more tries for it
+        print(
+            f"ウォームアップ: {len(paths)} ページ × {len(langs)} 言語（{time.monotonic() - began:.1f} 秒）", flush=True
+        )
+
+    thread = threading.Thread(target=run, name="warm-up", daemon=True)
+    thread.start()
+    return thread
+
+
 # -- serving --------------------------------------------------------------------------------------------
 
 
@@ -637,6 +672,12 @@ def main(argv: list[str] | None = None) -> int:
     if only:
         app = split.FromMain(app, portal, apps, secret)
     app = Guard(app)
+    if os.environ.get("HOME_SUPERVISED") == "1":  # the VM and launcher.py: not tests, not a quick run by hand
+        if only:
+            warm = [f"{item.mount}/" for item in apps]
+        else:  # the list, and the sites this process serves itself (CoreLab's folder; not the split ones)
+            warm = ["/", "/changes", "/status", *(f"{s.mount}/" for s in portal.sites if not hasattr(s.app, "ops"))]
+        warm_pages(settings.port, warm)
     try:
         return serve(
             app,

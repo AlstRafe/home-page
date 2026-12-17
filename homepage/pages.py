@@ -29,7 +29,12 @@ THEME_SCRIPT = (
     'try{if(t==="auto")localStorage.removeItem("theme");else localStorage.setItem("theme",t)}catch(e){}set(t)});'
     'var l=d.querySelector("details.lang");if(l){d.addEventListener("click",function(e){if(!l.contains(e.target))l.open=false});'
     'l.addEventListener("keydown",function(e){if(e.key==="Escape"&&l.open){l.open=false;l.querySelector("summary").focus()}})}});'
-    'addEventListener("storage",function(e){if(e.key==="theme"||e.key===null)set(get())})})();'
+    'addEventListener("storage",function(e){if(e.key==="theme"||e.key===null)set(get())});'
+    # the service worker (homepage/sw.js): the offline page when the server cannot be reached at all
+    # (Trusted Types: register() takes a script URL only from a policy, here "sw", which knows this one address)
+    'if(location.protocol==="https:"&&"serviceWorker"in navigator){var u="/sw.js";'
+    'if(window.trustedTypes)u=trustedTypes.createPolicy("sw",{createScriptURL:function(){return"/sw.js"}}).createScriptURL(u);'
+    "navigator.serviceWorker.register(u).catch(function(){})}})();"
 )
 THEME_HASH = "'sha256-" + base64.b64encode(hashlib.sha256(THEME_SCRIPT.encode()).digest()).decode() + "'"
 #: What the login page says after a try (homepage.owner.Owner.login), and its status.
@@ -51,7 +56,8 @@ def headers(content_type: str, length: int, cache: str, form: bool = False) -> l
         (
             "Content-Security-Policy",
             f"default-src 'none'; script-src {THEME_HASH}; style-src 'self'; img-src 'self'; "
-            f"manifest-src 'self'; base-uri 'none'; form-action {action}; frame-ancestors 'none'",
+            f"manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action {action}; frame-ancestors 'none'; "
+            "require-trusted-types-for 'script'; trusted-types sw",
         ),
         *web.SECURITY_HEADERS,
     ]
@@ -330,10 +336,11 @@ def server_error(environ, start_response, code: str = "500", exc_info=None):
     return [body]
 
 
-def not_found(environ, start_response, site: str = "", others=()):
+def not_found(environ, start_response, site: str = "", others=(), similar=()):
     """404: a page in the visitor's language with the way back for browsers, two words for the rest.
     site: the name of the site the address is under (a link to its top comes first).
-    others: (name, address) of the sites the visitor may have meant (on the list's own addresses)."""
+    others: (name, address) of the sites the visitor may have meant (on the list's own addresses).
+    similar: (name, address) of addresses close to the one asked for, shown first as 「もしかして」."""
     if "text/html" not in environ.get("HTTP_ACCEPT", ""):
         return web.plain(start_response, "404 Not Found", b"Not Found")
     lang = i18n.chosen(environ)
@@ -353,6 +360,15 @@ def not_found(environ, start_response, site: str = "", others=()):
         f'<p class="lead">{mark(i18n.text(lang, "アドレスが変わったか、なくなった可能性があります。"), lang)}</p>'
         f'<p class="go">{links}</p>'
     )
+    if similar:
+        main += (
+            f'<h2>{e(i18n.text(lang, "もしかして"))}</h2><nav class="others" aria-label="{e(i18n.text(lang, "もしかして"))}"><ul>'
+            + "".join(
+                f'<li><a href="{e(href)}">{e(name)} <code>{e(href)}</code><span aria-hidden="true">›</span></a></li>'
+                for name, href in similar
+            )
+            + "</ul></nav>"
+        )
     if others:
         main += (
             f'<nav class="others" aria-label="{e(i18n.text(lang, "サイトへ移動"))}"><ul>'

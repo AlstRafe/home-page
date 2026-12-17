@@ -1351,7 +1351,8 @@ button.open {
 .app-bar i:last-child::after {
   rotate: -45deg;
 }
-.app-window > img {
+.app-window > picture,
+.app-window > picture > img {
   display: block;
   width: 100%;
   height: auto;

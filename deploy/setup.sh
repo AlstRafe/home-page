@@ -415,6 +415,7 @@ sync_changes() {
   install_python_packages
   write_version
   reload_server
+  if [ -f "$DIRECT/duckdns" ]; then open_quic_port; fi
   if [ -f "$DIRECT/duckdns" ] && render_caddyfile; then
     systemctl reload caddy || systemctl restart caddy
   fi
@@ -533,6 +534,21 @@ open_web_ports() {
       sed -i "/--dport 22 -j ACCEPT/a -A INPUT -p tcp -m state --state NEW -m tcp --dport $port -j ACCEPT" "$rules"
     fi
   done
+  open_quic_port
+}
+
+# HTTP/3 (QUIC) is UDP 443: opened here too (deploy/Caddyfile serves h3). The OCI security list must let
+# UDP 443 in as well; until it does, browsers find h3 unreachable and stay on HTTP/2 over TCP.
+open_quic_port() {
+  local at rules=/etc/iptables/rules.v4
+  command -v iptables >/dev/null || return 0
+  if ! iptables -C INPUT -p udp -m udp --dport 443 -j ACCEPT 2>/dev/null; then
+    at="$(iptables -L INPUT -n --line-numbers | awk '/dpt:22( |$)/ {print $1 + 1; exit}')"
+    iptables -I INPUT "${at:-1}" -p udp -m udp --dport 443 -j ACCEPT
+  fi
+  if [ -f "$rules" ] && ! grep -q -- "-p udp -m udp --dport 443 -j ACCEPT" "$rules"; then
+    sed -i "/--dport 22 -j ACCEPT/a -A INPUT -p udp -m udp --dport 443 -j ACCEPT" "$rules"
+  fi
 }
 
 direct() {
