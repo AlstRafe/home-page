@@ -48,6 +48,34 @@ jobs:
           sed -e 's/@NAME@/example.duckdns.org/g' -e 's/@BIND@/127.0.0.1/g' deploy/Caddyfile > "$RUNNER_TEMP/Caddyfile"
           caddy validate --adapter caddyfile --config "$RUNNER_TEMP/Caddyfile"
 
+  load:
+    # 負荷試験: the portal with CoreLab (as on the VM, both in the main process) under 16 clients at once for
+    # 20 s (deploy/loadtest.py): red when an answer fails or p95 is over 1 s on the runner.
+    name: Load (16 clients)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: Home Page
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/infra-game
+          ref: master
+          path: Infra Game
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: python -m pip install "waitress>=3.0,<4"
+      - name: Serve and load
+        working-directory: Home Page
+        run: |
+          python -m homepage.server --local --port 5000 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:5000/robots.txt && break; sleep 1; done
+          python -u deploy/loadtest.py http://127.0.0.1:5000 --clients 16 --seconds 20 --p95 1.0
+      - if: failure()
+        run: cat "$RUNNER_TEMP/server.log"
+
   go:
     # deploy/bin/watchdog-<arch> (the VM's minute-by-minute watchdog, Go) is committed so the VM never builds it:
     # it must be what deploy/watchdog/ makes, byte for byte, with the Go of go.mod.

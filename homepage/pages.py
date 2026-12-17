@@ -131,7 +131,7 @@ def shell(
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<meta name="color-scheme" content="light dark"><script>{THEME_SCRIPT}</script><title>{title}</title>{head}'
         f'<link rel="icon" href="{e(home)}favicon.svg" type="image/svg+xml">'
-        f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}"></head>'
+        f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}" integrity="{web.integrity("portal.css")}"></head>'
         f'<body class="{body}"><header class="ln"><a class="brand" href="{e(home)}">{e(brand) or back}</a>'
         f'<div class="tools">{theme_button(lang)}{i18n.menu(lang)}</div></header><main>{main}</main>'
         + (

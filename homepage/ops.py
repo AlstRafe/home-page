@@ -36,6 +36,8 @@ from homepage import crawlers
 STATE = Path(__file__).resolve().parents[2] / "state"
 #: SHA-256 of the maintenance token (hex), beside owner.json. No file: /_ops is off.
 TOKEN_FILE = STATE / "ops-token.sha256"
+#: deploy/backup.py's newest copy, encrypted (only the owner's PC can read it): /_ops/backup hands it out.
+OFFSITE = STATE.parent / "backup" / "offsite.tar.gz.age"
 #: Where deploy/diag.py writes.
 DIAG = STATE / "diag.json"
 #: An answer at most this big (the journal parts are cut by diag.py already).

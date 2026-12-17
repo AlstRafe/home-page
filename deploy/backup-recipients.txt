@@ -1,0 +1,6 @@
+# 別リージョンへのバックアップ: deploy/backup.py encrypts the newest copy to these age public keys
+# (https://age-encryption.org) before .github/workflows/offsite-backup.yml takes it off the VM to GitHub.
+# Only the owner's PC holds the matching secret key (Home Page\instance\backup-key.txt): without it the
+# copies are unreadable, so the file can be fetched and kept anywhere. To restore:
+#   age -d -i backup-key.txt offsite.tar.gz.age > news-instance.tar.gz
+age1kq8f9vv0ru406runad5klmpr5tj78nhphymdfq2sssa6apj0jyvsc8ul6t

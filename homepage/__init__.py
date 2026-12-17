@@ -99,6 +99,7 @@ OWN = (
     "/version.json",
     "/portal.webmanifest",
     "/_ops",
+    "/_ops/backup",
     "/sw.js",
     "/offline.html",
     "/sitemap.xml",
@@ -652,6 +653,21 @@ class Portal:
                 return self._site_ops(environ, start_response, asked["site"])
             body = ops.report(with_memory=asked["memory"], profile_seconds=asked["profile"])
             return send(start_response, "application/json", body, "no-store")
+        if path == "/_ops/backup":  # 別リージョンへのバックアップ（deploy/backup.py, offsite-backup.yml）
+            if not ops.allowed(environ) or not ops.OFFSITE.is_file():
+                return not_found(environ, start_response)
+            body = ops.OFFSITE.read_bytes()
+            start_response(
+                "200 OK",
+                [
+                    ("Content-Type", "application/octet-stream"),
+                    ("Content-Length", str(len(body))),
+                    ("Cache-Control", "no-store"),
+                    ("Last-Modified", web.http_date(ops.OFFSITE.stat().st_mtime_ns)),
+                    *web.SECURITY_HEADERS,
+                ],
+            )
+            return [body]
         if path == "/changes":
             body = notes.page(environ, self._sources(visitor), self._title(environ)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
@@ -859,6 +875,7 @@ class Portal:
             "image": e(f"{origin}{web.url_path(home)}og.png?v={web.version(PACKAGE / 'og.png')}") if host else "",
             "image_alt": e(f"{title}: " + " · ".join(site.say(lang, "name") for site in shown)),
             "css": e(web.asset("portal.css", home)),
+            "css_integrity": web.integrity("portal.css"),
             "icon": e(f"{home}favicon.svg"),
             "touch_icon": e(web.asset("apple-touch-icon.png", home)),
             "manifest": e(f"{home}portal.webmanifest"),

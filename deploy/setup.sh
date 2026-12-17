@@ -416,6 +416,8 @@ sync_changes() {
   write_version
   reload_server
   if [ -f "$DIRECT/duckdns" ]; then open_quic_port; fi
+  # age: deploy/backup.py encrypts the copy that goes to GitHub (offsite-backup.yml)
+  command -v age >/dev/null || apt-get -o DPkg::Lock::Timeout=600 install -y -q age >/dev/null || true
   if [ -f "$DIRECT/duckdns" ] && render_caddyfile; then
     systemctl reload caddy || systemctl restart caddy
   fi

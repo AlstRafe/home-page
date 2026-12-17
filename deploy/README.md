@@ -87,6 +87,18 @@ setup.sh が DuckDNS の名前をこの VM の公開 IP に向け（毎日 `site
 
 VM へは鍵の SSH でも入れる（Tailscale がなくてよい）: PC の公開鍵を VM の `~ubuntu/.ssh/authorized_keys` に足して `ssh ubuntu@haruxera.duckdns.org`。鍵がなくなったときは Oracle Cloud のコンソール（インスタンス → コンソール接続 / Cloud Shell）から足し直す。
 
+## 止まったとき・見張り（2026-12-17）
+
+- **予備のサイト**: https://alstrafe.github.io/home-page/（GitHub Pages、`.github/workflows/mirror.yml` が毎日作る）。CoreLab の写しと各サイトへのリンク。VM ごと止まったときのため
+- **フェイルオーバー**: サイトのプロセスが答えないと、Caddy が CoreLab を自分でフォルダから配り、ほかのページには [`fallback/index.html`](fallback/index.html)（原因・戻る目安・予備のサイト、20 秒ごとに読み直す 503）を返す。一度でも開いたブラウザは、VM に届かないときも Service Worker（`homepage/sw.js`）が同じページを出す
+- **外形監視**: Uptime（15 分ごと、GitHub の都合でよく遅れる）が止まると issue「サイトが答えていません」。`OPS_TOKEN` の Actions secret があると VM の中の警告（CPU・メモリの予算、ディスク、答えないプロセス、この 1 時間の例外）も issue「VM の警告（予算・エラー）」に
+- **死活通知**: `/owner`（ログイン中）に healthchecks.io などの ping URL を入れると、VM が 5 分ごとに合図を送る（問題があれば `/fail`）。合図が途絶えるとそのサービスからメールが来る。GitHub の cron より確実
+- **予算**: `deploy/diag.py` の `CPU_BUDGET`（プロセスごとの CPU、5 分平均）、`MemoryHigh` の 90 %、空きメモリ 60 MB、ディスク 2 GB、CPU 待ち 40 %。2 回続いたら警告（`/_ops` の `diag.alerts`）。keepalive は数えない（Oracle の回収よけで、わざと使っている）
+- **数字**: `/_ops` の `requests.detail`（アドレスごとの p50/p95/p99 と状態コード）、`requests.people`（人の要求だけの p50/p95/p99）、`requests.errors`（例外の種類別の数と最後の 20 件）。例外は journal にも 1 行の JSON（`"event": "error"`）
+- **別リージョンへのバックアップ**: 毎日のバックアップの最新を VM が [`backup-recipients.txt`](backup-recipients.txt) の公開鍵で暗号化（age）し、`.github/workflows/offsite-backup.yml` が毎朝 6:10 に `/_ops/backup` から取って Actions の artifact に 90 日残す。開けるのは持ち主の秘密鍵（`Home Page\instance\backup-key.txt`）だけ。戻すとき: `age -d -i backup-key.txt offsite.tar.gz.age > news-instance.tar.gz`
+- **持ち主の操作履歴**: `/owner` の下に、ログイン・パスワード違い・ログアウト・合言葉の作成（日本時間、接続元の上 3 つ、端末）
+- **負荷試験**: `python deploy/loadtest.py http://127.0.0.1:5000`（CI の Load でも毎回）
+
 ## うまくいかないとき
 
 - **ssh で入れない**: 古い tailnet だと SSH の許可がない。管理画面の Access controls の `"ssh"` に `{"action": "check", "src": ["autogroup:member"], "dst": ["autogroup:self"], "users": ["autogroup:nonroot", "root"]}` を足す

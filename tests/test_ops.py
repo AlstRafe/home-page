@@ -124,6 +124,16 @@ class OpsTests(unittest.TestCase):
         self.assertIn("test_percentiles_statuses_and_errors", errors["last"][0]["where"])
         self.assertEqual(ops.percentiles([0] * (len(ops.BUCKETS) + 1))["p95"], 0.0)
 
+    def test_the_encrypted_backup_only_with_the_token(self):
+        offsite = self.tmp / "offsite.tar.gz.age"
+        with mock.patch.object(ops, "OFFSITE", offsite):
+            self.assertEqual(call(self.portal, "/_ops/backup", HTTP_AUTHORIZATION=f"Bearer {TOKEN}")[0], 404)
+            offsite.write_bytes(b"age-encryption.org/v1\nx")
+            self.assertEqual(call(self.portal, "/_ops/backup")[0], 404)
+            status, headers, body = call(self.portal, "/_ops/backup", raw=True, HTTP_AUTHORIZATION=f"Bearer {TOKEN}")
+            self.assertEqual((status, body), (200, b"age-encryption.org/v1\nx"))
+            self.assertEqual(headers["Cache-Control"], "no-store")
+
     def test_nothing_without_it(self):
         for header in ({}, {"HTTP_AUTHORIZATION": "Bearer wrong"}, {"HTTP_AUTHORIZATION": TOKEN}):
             self.assertEqual(call(self.portal, "/_ops", host=PUBLIC, **header)[0], 404)
