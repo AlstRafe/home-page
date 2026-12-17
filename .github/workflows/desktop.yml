@@ -117,6 +117,24 @@ jobs:
           --add-data "Infra Game/js;Infra Game/js"
           --add-data "Infra Game/wasm/corelab-jq.wasm;Infra Game/wasm"
           "Home Page/desktop/Hangar.py"
+      # コード署名（125）: 証明書を Secrets に入れたときだけ（WINDOWS_CERT_PFX = .pfx の base64、WINDOWS_CERT_PASSWORD）。
+      # 無ければ署名しないで続ける（今までどおり）
+      - name: Sign Hangar.exe (when a certificate is set)
+        if: steps.stamp.outputs.skip != '1'
+        shell: pwsh
+        env:
+          CERT: ${{ secrets.WINDOWS_CERT_PFX }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if (-not $env:CERT) { "No certificate in the repository's secrets: not signed."; exit 0 }
+          $pfx = "$env:RUNNER_TEMP\cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $signtool.FullName sign /f $pfx /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d Hangar dist\Hangar\Hangar.exe
+          $code = $LASTEXITCODE
+          Remove-Item $pfx
+          if ($code -ne 0) { exit $code }
+          & $signtool.FullName verify /pa dist\Hangar\Hangar.exe
       - name: The built app answers every site (no window)
         if: steps.stamp.outputs.skip != '1'
         shell: pwsh
@@ -194,6 +212,16 @@ jobs:
           Compress-Archive -Path dist\Hangar -DestinationPath Hangar-windows.zip
           # BUILD という名前は PyInstaller の build フォルダーと同じ（Windows は大文字小文字を区別しない）
           Copy-Item VALORANT-Project\valtracker\BUILD Hangar-build.txt
+      # 差分更新（119）: ファイルごとのハッシュの一覧と小さな zip。古いアプリから組み立てて、ビルドと同じになるか
+      - name: Packs for the differential update, and a delta from an older copy
+        if: steps.stamp.outputs.skip != '1'
+        shell: bash
+        env:
+          PYTHONPATH: VALORANT-Project
+        run: |
+          python "Home Page/homepage/appbuild.py" --packs dist/Hangar packs
+          python "Home Page/desktop/delta_check.py" dist/Hangar packs Hangar-windows.zip
+          grep -h "start:" "$RUNNER_TEMP"/hangar-*/desktop.log || true
       - uses: actions/upload-artifact@v7
         if: steps.stamp.outputs.skip != '1'
         with:
@@ -209,6 +237,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete app --yes --cleanup-tag || true
-          gh release create app ../Hangar-windows.zip ../Hangar-build.txt --target "$GITHUB_SHA" --prerelease \
+          gh release create app ../Hangar-windows.zip ../Hangar-build.txt ../packs/* --target "$GITHUB_SHA" --prerelease \
             --title "Hangar（PC アプリ）" \
             --notes "Windows 10 / 11。Hangar-windows.zip を展開して Hangar.exe を開く。サイト一覧、VAL Tracker（Riot クライアントでサインイン）、CoreLab、Y2 Converter（変換はこの PC で）が 1 つのウィンドウに入っています。NewsBridge は公開サイトを開きます。"

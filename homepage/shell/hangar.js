@@ -2,6 +2,9 @@
 // - Alt+1〜5 でサイトを移る、Alt+Home でサイト一覧
 // - Ctrl+K でサイトを選ぶ（VAL Tracker のページは自分の Ctrl+K を持つので、そこでは出さない）
 // - 新しい版があれば上に細い帯（VAL Tracker のページは自分の帯を出す）
+// - Ctrl+N 新しいウィンドウ、Ctrl+Shift+M ミニウィンドウ、Ctrl か中ボタンでリンクを新しいウィンドウに
+// - Ctrl+D でこのページをブックマーク（Ctrl+K の一覧に出る）。設定は /hangar/
+// - 初回の「この PC の確認」に問題があれば上に帯
 // 文と一覧はアプリがこのスクリプトの data-* に入れる。
 (function () {
   "use strict";
@@ -9,6 +12,7 @@
   if (!me) return;
   var sites = JSON.parse(me.getAttribute("data-sites") || "[]");
   var words = JSON.parse(me.getAttribute("data-words") || "{}");
+  var marks = JSON.parse(me.getAttribute("data-bookmarks") || "[]");
   var here = location.pathname;
   var onVal = here === "/val" || here.indexOf("/val/") === 0;
 
@@ -57,13 +61,18 @@
         li.classList.toggle("on", n === chosen);
       });
     }
-    sites.forEach(function (site, n) {
+    var extra = marks
+      .map(function (mark) {
+        return { path: mark.page, name: "☆ " + mark.title, also: mark.page };
+      })
+      .concat([{ path: "/hangar/", name: words.settings || "", also: "settings hangar" }]);
+    sites.concat(extra).forEach(function (site, n) {
       var li = document.createElement("li");
       var a = document.createElement("a");
       a.href = site.path;
       a.textContent = site.name;
       var key = document.createElement("kbd");
-      key.textContent = "Alt+" + (n + 1);
+      key.textContent = n < sites.length ? "Alt+" + (n + 1) : "";
       li.append(a, key);
       li.setAttribute("data-find", (site.name + " " + (site.also || "")).toLowerCase());
       list.append(li);
@@ -102,6 +111,64 @@
         palette();
       }
     });
+
+  // --- ウィンドウとブックマーク（homepage/hangar.py の API） -------------------------
+  function post(what, body) {
+    return fetch("/hangar/api/" + what, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+  function note(text) {
+    var box = document.createElement("div");
+    box.className = "hangar-note";
+    box.setAttribute("role", "status");
+    box.textContent = text;
+    document.body.append(box);
+    setTimeout(function () {
+      box.remove();
+    }, 2500);
+  }
+  function inApp(link) {
+    return link && link.origin === location.origin && !link.hasAttribute("download") && link.target !== "_blank";
+  }
+  document.addEventListener("keydown", function (event) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    var key = event.key.toLowerCase();
+    if (key === "n" && !event.shiftKey) {
+      event.preventDefault();
+      post("window", { page: location.pathname + location.search });
+    } else if (key === "m" && event.shiftKey) {
+      event.preventDefault();
+      post("window", { page: "/hangar/mini", mini: true });
+    } else if (key === "d" && !event.shiftKey) {
+      event.preventDefault();
+      var title = document.title.split(" – ")[0].split(" | ")[0];
+      post("bookmark", { title: title, page: location.pathname + location.search }).then(function (answer) {
+        if (answer.ok) note(words.bookmarked || "");
+      });
+    }
+  });
+  function open(event) {
+    var link = event.target.closest && event.target.closest("a[href]");
+    if (!inApp(link)) return;
+    if (event.type === "auxclick" ? event.button !== 1 : !(event.ctrlKey || event.shiftKey)) return;
+    event.preventDefault();
+    post("window", { page: link.pathname + link.search });
+  }
+  document.addEventListener("click", open, true);
+  document.addEventListener("auxclick", open, true);
+
+  // --- 初回の確認の帯 --------------------------------------------------------------
+  var problems = Number(me.getAttribute("data-problems") || 0);
+  if (problems && here.indexOf("/hangar/") !== 0) {
+    var warn = document.createElement("a");
+    warn.className = "hangar-update";
+    warn.href = "/hangar/";
+    warn.textContent = (words.problems || "").replace("{n}", problems);
+    document.body.prepend(warn);
+  }
 
   // --- 新しい版の帯 --------------------------------------------------------------
   var update = me.getAttribute("data-update");

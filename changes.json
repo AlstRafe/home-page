@@ -2,6 +2,36 @@
   "changes": [
     {
       "day": "2026-12-17",
+      "pr": [74],
+      "kind": "new",
+      "app": true,
+      "ja": "PC アプリに設定のページ（Ctrl+K →「PC アプリの設定」）を足しました。初めての起動でこの PC を自動で確かめ、困ったときはレポートをコピー・保存できます。Windows の起動時に開く、通知の種類ごとのオン・オフ、ブックマーク（Ctrl+D）、設定のバックアップと復元もここです。",
+      "ko": "PC 앱에 설정 페이지(Ctrl+K →「PC 앱 설정」)를 추가했습니다. 처음 실행할 때 이 PC를 자동으로 확인하고, 문제가 있을 때는 보고서를 복사·저장할 수 있습니다. Windows 시작 시 열기, 알림 종류별 켜기·끄기, 북마크(Ctrl+D), 설정 백업과 복원도 여기에 있습니다.",
+      "en-GB": "The PC app has a settings page (Ctrl+K → “PC app settings”). It checks this PC on the first start, and lets you copy or save a report when something goes wrong. Opening with Windows, each kind of notification, bookmarks (Ctrl+D) and backing up or restoring your settings are there too.",
+      "zh-TW": "PC 應用程式新增設定頁面（Ctrl+K →「PC 應用程式設定」）。第一次啟動時會自動檢查這台 PC，遇到問題時可以複製或儲存報告。Windows 啟動時開啟、各種通知的開關、書籤（Ctrl+D）以及設定的備份與還原也都在這裡。"
+    },
+    {
+      "day": "2026-12-17",
+      "pr": [74],
+      "kind": "new",
+      "app": true,
+      "ja": "PC アプリで新しいウィンドウ（Ctrl+N、リンクは Ctrl か中ボタンのクリック）と、いつも手前の小さなミニウィンドウ（Ctrl+Shift+M）を開けるようにしました。ミニウィンドウはゲームが前面の間はそのモニターから消えます。通知領域のアイコンとタスクバーの右クリックから各サイトへ移れます。",
+      "ko": "PC 앱에서 새 창(Ctrl+N, 링크는 Ctrl 또는 가운데 버튼 클릭)과 항상 위에 있는 작은 미니 창(Ctrl+Shift+M)을 열 수 있습니다. 미니 창은 게임이 앞에 있는 동안 그 모니터에서 사라집니다. 알림 영역 아이콘과 작업 표시줄 오른쪽 클릭에서 각 사이트로 이동할 수 있습니다.",
+      "en-GB": "The PC app can open a new window (Ctrl+N, or Ctrl-click or middle-click a link) and a small mini window that stays on top (Ctrl+Shift+M). The mini window leaves the game's monitor while the game is in front. The notification-area icon and the taskbar's right-click menu now go to each site.",
+      "zh-TW": "PC 應用程式可以開啟新視窗（Ctrl+N，連結可按住 Ctrl 或用中鍵點），以及一直在最上層的迷你視窗（Ctrl+Shift+M）。遊戲在前景時，迷你視窗會從該螢幕消失。通知區域的圖示與工作列的右鍵選單可直接前往各網站。"
+    },
+    {
+      "day": "2026-12-17",
+      "pr": [74],
+      "kind": "better",
+      "app": true,
+      "ja": "PC アプリの更新は、変わったファイルだけをダウンロードするようにしました（前は毎回 zip 全部の約 30 MB）。",
+      "ko": "PC 앱 업데이트는 바뀐 파일만 내려받습니다(전에는 매번 zip 전체 약 30 MB).",
+      "en-GB": "PC app updates now download only the files that changed (it was the whole zip, about 30 MB, every time).",
+      "zh-TW": "PC 應用程式的更新改為只下載有變更的檔案（以前每次都要下載整個約 30 MB 的 zip）。"
+    },
+    {
+      "day": "2026-12-17",
       "pr": [73],
       "kind": "new",
       "ja": "PC アプリで、どのサイトのページからも Alt+1〜5 でサイトを移れ、Ctrl+K でサイトを選べるようにしました。新しいバージョンがあるときは、どのページにも上に知らせが出て、そこから更新できます。",

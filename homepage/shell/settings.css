@@ -1,0 +1,183 @@
+/* Hangar の設定ページとミニウィンドウ（homepage/hangar.py）。サイトと同じ地の色・文字・青いリンク。 */
+:root {
+  color-scheme: light dark;
+  --ink: #1c1c1e;
+  --soft: #5f6368;
+  --paper: #fbfbfa;
+  --alt: #f1f1ef;
+  --line: #dcdcd8;
+  --link: #1f5fd1;
+  --ok: #1d7a3a;
+  --warn: #9a6200;
+  --bad: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ececec;
+    --soft: #a8abb0;
+    --paper: #0f0f10;
+    --alt: #1a1a1c;
+    --line: #2e2e31;
+    --link: #8fb6ff;
+    --ok: #6fd08c;
+    --warn: #f0b25a;
+    --bad: #ff8a80;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    16px/1.7 system-ui,
+    "Segoe UI",
+    "Yu Gothic UI",
+    "Malgun Gothic",
+    "Microsoft JhengHei UI",
+    sans-serif;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+a,
+.more {
+  color: var(--link);
+}
+.top {
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.top a {
+  text-decoration: none;
+}
+.wrap {
+  max-width: 46rem;
+  padding: 0 1.5rem 4rem;
+}
+h1 {
+  margin: 2rem 0 1rem;
+  font-size: 1.9rem;
+  line-height: 1.3;
+}
+section {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--line);
+}
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+p {
+  margin: 0.5rem 0;
+}
+.hint {
+  color: var(--soft);
+  font-size: 0.92rem;
+}
+.list,
+.checks {
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.4rem;
+}
+.checks li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(9rem, max-content) 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.checks .state::before {
+  content: "●";
+}
+.checks .ok .state {
+  color: var(--ok);
+}
+.checks .warn .state {
+  color: var(--warn);
+}
+.checks .bad .state {
+  color: var(--bad);
+}
+.checks .info .state {
+  color: var(--soft);
+}
+.checks .value {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.button {
+  display: inline-block;
+  padding: 0.45rem 0.9rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--link);
+  color: var(--paper);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.more {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+kbd {
+  margin-left: 0.35rem;
+  font:
+    0.8rem ui-monospace,
+    Consolas,
+    monospace;
+  opacity: 0.8;
+}
+.file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.file:focus-within {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  align-items: baseline;
+}
+/* ミニウィンドウ: 小さな窓に 3 行 */
+.mini {
+  padding: 0.75rem 1rem;
+  font-size: 0.92rem;
+}
+.mini .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  align-items: baseline;
+  margin: 0 0 0.4rem;
+}
+.mini .row span {
+  flex: 1;
+  min-width: 8rem;
+}
+@media (max-width: 34rem) {
+  .checks li {
+    grid-template-columns: 1.5rem 1fr;
+  }
+  .checks .said {
+    grid-column: 2;
+  }
+}
