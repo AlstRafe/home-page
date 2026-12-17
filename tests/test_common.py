@@ -1,0 +1,358 @@
+"""全サイト共通の部品（homepage/common.py・ogcard.py・push.py）: ページへの足し方、CSP、共有カード、設定ページ、通知。"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import io
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from test_homepage import PUBLIC, call  # noqa: E402
+
+import homepage  # noqa: E402
+from homepage import common, notes, ogcard, push  # noqa: E402
+
+try:
+    from cryptography.hazmat.primitives.asymmetric import ec  # noqa: F401
+
+    HAS_CRYPTO = True
+except Exception:
+    HAS_CRYPTO = False
+
+PAGE = (
+    "<!doctype html><html lang=ja><head><title>エージェント · VAL Tracker</title>"
+    '<meta property="og:image" content="/val/static/og.png"><meta name="twitter:card" content="summary">'
+    "</head><body>中身</body></html>"
+)
+CSP = "default-src 'none'; script-src 'sha256-abc'; style-src 'self'; img-src 'self'"
+
+
+def site(body: str = PAGE, kind: str = "text/html; charset=utf-8", status: str = "200 OK", extra=()):
+    def app(environ, start_response):
+        data = body.encode()
+        start_response(
+            status,
+            [("Content-Type", kind), ("Content-Length", str(len(data))), ("Content-Security-Policy", CSP), *extra],
+        )
+        return [data]
+
+    return app
+
+
+def page(app, path="/val/agents", **headers):
+    return call(app, path, host=PUBLIC, raw=True, HTTP_SEC_FETCH_DEST="document", **headers)
+
+
+class LayerTests(unittest.TestCase):
+    def test_adds_the_parts_once_before_head_ends(self):
+        layer = common.Layer(site())
+        status, headers, body = page(layer)
+        self.assertEqual(status, 200)
+        text = body.decode()
+        self.assertEqual(text.count("/_common/common.js"), 1)
+        self.assertLess(text.index("/_common/early.js"), text.index("</head>"))
+        self.assertEqual(int(headers["Content-Length"]), len(body))
+
+        # the main server's layer gets the page from a site's process with the parts already in
+        def done(environ, start_response):
+            start_response("200 OK", [("Content-Type", "text/html")])
+            return [body]
+
+        _, _, twice = page(common.Layer(done))
+        self.assertEqual(twice.decode().count("/_common/common.js"), 1)
+
+    def test_csp_lets_the_parts_in(self):
+        _, headers, _ = page(common.Layer(site()))
+        policy = headers["Content-Security-Policy"]
+        self.assertIn("script-src 'self' 'sha256-abc'", policy)
+        self.assertIn("connect-src 'self'", policy)
+        self.assertIn("worker-src 'self'", policy)
+        self.assertEqual(common.widen("default-src 'self'"), "default-src 'self'")
+        self.assertEqual(
+            common.widen("default-src 'none'; connect-src 'none'"),
+            "default-src 'none'; connect-src 'self'"
+            + "; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'",
+        )
+
+    def test_leaves_other_answers_alone(self):
+        for app, headers in (
+            (site(kind="application/json"), {}),
+            (site(status="304 Not Modified"), {}),
+            (site(), {"HTTP_SEC_FETCH_DEST": "image"}),
+            (site(extra=[("Content-Encoding", "gzip")]), {}),
+        ):
+            got = call(
+                common.Layer(app), "/val/x", host=PUBLIC, raw=True, **{"HTTP_SEC_FETCH_DEST": "document", **headers}
+            )
+            self.assertNotIn(b"/_common/", got[2])
+
+    def test_compresses_when_the_browser_takes_it(self):
+        big = PAGE.replace("中身", "中身" * 2000)
+        _, headers, body = page(common.Layer(site(big)), HTTP_ACCEPT_ENCODING="gzip")
+        self.assertEqual(headers.get("Content-Encoding"), "gzip")
+        self.assertIn(b"/_common/common.js", gzip.decompress(body))
+
+    def test_serves_its_files(self):
+        layer = common.Layer(site())
+        for path in common.FILES:
+            status, headers, body = call(layer, path, raw=True)
+            self.assertEqual(status, 200, path)
+            self.assertTrue(body)
+        _, headers, _ = call(layer, "/sw.js", raw=True)
+        self.assertEqual(headers["Service-Worker-Allowed"], "/")
+        self.assertEqual(headers["Cache-Control"], "no-cache")  # a new worker must be found at once
+        current = common.asset("common.js").partition("?")[2]
+        _, headers, _ = call(layer, "/_common/common.js?" + current, raw=True)
+        self.assertIn("immutable", headers["Cache-Control"])
+
+
+@unittest.skipUnless(ogcard.ready(), "Pillow か CJK フォントが無い")
+class CardTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        patches = [
+            mock.patch.object(ogcard, "CACHE", self.tmp / "og"),
+            mock.patch.object(ogcard, "KEY", self.tmp / "common.key"),
+            mock.patch.object(ogcard, "FOLDER", self.tmp),
+            mock.patch.object(ogcard, "_key", None),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_a_page_gets_a_card_of_its_title(self):
+        layer = common.Layer(site())
+        _, _, body = page(layer)
+        text = body.decode()
+        self.assertIn('content="summary_large_image"', text)
+        self.assertEqual(text.count('property="og:image"'), 1)
+        url = text.split('property="og:image" content="')[1].split('"')[0].replace("&amp;", "&")
+        self.assertTrue(url.startswith(f"http://{PUBLIC}/_common/og.png?"))  # https behind Caddy (server.Public)
+        target = url.removeprefix(f"http://{PUBLIC}")
+        status, headers, png = call(layer, target, host=PUBLIC, raw=True)
+        self.assertEqual((status, headers["Content-Type"]), (200, "image/png"))
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(call(layer, target.replace("k=", "k=0"), host=PUBLIC)[0], 404)  # a signature that fails
+        self.assertEqual(call(layer, target, host="evil.example")[0], 404)  # another name on the picture
+
+    def test_a_site_top_keeps_its_own_picture(self):
+        _, _, body = page(common.Layer(site()), path="/val/")
+        self.assertIn(b'content="/val/static/og.png"', body)
+
+    def test_title_and_site_name(self):
+        self.assertEqual(ogcard.split_title("エージェント · VAL Tracker"), ("エージェント", "VAL Tracker"))
+        self.assertEqual(
+            ogcard.split_title("CoreLab | インフラ運用トレーニングゲーム"),
+            ("CoreLab", "インフラ運用トレーニングゲーム"),
+        )
+        self.assertEqual(ogcard.split_title("NewsBridge"), ("NewsBridge", ""))
+
+    def test_long_titles_wrap_between_phrases(self):
+        from PIL import ImageFont
+
+        font = ImageFont.truetype(ogcard.fonts()[0], 64)
+        rows = ogcard.wrap(
+            "Kubernetes の Pod が CrashLoopBackOff を繰り返すとき、ログ・イベントのどこから見ればよいか", font, 1024, 3
+        )
+        self.assertLessEqual(len(rows), 3)
+        self.assertTrue(all(font.getlength(row) <= 1024 + 64 for row in rows))
+        self.assertFalse(any(row.startswith(("、", "。", "）")) for row in rows))
+        many = ogcard.wrap("あ" * 400, font, 1024, 3)
+        self.assertEqual(len(many), 3)
+        self.assertTrue(many[-1].endswith("…"))
+
+
+class PortalPartsTests(unittest.TestCase):
+    def setUp(self):
+        self.portal = homepage.build(visitor_hosts=lambda host: host == PUBLIC)
+
+    def test_sites_for_the_search(self):
+        status, _, body = call(self.portal, "/_common/sites.json", host=PUBLIC)
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        mounts = [item["mount"] for item in data["sites"]]
+        self.assertEqual(len(mounts), len(set(mounts)))
+        for item in data["sites"]:
+            self.assertTrue(item["name"])
+            for _, path in item["links"]:
+                self.assertTrue(path.startswith(item["mount"] + "/"), path)
+        self.assertIn("/settings", [path for _, path in data["pages"]])
+
+    def test_settings_page(self):
+        status, _, body = call(self.portal, "/settings", host=PUBLIC)
+        self.assertEqual(status, 200)
+        for part in ('name="text-size"', 'name="theme"', 'id="common-recent"', 'id="common-offline-clear"'):
+            self.assertIn(part, body)
+        self.assertIn('id="common-settings"', body)
+
+    def test_the_owner_addresses_stay_out_of_reach_of_sites(self):
+        for path in ("/settings", "/push/key", "/_common/sites.json"):
+            self.assertIn(path, homepage.OWN)
+
+
+@unittest.skipUnless(HAS_CRYPTO, "cryptography が無い")
+class PushTests(unittest.TestCase):
+    ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        for name, value in (
+            ("FOLDER", self.tmp),
+            ("VAPID", self.tmp / "vapid.pem"),
+            ("SUBSCRIPTIONS", self.tmp / "subs.json"),
+            ("SEEN", self.tmp / "seen.json"),
+        ):
+            patch = mock.patch.object(push, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        self.browser = ec.generate_private_key(ec.SECP256R1())
+        self.auth = b"0123456789abcdef"
+        self.keys = {
+            "p256dh": push._b64(push._point(self.browser.public_key())),
+            "auth": push._b64(self.auth),
+        }
+        self.portal = homepage.build(visitor_hosts=lambda host: host == PUBLIC)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def decrypt(self, body: bytes) -> bytes:
+        """The browser's side of RFC 8291."""
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+        salt, size, server = body[:16], body[20], body[21 : 21 + body[20]]
+        sealed = body[21 + size :]
+        shared = self.browser.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), server))
+        mine = push._point(self.browser.public_key())
+        ikm = HKDF(hashes.SHA256(), 32, self.auth, b"WebPush: info\0" + mine + server).derive(shared)
+        cek = HKDF(hashes.SHA256(), 16, salt, b"Content-Encoding: aes128gcm\0").derive(ikm)
+        nonce = HKDF(hashes.SHA256(), 12, salt, b"Content-Encoding: nonce\0").derive(ikm)
+        plain = AESGCM(cek).decrypt(nonce, sealed, None)
+        self.assertEqual(plain[-1:], b"\x02")
+        return plain[:-1]
+
+    def test_the_message_is_what_the_browser_can_read(self):
+        sealed = push.encrypt(b'{"title":"x"}', self.keys["p256dh"], self.keys["auth"])
+        self.assertEqual(self.decrypt(sealed), b'{"title":"x"}')
+
+    def test_vapid_token_is_signed_by_the_public_key(self):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+        header = push._vapid_header(self.ENDPOINT)
+        token = header.split("t=")[1].split(",")[0]
+        head, body, signature = token.split(".")
+        claims = json.loads(push._unb64(body))
+        self.assertEqual(claims["aud"], "https://fcm.googleapis.com")
+        raw = push._unb64(signature)
+        key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), push._unb64(push.public_key()))
+        key.verify(
+            encode_dss_signature(int.from_bytes(raw[:32]), int.from_bytes(raw[32:])),
+            f"{head}.{body}".encode(),
+            ec.ECDSA(hashes.SHA256()),
+        )
+
+    def subscribe(self, endpoint=ENDPOINT, sites=("/infra",), **headers):
+        body = json.dumps(
+            {"subscription": {"endpoint": endpoint, "keys": self.keys}, "sites": list(sites), "lang": "ko"}
+        )
+        return call(
+            self.portal,
+            "/push/subscribe",
+            method="POST",
+            host=PUBLIC,
+            CONTENT_TYPE="application/json",
+            CONTENT_LENGTH=str(len(body)),
+            **{"wsgi.input": io.BytesIO(body.encode()), "HTTP_SEC_FETCH_SITE": "same-origin", **headers},
+        )
+
+    def test_subscribing(self):
+        self.assertEqual(call(self.portal, "/push/key", host=PUBLIC)[0], 200)
+        self.assertEqual(self.subscribe()[0], 200)
+        self.assertEqual(push.subscriptions()[self.ENDPOINT]["sites"], ["/infra"])
+        self.assertEqual(push.subscriptions()[self.ENDPOINT]["lang"], "ko")
+        # not to any server: only the browsers' push services
+        for endpoint in (
+            "https://evil.example/x",
+            "http://fcm.googleapis.com/x",
+            "https://fcm.googleapis.com.evil.example/",
+        ):
+            self.assertEqual(self.subscribe(endpoint=endpoint)[0], 400, endpoint)
+        self.assertEqual(self.subscribe(sites=("/nope",))[0], 400)
+        self.assertEqual(self.subscribe(HTTP_SEC_FETCH_SITE="cross-site")[0], 400)
+        self.assertEqual(call(self.portal, "/push/subscribe", host=PUBLIC)[0], 405)
+
+    def test_new_release_note_lines_reach_who_chose_that_site(self):
+        self.assertEqual(self.subscribe()[0], 200)
+        val = notes.Source("/infra", lambda lang: "CoreLab", None)
+        line = {
+            "day": date(2026, 12, 17),
+            "kind": "new",
+            "pr": [1],
+            "texts": {"ja": "足しました", "ko": "추가했습니다"},
+            "source": val,
+        }
+        self.assertEqual(push.news([line]), {})  # the first look only remembers
+        newer = dict(line, texts={"ja": "直しました", "ko": "고쳤습니다"})
+        fresh = push.news([line, newer])
+        self.assertEqual(list(fresh), ["/infra"])
+        sent = []
+        self.assertEqual(push.announce(fresh, lambda endpoint, entry, message: sent.append(message) or 201), 1)
+        self.assertEqual(sent[0]["body"], "고쳤습니다")
+        self.assertEqual(sent[0]["url"], "/changes?site=/infra")
+        self.assertEqual(push.news([line, newer]), {})
+        # a device that is gone (410) is forgotten
+        push.announce(fresh, lambda *args: 410)
+        self.assertEqual(push.subscriptions(), {})
+
+    def test_sending_posts_an_encrypted_body(self):
+        self.assertEqual(self.subscribe()[0], 200)
+        seen = {}
+
+        class Answer:
+            status = 201
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def opener(request, timeout):
+            seen["request"] = request
+            return Answer()
+
+        entry = push.subscriptions()[self.ENDPOINT]
+        self.assertEqual(push.send(self.ENDPOINT, entry, {"title": "テスト"}, opener=opener), 201)
+        request = seen["request"]
+        self.assertEqual(request.get_header("Content-encoding"), "aes128gcm")
+        self.assertTrue(request.get_header("Authorization").startswith("vapid t="))
+        self.assertEqual(json.loads(self.decrypt(request.data)), {"title": "テスト"})
+
+
+class KeyTests(unittest.TestCase):
+    def test_base64url(self):
+        self.assertEqual(push._unb64(push._b64(b"\xff\xfe")), b"\xff\xfe")
+        self.assertNotIn("=", push._b64(base64.b64decode("AAAA")))
+
+
+if __name__ == "__main__":
+    unittest.main()
