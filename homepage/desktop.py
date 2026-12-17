@@ -10,19 +10,23 @@ site list (this package) on 127.0.0.1 in an app window, with:
 - Y2 Converter at /y2: converts here, for the PC's owner (no visitor limits), files in the app's data folder.
   Its ffmpeg and yt-dlp run as children of the app, so they too give way to a game (below-normal priority).
 - CoreLab at /infra: the same files as the site (the build puts the Infra Game folder next to sites.toml).
-- NewsBridge at /news: the public site (its collector and article store live on the VM), opened in the window.
+- NewsBridge at /news: the public site (its collector and article store live on the VM), relayed through the
+  app (``Relayed``), so the window stays on the app: its language, the way back to the site list, Back.
 
 Data: %LOCALAPPDATA%\\Hangar (HANGAR_HOME elsewhere): VAL Tracker in ``val``, Y2 Converter's files in ``y2``.
 """
 
 from __future__ import annotations
 
+import http.client
 import os
 import shutil
 import sys
+import threading
+from http.cookies import SimpleCookie
 from pathlib import Path
 
-from homepage import App, build
+from homepage import App, build, i18n
 
 NAME = "Hangar"
 #: The public site: where the app asks for its newest build and release notes, and where NewsBridge is.
@@ -75,18 +79,161 @@ def _own_folders() -> None:
     y2_web.ROOT = built / "y2-converter"
 
 
-class Elsewhere:
-    """A site that lives only on the public server (NewsBridge): its address there, path and query kept."""
+#: Request headers the relay passes on (the window's own; never the app's other cookies or its Host).
+PASSED = (
+    "HTTP_ACCEPT",
+    "HTTP_ACCEPT_LANGUAGE",
+    "HTTP_ACCEPT_ENCODING",
+    "HTTP_USER_AGENT",
+    "CONTENT_TYPE",
+    "HTTP_IF_NONE_MATCH",
+    "HTTP_IF_MODIFIED_SINCE",
+    "HTTP_RANGE",
+)
+#: The only cookies NewsBridge reads (the language and a visitor's topics): VAL Tracker's session stays here.
+COOKIES = (i18n.COOKIE, "newsbridge-topics")
+#: Answer headers that belong to one connection or to the public name, not to the app's window.
+DROPPED = {"connection", "keep-alive", "transfer-encoding", "strict-transport-security", "alt-svc", "set-cookie"}
+OFFLINE = {
+    "ja": (
+        "NewsBridge を開けません",
+        "NewsBridge はインターネットの上の公開サイトから読みます。回線を確かめて、もう一度開いてください。",
+        "もう一度",
+        "サイト一覧",
+    ),
+    "ko": (
+        "NewsBridge를 열 수 없습니다",
+        "NewsBridge는 인터넷의 공개 사이트에서 읽어 옵니다. 연결을 확인하고 다시 열어 주세요.",
+        "다시 시도",
+        "사이트 목록",
+    ),
+    "en-GB": (
+        "NewsBridge can't be opened",
+        "NewsBridge is read from the public site on the internet. Check your connection and open it again.",
+        "Try again",
+        "Site list",
+    ),
+    "zh-TW": (
+        "無法開啟 NewsBridge",
+        "NewsBridge 從網際網路上的公開網站讀取。請確認連線後再開啟一次。",
+        "再試一次",
+        "網站列表",
+    ),
+}
 
-    def __init__(self, base: str):
-        self.base = base.rstrip("/")
+
+class Relayed:
+    """A site that lives only on the public server (NewsBridge), served through the app: the window asks the app,
+    the app asks the public site over one kept-alive connection per thread. Its links are under its mount, so the
+    reader stays in the app (the site list, Back, the language chosen here). Only NewsBridge's own cookies travel;
+    cookies it sets come back for this address. When the internet is away, a page says so in the reader's language."""
+
+    def __init__(self, base: str, timeout: float = 20):
+        scheme, _, rest = base.rstrip("/").partition("://")
+        self.host = rest
+        self.secure = scheme == "https"
+        self.timeout = timeout
+        self.local = threading.local()
+
+    def _connection(self, fresh: bool = False) -> http.client.HTTPConnection:
+        kept = getattr(self.local, "connection", None)
+        if kept is None or fresh:
+            if kept is not None:
+                kept.close()
+            kind = http.client.HTTPSConnection if self.secure else http.client.HTTPConnection
+            kept = self.local.connection = kind(self.host, timeout=self.timeout)
+        return kept
+
+    def _ask(self, method: str, target: str, body: bytes, headers: dict) -> http.client.HTTPResponse:
+        for attempt in (0, 1):  # a kept connection the server has closed fails once: ask again on a new one
+            connection = self._connection(fresh=attempt == 1)
+            try:
+                connection.request(method, target, body=body or None, headers=headers)
+                return connection.getresponse()
+            except http.client.HTTPException, OSError:
+                connection.close()
+                self.local.connection = None
+                if attempt:
+                    raise
+        raise OSError("unreachable")
 
     def __call__(self, environ, start_response):
         path = environ.get("SCRIPT_NAME", "") + (environ.get("PATH_INFO", "") or "/")
         query = environ.get("QUERY_STRING", "")
-        target = self.base + path + (f"?{query}" if query else "")
-        start_response("302 Found", [("Location", target), ("Cache-Control", "no-store"), ("Content-Length", "0")])
-        return [b""]
+        target = path + (f"?{query}" if query else "")
+        headers = {
+            key[5:].replace("_", "-").title() if key.startswith("HTTP_") else "Content-Type": environ[key]
+            for key in PASSED
+            if environ.get(key)
+        }
+        jar = SimpleCookie()
+        try:
+            jar.load(environ.get("HTTP_COOKIE", ""))
+        except Exception:  # a cookie the parser refuses: NewsBridge's own come along without it
+            jar = SimpleCookie()
+        kept = "; ".join(f"{name}={jar[name].coded_value}" for name in COOKIES if name in jar)
+        if kept:
+            headers["Cookie"] = kept
+        headers["Host"] = self.host
+        try:
+            length = int(environ.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            length = 0
+        body = environ["wsgi.input"].read(length) if length > 0 else b""
+        method = environ.get("REQUEST_METHOD", "GET")
+        try:
+            answer = self._ask(method, target, body, headers)
+            content = answer.read()
+        except http.client.HTTPException, OSError:
+            return self._offline(environ, start_response)
+        out = []
+        for name, value in answer.getheaders():
+            low = name.lower()
+            if low in DROPPED:
+                continue
+            if low == "location":
+                value = self._local(value)
+            out.append((name, value))
+        for value in answer.headers.get_all("Set-Cookie") or ():
+            out.append(("Set-Cookie", self._cookie(value)))
+        start_response(f"{answer.status} {answer.reason}", out)
+        return [] if method == "HEAD" else [content]
+
+    def _local(self, location: str) -> str:
+        """A redirect to the public name stays in the app."""
+        for scheme in ("https://", "http://"):
+            if location.startswith(scheme + self.host):
+                return location[len(scheme + self.host) :] or "/"
+        return location
+
+    @staticmethod
+    def _cookie(value: str) -> str:
+        """A cookie for the public name, for this address instead (no Domain)."""
+        parts = [part for part in value.split(";") if not part.strip().lower().startswith("domain=")]
+        return ";".join(parts)
+
+    def _offline(self, environ, start_response):
+        lang = i18n.chosen(environ)
+        title, words, again, home = OFFLINE.get(lang, OFFLINE["ja"])
+        from html import escape
+
+        here = escape(environ.get("SCRIPT_NAME", "") + (environ.get("PATH_INFO", "") or "/"))
+        page = (
+            f'<!doctype html><html lang="{lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            f"<title>{title}</title><style>body{{font:16px/1.7 system-ui,sans-serif;max-width:36rem;margin:12vh auto;"
+            f"padding:0 1.5rem;color:#1c1c1e;background:#fbfbfa}}@media(prefers-color-scheme:dark){{body{{color:#ececec;"
+            f"background:#0f0f10}}a{{color:#9ec1ff}}}}</style><h1>{title}</h1><p>{words}</p>"
+            f'<p><a href="{here}">{again}</a> · <a href="/">{home}</a></p></html>'
+        ).encode()
+        start_response(
+            "502 Bad Gateway",
+            [
+                ("Content-Type", "text/html; charset=utf-8"),
+                ("Cache-Control", "no-store"),
+                ("Content-Length", str(len(page))),
+            ],
+        )
+        return [page]
 
 
 class Served:
@@ -109,7 +256,7 @@ def apps(folder: Path, val) -> list[App]:
     return [
         App("/val", "/val", val, "VAL Tracker"),
         App("/y2", "/y2", y2_app(mount="/y2", work=folder / "y2", mode="pc"), Y2_NAME),
-        App("/news", "/news", Elsewhere(PUBLIC), "NewsBridge"),
+        App("/news", "/news", Relayed(PUBLIC), "NewsBridge"),
     ]
 
 
