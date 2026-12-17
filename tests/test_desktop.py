@@ -256,6 +256,16 @@ class AppTests(unittest.TestCase):
         ):
             self.assertEqual(call(self.app, "/news/")[0], 204)  # through the app, not a jump to the public site
 
+    def test_a_finished_conversion_is_a_notification(self):
+        from types import SimpleNamespace
+
+        said = []
+        done = SimpleNamespace(status="done", file=Path("Song.mp3"), title="Song")
+        failed = SimpleNamespace(status="error", file=None, title="Song")
+        desktop.y2_done(done, lambda *words: said.append(words) or "", "en-GB")
+        desktop.y2_done(failed, lambda *words: said.append(words) or "", "ja")
+        self.assertEqual(said, [("Conversion finished", "Song.mp3", "/y2/"), ("変換できませんでした", "Song", "/y2/")])
+
     def test_the_owner_is_never_a_visitor(self):
         status, _, body = call(self.app, "/y2/")
         self.assertEqual(status, 200)

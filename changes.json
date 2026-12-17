@@ -2,6 +2,15 @@
   "changes": [
     {
       "day": "2026-12-17",
+      "pr": [72],
+      "kind": "new",
+      "ja": "PC アプリで、ほかのアプリを使っている間に Y2 Converter の変換が終わると Windows の通知で知らせます。押すとアプリに戻ります（ゲームが前面のときは出しません）。",
+      "ko": "PC 앱에서 다른 앱을 쓰는 동안 Y2 Converter의 변환이 끝나면 Windows 알림으로 알려 줍니다. 누르면 앱으로 돌아옵니다(게임이 앞에 있을 때는 띄우지 않습니다).",
+      "en-GB": "In the PC app, a Windows notification now tells you when a Y2 Converter conversion finishes while you are in another app; selecting it brings the app back (never while a game is in front).",
+      "zh-TW": "在 PC 應用程式中，使用其他應用程式時 Y2 Converter 轉換完成，會以 Windows 通知告知，點選即可回到應用程式（遊戲在前景時不顯示）。"
+    },
+    {
+      "day": "2026-12-17",
       "pr": [71],
       "kind": "better",
       "ja": "PC アプリの中で NewsBridge を開いても、アプリの外（公開サイト）に移らなくなりました。アプリで選んだ言語のまま読め、「サイト一覧」でアプリの一覧に戻れます。回線が無いときはそう出ます。",
