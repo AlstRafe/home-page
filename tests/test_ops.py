@@ -97,6 +97,33 @@ class OpsTests(unittest.TestCase):
             tally.add({"PATH_INFO": f"/scan{index}", "HTTP_USER_AGENT": ""}, 0.0)
         self.assertLessEqual(len(tally._rows), ops.TALLY_KEYS + 1)
 
+    def test_percentiles_statuses_and_errors(self):
+        tally = ops.Tally()
+        for index in range(100):
+            tally.add(
+                {"PATH_INFO": "/news/a", "HTTP_USER_AGENT": "Mozilla/5.0 Firefox"},
+                0.004 if index < 90 else 3.0,
+                "200 OK",
+            )
+        tally.add({"PATH_INFO": "/news/a", "HTTP_USER_AGENT": "Mozilla/5.0 Firefox"}, 0.1, "500 Internal Server Error")
+        report = tally.report()
+        detail = report["detail"]["person /news/a"]
+        self.assertEqual(detail["p50"], 0.005)
+        self.assertEqual(detail["p99"], 5.12)
+        self.assertEqual(detail["status"], {"2xx": 100, "5xx": 1})
+        self.assertEqual(report["people"]["count"], 101)
+        try:
+            raise KeyError("x")
+        except KeyError as exc:
+            with mock.patch("sys.stderr") as err:
+                tally.error({"PATH_INFO": "/val/p/x", "REQUEST_METHOD": "GET"}, exc)
+        line = json.loads(err.write.call_args_list[0].args[0])
+        self.assertEqual((line["event"], line["type"], line["path"]), ("error", "KeyError", "/val/p/x"))
+        errors = tally.report()["errors"]
+        self.assertEqual(errors["by_kind"], {"KeyError /val/p": 1})
+        self.assertIn("test_percentiles_statuses_and_errors", errors["last"][0]["where"])
+        self.assertEqual(ops.percentiles([0] * (len(ops.BUCKETS) + 1))["p95"], 0.0)
+
     def test_nothing_without_it(self):
         for header in ({}, {"HTTP_AUTHORIZATION": "Bearer wrong"}, {"HTTP_AUTHORIZATION": TOKEN}):
             self.assertEqual(call(self.portal, "/_ops", host=PUBLIC, **header)[0], 404)
@@ -116,6 +143,42 @@ class OpsTests(unittest.TestCase):
 
 
 class DiagTests(unittest.TestCase):
+    def test_budgets_need_two_runs_in_a_row(self):
+        def state(collected, cpu_ns, memory="100000000", available="500000 kB"):
+            return {
+                "collected": collected,
+                "memory": {"MemAvailable": available},
+                "disk_free_gb": 10,
+                "units": {"homepage-val.service": {"MemoryCurrent": memory, "MemoryHigh": str(400 * 2**20)}},
+                "system": {
+                    "unit_cpu": {"homepage-val.service": {"CPUUsageNSec": str(cpu_ns)}},
+                    "pressure": {"cpu": ["some avg10=1.00 avg60=1.00 avg300=55.00 total=1"]},
+                },
+            }
+
+        first = state("2026-12-17T10:00:00+0900", 0)
+        second = state("2026-12-17T10:05:00+0900", 60 * 10**9, memory=str(390 * 2**20), available="30000 kB")
+        alerts, strikes = diag.budgets(second, first)
+        self.assertEqual(alerts, [])  # once is no alert
+        second["budget_strikes"] = strikes
+        third = state("2026-12-17T10:10:00+0900", 120 * 10**9, memory=str(390 * 2**20), available="30000 kB")
+        alerts, _ = diag.budgets(third, second)
+        self.assertEqual(len(alerts), 4, alerts)
+        self.assertTrue(any("homepage-val.service の CPU 20%" in text for text in alerts))
+        self.assertEqual(diag.budgets(state("x", 0), {})[0], [])
+
+    def test_the_heartbeat_pings_and_says_fail_with_the_alerts(self):
+        url = Path(tempfile.mkdtemp()) / "heartbeat-url"
+        self.assertEqual(diag.heartbeat([], url), "off")
+        url.write_text("http://insecure\n")
+        self.assertEqual(diag.heartbeat([], url), "bad url")
+        url.write_text("https://hc-ping.com/abc\n")
+        answer = mock.MagicMock(status=200)
+        answer.__enter__.return_value = answer
+        with mock.patch.object(diag.urllib.request, "urlopen", return_value=answer) as opened:
+            self.assertEqual(diag.heartbeat(["CPU"], url), "200 fail")
+        self.assertEqual(opened.call_args.args[0].full_url, "https://hc-ping.com/abc/fail")
+
     def test_the_previous_boot_is_read_once_per_boot(self):
         kept = {"previous_boot": {"boot_id": "b1", "boots": ["kept"]}}
         with mock.patch.object(diag, "read", return_value="b1"), mock.patch.object(diag, "run") as run:

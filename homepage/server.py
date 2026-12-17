@@ -40,6 +40,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote
 
 from homepage import CONFIG, MOUNT, OWNER_KEY, PACKAGE, VISITOR_KEY, App, build, ops, owner_page, pages, split
+from homepage import owner as owner_history
 from homepage.owner import Owner, without_cookie
 
 RESTART_EXIT_CODE = 75
@@ -244,17 +245,24 @@ class Guard:
 
     def __call__(self, environ, start_response):
         began = time.monotonic()
+        seen = {"status": ""}
+
+        def start(status, headers, exc_info=None):
+            seen["status"] = status
+            return start_response(status, headers, exc_info)
+
         try:
-            return self.app(environ, start_response)
-        except Exception:
+            return self.app(environ, start)
+        except Exception as exc:
             address = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
             print(
                 f"{environ.get('REQUEST_METHOD', 'GET')} {address!r} で例外が起きました:", file=sys.stderr, flush=True
             )
             traceback.print_exc()
-            return pages.server_error(environ, start_response, "500", sys.exc_info())
+            ops.TALLY.error(environ, exc)
+            return pages.server_error(environ, start, "500", sys.exc_info())
         finally:
-            ops.TALLY.add(environ, time.monotonic() - began)
+            ops.TALLY.add(environ, time.monotonic() - began, seen["status"])
 
 
 class Public:
@@ -313,7 +321,13 @@ class Public:
         state = "in" if signed_in else "form" if owner else "off"
         method = environ.get("REQUEST_METHOD", "GET")
         if method in ("GET", "HEAD"):
-            return owner_page(environ, start_response, state)
+            shown = (
+                owner_history.history(path=self.owner.path.with_name(owner_history.HISTORY.name))
+                if signed_in and self.owner is not None
+                else ()
+            )
+            heartbeat = owner_heartbeat(self.owner.path.with_name("heartbeat-url")) if shown != () else None
+            return owner_page(environ, start_response, state, history=shown, heartbeat=heartbeat)
         if method != "POST":
             return _answer(start_response, "405 Method Not Allowed", [("Allow", "GET, HEAD, POST")])
         # Only this page may send it (a page elsewhere cannot sign a device in or out).
@@ -329,16 +343,49 @@ class Public:
         if not 0 <= length <= FORM_BYTES:
             return _answer(start_response, "413 Content Too Large")
         form = parse_qs(environ["wsgi.input"].read(length).decode("utf-8", "replace")) if length else {}
+        log = self.owner.path.with_name(owner_history.HISTORY.name) if self.owner is not None else None
         if form.get("do") == ["logout"]:
+            if signed_in and log is not None:
+                owner_history.record("logout", environ, log)
             return _answer(start_response, "303 See Other", [("Location", "/owner"), Owner.forget()])
         if form.get("do") == ["ops-token"] and signed_in:  # 保守用の合言葉（homepage/ops.py）: 1 度だけ見せる
-            return owner_page(environ, start_response, "in", token=ops.new_token())
+            owner_history.record("ops-token", environ, log)
+            return owner_page(
+                environ, start_response, "in", token=ops.new_token(), history=owner_history.history(path=log)
+            )
+        if form.get("do") == ["heartbeat"] and signed_in and self.owner is not None:  # 死活通知の URL (deploy/diag.py)
+            url = (form.get("url") or [""])[0].strip()
+            target = self.owner.path.with_name("heartbeat-url")
+            if url and not (url.startswith("https://") and len(url) <= 300 and not any(c.isspace() for c in url)):
+                return _answer(start_response, "303 See Other", [("Location", "/owner?heartbeat=bad")])
+            if url:
+                target.write_text(url + "\n", encoding="utf-8")
+                target.chmod(0o600)
+            else:
+                target.unlink(missing_ok=True)
+            owner_history.record("heartbeat" if url else "heartbeat-off", environ, log)
+            return _answer(start_response, "303 See Other", [("Location", "/owner")])
         if owner is None:
             return owner_page(environ, start_response, "off", "off")
         result = owner.login((form.get("password") or [""])[0])
         if result != "ok":
+            owner_history.record(result, environ, log)  # "wrong" / "busy": 知らない試行も履歴に残る
             return owner_page(environ, start_response, "form", result)
+        owner_history.record("login", environ, log)
         return _answer(start_response, "303 See Other", [("Location", "/"), owner.cookie()])
+
+
+def owner_heartbeat(path: Path) -> dict:
+    """死活通知: the host of the saved URL ("" when none) and what diag.py's last ping got."""
+    try:
+        url = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        url = ""
+    try:
+        last = str(json.loads(ops.DIAG.read_text(encoding="utf-8")).get("heartbeat", ""))
+    except OSError, ValueError, AttributeError:
+        last = ""
+    return {"host": url.split("://", 1)[-1].split("/", 1)[0] if url else "", "last": last}
 
 
 def _answer(start_response, status: str, headers=()):

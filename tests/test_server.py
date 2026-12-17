@@ -391,6 +391,33 @@ class OwnerTests(unittest.TestCase):
         call(self.public, "/news/", host="haruxera", HTTP_COOKIE=cookie)
         self.assertEqual(self.seen[-1], (None, None, cookie))  # the owner's own names are left as they are
 
+    def test_the_owner_sees_the_history_of_sign_ins_and_sets_the_heartbeat(self):
+        owner.write("correct horse battery", self.file)
+        firefox = "Mozilla/5.0 (Windows NT 10.0) Gecko/20100101 Firefox/150.0"
+        self.post({"password": "nope nope nope"}, HTTP_X_FORWARDED_FOR="203.0.113.9", HTTP_USER_AGENT=firefox)
+        headers = self.post({"password": "correct horse battery"}, HTTP_X_FORWARDED_FOR="198.51.100.7")[1]
+        cookie = headers["Set-Cookie"].split(";", 1)[0]
+        history = owner.history(path=self.file.with_name("owner-history.jsonl"))
+        self.assertEqual([item["do"] for item in history], ["login", "wrong"])
+        self.assertEqual((history[1]["from"], history[1]["device"]), ("203.0.113.x", "Firefox / Windows"))
+        page = call(self.public, "/owner", host=self.PUBLIC, HTTP_COOKIE=cookie)[2]
+        self.assertIn("操作履歴", page)
+        self.assertIn("パスワード違い", page)
+        self.assertNotIn("操作履歴", call(self.public, "/owner", host=self.PUBLIC)[2])  # visitors see none of it
+        target = self.file.with_name("heartbeat-url")
+        self.assertEqual(self.post({"do": "heartbeat", "url": "https://hc-ping.com/abc"})[0], 401)  # not signed in
+        self.assertFalse(target.exists())
+        self.assertEqual(self.post({"do": "heartbeat", "url": "http://plain"}, HTTP_COOKIE=cookie)[0], 303)
+        self.assertFalse(target.exists())
+        self.post({"do": "heartbeat", "url": "https://hc-ping.com/abc"}, HTTP_COOKIE=cookie)
+        self.assertEqual(target.read_text().strip(), "https://hc-ping.com/abc")
+        self.assertIn("hc-ping.com", call(self.public, "/owner", host=self.PUBLIC, HTTP_COOKIE=cookie)[2])
+        self.post({"do": "heartbeat", "url": ""}, HTTP_COOKIE=cookie)
+        self.assertFalse(target.exists())
+        for index in range(owner.HISTORY_KEPT + 5):
+            owner.record("login", {}, self.file.with_name("owner-history.jsonl"), now=index)
+        self.assertEqual(len(self.file.with_name("owner-history.jsonl").read_text().splitlines()), owner.HISTORY_KEPT)
+
     def test_without_a_password_there_is_no_login(self):
         status, _, page = call(self.public, "/owner", host=self.PUBLIC, HTTP_ACCEPT_LANGUAGE="en-GB")
         self.assertEqual(status, 200)

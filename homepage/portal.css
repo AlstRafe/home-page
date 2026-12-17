@@ -1912,3 +1912,21 @@ button.open {
     margin-top: 8vh;
   }
 }
+
+/* /owner: the activity log (homepage/owner.py history) */
+.missing table.history {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.missing table.history :is(th, td) {
+  padding: 0.4rem 0.5rem 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.missing table.history th {
+  font-weight: 600;
+}

@@ -28,6 +28,8 @@ jobs:
         with:
           sparse-checkout: deploy
       - id: check
+        env:
+          OPS_TOKEN: ${{ secrets.OPS_TOKEN }} # optional: the VM's own alerts from /_ops (see deploy/uptime.py)
         run: |
           python3 -u deploy/uptime.py --out "$RUNNER_TEMP/uptime.json" || true
           {
@@ -57,5 +59,26 @@ jobs:
             fi
           elif [ -n "$open" ]; then
             gh issue comment "$open" --body "$(printf '%s に戻りました。\n\n```\n%s\n```\n\n%s' "$at" "$lines" "$RUN")"
+            gh issue close "$open"
+          fi
+      # The VM's own alerts (budgets, a site process down, exceptions; needs the OPS_TOKEN secret): one more
+      # issue, opened while there are any and closed when they are gone, the same way.
+      - name: Open or close the VM alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          result="$RUNNER_TEMP/uptime.json"
+          title="VM の警告（予算・エラー）"
+          alerts=$(python3 -c 'import json,sys; print("\n".join("- " + a for a in json.load(open(sys.argv[1])).get("alerts", [])))' "$result")
+          at=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["at"])' "$result")
+          open=$(gh issue list --state open --search "in:title $title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$alerts" ]; then
+            body=$(printf '%s 時点の VM の警告:\n\n%s\n\n詳しくは /_ops（diag.alerts, requests.errors）。最後の確認: %s' "$at" "$alerts" "$RUN")
+            if [ -z "$open" ]; then gh issue create --title "$title" --body "$body"; else gh issue edit "$open" --body "$body"; fi
+          elif [ -n "$open" ]; then
+            gh issue comment "$open" --body "$at に警告がなくなりました。$RUN"
             gh issue close "$open"
           fi
