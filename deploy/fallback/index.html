@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex" />
+    <!-- 20 秒ごとに読み直す: サーバーが戻ればそのまま元のページになる -->
+    <meta http-equiv="refresh" content="20" />
+    <title>一時的に表示できません</title>
+    <style>
+      :root {
+        --bg: #fbfbfa;
+        --ink: #1a1a1c;
+        --soft: #5f6166;
+        --line: #d6d6d3;
+        --link: #1f5fd1;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f0f10;
+          --ink: #ececed;
+          --soft: #a3a5ab;
+          --line: #2a2b2f;
+          --link: #8ab4ff;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.7 system-ui,
+          -apple-system,
+          "Segoe UI",
+          "Hiragino Sans",
+          "Yu Gothic UI",
+          sans-serif;
+        line-break: strict;
+        word-break: keep-all;
+        overflow-wrap: break-word;
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 3rem 1.25rem;
+      }
+      section + section {
+        margin-top: 2rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--line);
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+        line-height: 1.35;
+      }
+      h2 {
+        margin: 0 0 0.25rem;
+        font-size: 1.05rem;
+      }
+      p {
+        margin: 0 0 0.75rem;
+      }
+      .code {
+        color: var(--soft);
+        font-size: 0.875rem;
+      }
+      a {
+        color: var(--link);
+      }
+      ul {
+        margin: 0;
+        padding-left: 1.25rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section lang="ja">
+        <p class="code">エラー 503</p>
+        <h1>一時的に表示できません</h1>
+        <p>
+          サーバーが再起動しているか、止まっています。更新の直後なら 1 分ほどで戻ります。このページは 20
+          秒ごとに自動で読み直します。
+        </p>
+        <ul>
+          <li><a href="/infra/">CoreLab</a>（サイトのサーバーが止まっていても、この VM が動いていれば使えます）</li>
+          <li><a href="https://alstrafe.github.io/home-page/">予備のサイト（GitHub Pages）</a>: VM ごと止まっているときの CoreLab と各サイトへのリンク</li>
+        </ul>
+      </section>
+      <section lang="ko">
+        <h2>일시적으로 표시할 수 없습니다</h2>
+        <p>서버가 다시 시작 중이거나 멈춰 있습니다. 업데이트 직후라면 1분 정도면 돌아옵니다. 이 페이지는 20초마다 자동으로 다시 불러옵니다.</p>
+        <p><a href="/infra/">CoreLab</a> · <a href="https://alstrafe.github.io/home-page/">예비 사이트 (GitHub Pages)</a></p>
+      </section>
+      <section lang="en-GB">
+        <h2>Temporarily unavailable</h2>
+        <p>
+          The server is restarting or has stopped. Right after an update it is back within about a minute. This page
+          reloads itself every 20 seconds.
+        </p>
+        <p><a href="/infra/">CoreLab</a> · <a href="https://alstrafe.github.io/home-page/">Backup site (GitHub Pages)</a></p>
+      </section>
+      <section lang="zh-TW">
+        <h2>暫時無法顯示</h2>
+        <p>伺服器正在重新啟動或已停止。若是剛更新，大約 1 分鐘內就會恢復。本頁每 20 秒自動重新載入。</p>
+        <p><a href="/infra/">CoreLab</a> · <a href="https://alstrafe.github.io/home-page/">備用網站（GitHub Pages）</a></p>
+      </section>
+    </main>
+  </body>
+</html>

@@ -6,6 +6,7 @@ sites (homepage/static.py). Nothing here knows about sites.toml.
 
 from __future__ import annotations
 
+import base64
 import gzip
 import hashlib
 from email.utils import formatdate
@@ -71,6 +72,22 @@ def version(path: Path) -> str:
 def asset(name: str, home: str = "/") -> str:
     """The address of a file of this package at its current version (``/portal.css?v=...``)."""
     return f"{home}{name}?v={version(PACKAGE / name)}"
+
+
+_integrity: dict[Path, tuple[tuple, str]] = {}
+
+
+def integrity(name: str) -> str:
+    """Subresource Integrity of a file of this package (``sha384-…``), made again only when it changed: the
+    browser uses the file only if it is exactly this one (a cache or proxy that altered it is refused)."""
+    path = PACKAGE / name
+    now = stamp(path)
+    kept = _integrity.get(path)
+    if kept and kept[0] == now:
+        return kept[1]
+    value = "sha384-" + base64.b64encode(hashlib.sha384(read(path)).digest()).decode()
+    _integrity[path] = (now, value)
+    return value
 
 
 def http_date(mtime_ns: int) -> str:

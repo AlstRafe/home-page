@@ -16,7 +16,7 @@ JST = timezone(timedelta(hours=9))
 
 #: The pictures: homepage/shots/<shot>-<light|dark>-<lang>-<width>.webp (desktop/shots.py), at /app/shots/.
 SHOTS = web.PACKAGE / "shots"
-SHOT_FILE = re.compile(r"[a-z0-9]+-(?:light|dark)-[a-zA-Z-]+-[0-9]+\.webp")
+SHOT_FILE = re.compile(r"[a-z0-9]+-(?:light|dark)-[a-zA-Z-]+-[0-9]+\.(?:webp|avif)")
 SHOT_WIDTHS = (480, 1200)
 #: The window's page in desktop/shots.js (1180 x 760), as the pictures keep it.
 SHOT_SIZE = (1200, 773)
@@ -86,16 +86,25 @@ def window(home: str, shot: str, lang: str, alt: str, sizes: str) -> str:
             return ""  # Hangar itself carries no pictures (desktop.yml): its own copy of this page goes without
     pictures = []
     for theme in ("light", "dark"):
-        srcset = ", ".join(
-            f"{home}app/shots/{name}?v={shot_version(name)} {width}w"
-            for width in SHOT_WIDTHS
-            for name in [f"{shot}-{theme}-{lang}-{width}.webp"]
-        )
+
+        def srcset(kind: str, theme: str = theme) -> str:
+            return ", ".join(
+                f"{home}app/shots/{name}?v={shot_version(name)} {width}w"
+                for width in SHOT_WIDTHS
+                for name in [f"{shot}-{theme}-{lang}-{width}.{kind}"]
+            )
+
         largest = f"{shot}-{theme}-{lang}-{SHOT_WIDTHS[-1]}.webp"
+        # AVIF first where it is there (about a quarter smaller); WebP for the browsers without it
+        avif = (
+            f'<source type="image/avif" srcset="{e(srcset("avif"))}" sizes="{sizes}">'
+            if (SHOTS / largest.replace(".webp", ".avif")).is_file()
+            else ""
+        )
         pictures.append(
-            f'<img class="shot-{theme}" src="{e(home)}app/shots/{largest}?v={shot_version(largest)}" '
-            f'srcset="{e(srcset)}" sizes="{sizes}" width="{SHOT_SIZE[0]}" height="{SHOT_SIZE[1]}" '
-            f'alt="{e(alt)}" loading="lazy" decoding="async">'
+            f'<picture class="shot-{theme}">{avif}<img src="{e(home)}app/shots/{largest}?v={shot_version(largest)}" '
+            f'srcset="{e(srcset("webp"))}" sizes="{sizes}" width="{SHOT_SIZE[0]}" height="{SHOT_SIZE[1]}" '
+            f'alt="{e(alt)}" loading="lazy" decoding="async"></picture>'
         )
     bar = (
         f'<div class="app-bar" aria-hidden="true"><img src="{e(home)}favicon.svg" alt="" width="16" height="16">'

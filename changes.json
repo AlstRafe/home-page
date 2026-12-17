@@ -2,6 +2,33 @@
   "changes": [
     {
       "day": "2026-12-17",
+      "pr": [76],
+      "kind": "new",
+      "ja": "サイトのサーバーが止まったときは、何が起きたか・いつ戻るか・予備のサイトを案内するページが出るようにしました。CoreLab はサイトのサーバーが止まっていても開けます。",
+      "ko": "사이트 서버가 멈췄을 때 무슨 일이 생겼는지, 언제 돌아오는지, 예비 사이트를 안내하는 페이지가 나옵니다. CoreLab은 사이트 서버가 멈춰 있어도 열 수 있습니다.",
+      "en-GB": "When the sites' server stops, you now get a page saying what happened, when it should be back and where the backup site is. CoreLab opens even while the sites' server is down.",
+      "zh-TW": "網站伺服器停止時，現在會顯示說明發生了什麼、何時恢復以及備用網站的頁面。即使網站伺服器停止，CoreLab 也能開啟。"
+    },
+    {
+      "day": "2026-12-17",
+      "pr": [76],
+      "kind": "better",
+      "ja": "見つからないアドレスを開いたとき、打ち間違いに近いページを「もしかして」として先に出すようにしました。",
+      "ko": "없는 주소를 열었을 때, 잘못 입력한 것과 비슷한 페이지를 '혹시 이 페이지인가요'로 먼저 보여 줍니다.",
+      "en-GB": "An address that does not exist now suggests the pages it looks like first, under “Did you mean”.",
+      "zh-TW": "開啟不存在的網址時，會先以「您是不是要找」列出拼寫相近的頁面。"
+    },
+    {
+      "day": "2026-12-17",
+      "pr": [76],
+      "kind": "better",
+      "ja": "HTTP/3 に対応し、PC アプリのページの画像を AVIF にして軽くしました。サーバーの再起動のあとの最初の表示も速くなりました。",
+      "ko": "HTTP/3를 지원하고, PC 앱 페이지의 이미지를 AVIF로 바꿔 가볍게 했습니다. 서버를 다시 시작한 뒤 처음 표시도 빨라졌습니다.",
+      "en-GB": "The sites now speak HTTP/3, and the PC app page's pictures are lighter AVIF files. The first page after a server restart also opens faster.",
+      "zh-TW": "支援 HTTP/3，並將 PC 應用程式頁面的圖片改為更輕的 AVIF。伺服器重新啟動後的第一次顯示也變快了。"
+    },
+    {
+      "day": "2026-12-17",
       "pr": [75],
       "kind": "new",
       "ja": "どのサイトでも、ヘッダーの虫眼鏡か Ctrl+K（CoreLab と VAL Tracker では Ctrl+Shift+K）で、全サイトの検索・よく使うページ・最近見たページへすぐ移れるようにしました。初めて開いたときは、言語やこの検索の場所を 3 枚の案内で知らせます。",

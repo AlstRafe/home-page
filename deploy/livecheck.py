@@ -17,12 +17,16 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import html
 import json
 import re
 import sys
 import time
 import urllib.error
 import urllib.request
+import urllib.robotparser
+
+import headers as headers_audit
 
 BASE = "https://haruxera.duckdns.org"
 #: The address the links people were sent use (Funnel): it answers a page with a redirect to BASE.
@@ -152,15 +156,23 @@ def check(base: str) -> list[str]:
         return headers, text
 
     headers, page = get("/", "text/html", "<h1>", "/news/", "/infra/", "/val/", "/y2/")
-    for name in ("Strict-Transport-Security", "Content-Security-Policy", "X-Content-Type-Options"):
-        if name not in headers:
-            problems.append(f"/: {name} ヘッダがありません")
+    # セキュリティヘッダの監査 (deploy/headers.py): every site's front page and the portal's own pages
+    audited = {"/": headers}
+    for path in ("/news/", "/infra/", "/val/", "/y2/", "/changes", "/status", "/app", "/owner"):
+        try:
+            status, found, _, _ = fetch(base + path)
+        except ConnectionError:
+            continue  # get() below reports the page itself
+        if status == 200:
+            audited[path] = found
+    for path, found in audited.items():
+        problems += [f"{path}: {item}" for item in headers_audit.problems(found, https=base.startswith("https:"))]
     sites = (("/infra/", "CoreLab"), ("/val/", "VAL Tracker"))
-    for path, html in (("/", page), *((path, get(path, "text/html", name)[1]) for path, name in sites)):
-        image = meta(html, "og:image")
+    for path, text in (("/", page), *((path, get(path, "text/html", name)[1]) for path, name in sites)):
+        image = meta(text, "og:image")
         if not image.startswith(base + "/"):
             problems.append(f"{path}: og:image が公開アドレスの完全な URL ではありません（{image!r}）")
-        elif html:
+        elif text:
             get(image[len(base) :], "image/png")
     get("/apple-touch-icon.png", "image/png")
     get("/news/", "text/html", "NewsBridge")
@@ -177,7 +189,8 @@ def check(base: str) -> list[str]:
     get("/y2/", "text/html", 'href="/app"')
     get("/y2/api/health", "application/json", '"ok":true')
     get("/app", "text/html", "Hangar-windows.zip")
-    get("/robots.txt", "text/plain", "User-agent")
+    _, robots = get("/robots.txt", "text/plain", "User-agent")
+    problems += sitemap_problems(base, robots)
     # What runs (for --expect), the list as a phone app, and a card's search box (Riot IDs carry a #).
     get("/version.json", "application/json", '"versions"')
     get("/portal.webmanifest", "application/manifest+json", '"icons"')
@@ -192,6 +205,36 @@ def check(base: str) -> list[str]:
         print(f"::warning::/status.json: VM の見張りから見て {mount} が答えていません")
     problems += goes(base + "/search?site=/val&q=Name%23JP1", "/val/search?q=Name%23JP1")
     return problems
+
+
+def sitemap_problems(base: str, robots: str) -> list[str]:
+    """robots.txt names /sitemap.xml, and every address there answers 200 and may be read by crawlers."""
+    if f"Sitemap: {base}/sitemap.xml" not in robots:
+        return [f"/robots.txt: Sitemap: {base}/sitemap.xml がありません"]
+    try:
+        status, _, body, _ = fetch(base + "/sitemap.xml")
+        urls = re.findall(r"<loc>([^<]+)</loc>", body.decode("utf-8", "replace")) if status == 200 else []
+    except ConnectionError as error:
+        return [f"/sitemap.xml: {error}"]
+    if not urls:
+        return ["/sitemap.xml: アドレスがありません"]
+    rules = urllib.robotparser.RobotFileParser()
+    rules.parse(robots.splitlines())
+    found = []
+    for url in urls:
+        url = html.unescape(url)
+        if not url.startswith(base + "/"):
+            found.append(f"/sitemap.xml: {url} は公開アドレスではありません")
+        elif not rules.can_fetch("Googlebot", url):
+            found.append(f"/sitemap.xml: {url} は robots.txt で禁止されています")
+        else:
+            try:
+                status = fetch(url)[0]
+            except ConnectionError:
+                status = 0
+            if status != 200:
+                found.append(f"/sitemap.xml: {url} が {status}")
+    return found
 
 
 def main(argv: list[str]) -> int:

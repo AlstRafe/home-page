@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'" />
+    <title>Hangar（予備）</title>
+    <style>
+      :root {
+        --bg: #fbfbfa;
+        --ink: #1a1a1c;
+        --soft: #5f6166;
+        --line: #d6d6d3;
+        --link: #1f5fd1;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f0f10;
+          --ink: #ececed;
+          --soft: #a3a5ab;
+          --line: #2a2b2f;
+          --link: #8ab4ff;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.7 system-ui,
+          -apple-system,
+          "Segoe UI",
+          "Hiragino Sans",
+          "Yu Gothic UI",
+          sans-serif;
+        line-break: strict;
+        word-break: keep-all;
+        overflow-wrap: break-word;
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 3rem 1.25rem;
+      }
+      section + section {
+        margin-top: 2rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--line);
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+        line-height: 1.35;
+      }
+      h2 {
+        margin: 0 0 0.25rem;
+        font-size: 1.05rem;
+      }
+      p {
+        margin: 0 0 0.75rem;
+      }
+      .code {
+        color: var(--soft);
+        font-size: 0.875rem;
+      }
+      a {
+        color: var(--link);
+      }
+      ul {
+        margin: 0;
+        padding-left: 1.25rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section lang="ja">
+        <p class="code">予備のサイト（GitHub Pages）</p>
+        <h1>Hangar</h1>
+        <p>
+          本体は <a href="https://haruxera.duckdns.org/">haruxera.duckdns.org</a> です。ここは本体のサーバーが止まっているときのための写しで、サーバーが要らない
+          CoreLab だけが動きます。
+        </p>
+        <ul>
+          <li><a href="infra/">CoreLab</a>（写し。進み具合は本体と別に、このブラウザに保存されます）</li>
+          <li><a href="https://haruxera.duckdns.org/news/">NewsBridge</a>・<a href="https://haruxera.duckdns.org/val/">VAL Tracker</a>・<a href="https://haruxera.duckdns.org/y2/">Y2 Converter</a>（本体のみ）</li>
+        </ul>
+      </section>
+      <section lang="ko">
+        <h2>예비 사이트 (GitHub Pages)</h2>
+        <p>본 사이트는 <a href="https://haruxera.duckdns.org/">haruxera.duckdns.org</a>입니다. 여기는 서버가 멈췄을 때를 위한 사본으로, 서버가 필요 없는 <a href="infra/">CoreLab</a>만 작동합니다.</p>
+      </section>
+      <section lang="en-GB">
+        <h2>Backup site (GitHub Pages)</h2>
+        <p>
+          The real site is <a href="https://haruxera.duckdns.org/">haruxera.duckdns.org</a>. This copy is for when its server is down:
+          only <a href="infra/">CoreLab</a>, which needs no server, works here.
+        </p>
+      </section>
+      <section lang="zh-TW">
+        <h2>備用網站（GitHub Pages）</h2>
+        <p>主站是 <a href="https://haruxera.duckdns.org/">haruxera.duckdns.org</a>。這裡是伺服器停止時的副本，只有不需要伺服器的 <a href="infra/">CoreLab</a> 可以使用。</p>
+      </section>
+    </main>
+  </body>
+</html>

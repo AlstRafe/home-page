@@ -282,6 +282,91 @@ TEXTS = {
         "en-GB": "When a new version is out, the app tells you and replaces itself with one button",
         "zh-TW": "有新版本時，應用程式內會出現通知，按一個按鈕即可更新",
     },
+    "操作履歴": {
+        "ko": "작업 기록",
+        "en-GB": "Activity log",
+        "zh-TW": "操作紀錄",
+    },
+    "日時（日本時間）": {
+        "ko": "일시(일본 시간)",
+        "en-GB": "When (Japan time)",
+        "zh-TW": "時間（日本時間）",
+    },
+    "操作": {
+        "ko": "작업",
+        "en-GB": "Action",
+        "zh-TW": "操作",
+    },
+    "接続元": {
+        "ko": "접속 위치",
+        "en-GB": "From",
+        "zh-TW": "來源",
+    },
+    "端末": {
+        "ko": "기기",
+        "en-GB": "Device",
+        "zh-TW": "裝置",
+    },
+    "パスワード違い": {
+        "ko": "비밀번호 틀림",
+        "en-GB": "Wrong password",
+        "zh-TW": "密碼錯誤",
+    },
+    "試行が多すぎて拒否": {
+        "ko": "시도가 너무 많아 거부",
+        "en-GB": "Refused: too many tries",
+        "zh-TW": "嘗試過多而拒絕",
+    },
+    "保守用の合言葉を作成": {
+        "ko": "유지보수 토큰 생성",
+        "en-GB": "Maintenance token made",
+        "zh-TW": "建立維護用通行碼",
+    },
+    "死活通知の URL を保存": {
+        "ko": "생존 알림 URL 저장",
+        "en-GB": "Heartbeat URL saved",
+        "zh-TW": "已儲存存活通知 URL",
+    },
+    "死活通知をオフ": {
+        "ko": "생존 알림 끔",
+        "en-GB": "Heartbeat turned off",
+        "zh-TW": "已關閉存活通知",
+    },
+    "送信先: {host}（最後の結果: {last}）": {
+        "ko": "보낼 곳: {host} (마지막 결과: {last})",
+        "en-GB": "Sending to: {host} (last result: {last})",
+        "zh-TW": "傳送至：{host}（上次結果：{last}）",
+    },
+    "まだ設定されていません。": {
+        "ko": "아직 설정되지 않았습니다.",
+        "en-GB": "Not set yet.",
+        "zh-TW": "尚未設定。",
+    },
+    "死活通知": {
+        "ko": "생존 알림",
+        "en-GB": "Heartbeat",
+        "zh-TW": "存活通知",
+    },
+    "VM が 5 分ごとにこの URL へ合図を送ります。合図が途絶えるか問題があると、そのサービス（healthchecks.io など）からメールが届きます。空にして保存するとオフ。": {
+        "ko": "VM이 5분마다 이 URL로 신호를 보냅니다. 신호가 끊기거나 문제가 있으면 그 서비스(healthchecks.io 등)에서 메일이 옵니다. 비워서 저장하면 꺼집니다.",
+        "en-GB": "The VM pings this URL every 5 minutes. If the pings stop or something is wrong, that service (healthchecks.io, for example) e-mails you. Save it empty to turn it off.",
+        "zh-TW": "VM 每 5 分鐘向此 URL 傳送訊號。訊號中斷或出現問題時，該服務（例如 healthchecks.io）會寄信通知。留空儲存即關閉。",
+    },
+    "ping URL（https://）": {
+        "ko": "ping URL (https://)",
+        "en-GB": "Ping URL (https://)",
+        "zh-TW": "ping URL（https://）",
+    },
+    "保存": {
+        "ko": "저장",
+        "en-GB": "Save",
+        "zh-TW": "儲存",
+    },
+    "もしかして": {
+        "ko": "혹시 이 페이지인가요",
+        "en-GB": "Did you mean",
+        "zh-TW": "您是不是要找",
+    },
     # 全サイト共通の部品（homepage/common.py・push.py）
     "この設定は JavaScript を使います。ブラウザで JavaScript を有効にしてください。": {
         "ko": "이 설정은 JavaScript를 사용합니다. 브라우저에서 JavaScript를 켜 주세요.",

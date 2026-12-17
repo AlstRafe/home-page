@@ -31,6 +31,10 @@ from collections import deque
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parents[2] / "state" / "owner.json"
+#: 持ち主の操作履歴 (ログイン・失敗・ログアウト・保守用の合言葉): one JSON line each, the newest HISTORY_KEPT
+#: kept. Shown on /owner to the signed-in owner, so a sign-in the owner did not make is seen.
+HISTORY = FILE.with_name("owner-history.jsonl")
+HISTORY_KEPT = 200
 COOKIE = "__Host-owner"
 #: How long a device stays signed in (the longest browsers keep a cookie).
 SECONDS = 400 * 24 * 3600
@@ -168,6 +172,99 @@ class Owner:
         if not -60 <= now - int(issued) <= SECONDS:
             return False
         return hmac.compare_digest(signature, self._sign(data["key"], int(issued)))
+
+
+_history_lock = threading.Lock()
+
+
+def _client(environ) -> str:
+    """The visitor's address as Caddy saw it (X-Forwarded-For's last entry), the last part hidden:
+    enough to tell home from elsewhere, not a full address in a file."""
+    raw = environ.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip() or environ.get("REMOTE_ADDR", "")
+    if raw.count(".") == 3:
+        return raw.rsplit(".", 1)[0] + ".x"
+    if ":" in raw:
+        return ":".join(raw.split(":")[:3]) + ":…"
+    return raw[:40]
+
+
+def _device(agent: str) -> str:
+    """A short name of the browser and system from the User-Agent (no version numbers)."""
+    system = next(
+        (
+            name
+            for key, name in (
+                ("Android", "Android"),
+                ("iPhone", "iPhone"),
+                ("iPad", "iPad"),
+                ("Windows", "Windows"),
+                ("Mac OS", "Mac"),
+                ("Linux", "Linux"),
+            )
+            if key in agent
+        ),
+        "?",
+    )
+    browser = next(
+        (
+            name
+            for key, name in (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+            if key in agent
+        ),
+        agent[:20] or "?",
+    )
+    return f"{browser} / {system}"
+
+
+def record(action: str, environ, path: Path | None = None, now: float | None = None) -> None:
+    """Adds one operation to the history ("login", "wrong", "busy", "logout", "ops-token")."""
+    path = HISTORY if path is None else path
+    line = json.dumps(
+        {
+            "at": int(time.time() if now is None else now),
+            "do": action,
+            "from": _client(environ),
+            "device": _device(environ.get("HTTP_USER_AGENT", "")),
+        },
+        ensure_ascii=False,
+    )
+    with _history_lock:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            lines = path.read_text(encoding="utf-8").splitlines()[-(HISTORY_KEPT - 1) :] if path.exists() else []
+            part = path.with_name(path.name + ".new")
+            descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+                file.write("\n".join([*lines, line]) + "\n")
+            os.replace(part, path)
+        except OSError:
+            pass  # 履歴が書けなくてもログインそのものは止めない
+
+
+def history(limit: int = 20, path: Path | None = None) -> list[dict]:
+    """The newest ``limit`` operations, newest first."""
+    path = HISTORY if path is None else path
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    found = []
+    for raw in reversed(lines):
+        try:
+            item = json.loads(raw)
+            found.append(
+                {
+                    "at": int(item["at"]),
+                    "do": str(item["do"]),
+                    "from": str(item.get("from", "")),
+                    "device": str(item.get("device", "")),
+                }
+            )
+        except ValueError, KeyError, TypeError:
+            continue
+        if len(found) >= limit:
+            break
+    return found
 
 
 def without_cookie(raw: str) -> str:

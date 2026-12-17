@@ -19,6 +19,7 @@ phone's home screen) and its own files (FILES).
 
 from __future__ import annotations
 
+import difflib
 import html
 import inspect
 import json
@@ -33,6 +34,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
 from homepage import appbuild, crawlers, health, i18n, notes, ops, status, web
+from homepage import changes as release
 from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, send, theme_button
 from homepage.phrases import mark
 from homepage.static import StaticFiles
@@ -97,6 +99,8 @@ OWN = (
     "/version.json",
     "/portal.webmanifest",
     "/_ops",
+    "/_ops/backup",
+    "/sitemap.xml",
     # 全サイト共通の部品（homepage/common.py）: 設定ページ、横断検索のサイト一覧、通知
     "/settings",
     "/_common/sites.json",
@@ -530,15 +534,36 @@ class Portal:
         return self._missing(environ, start_response, visitor)
 
     def _missing(self, environ, start_response, visitor: bool):
-        """The list's own 404, with the way to each site the visitor may see."""
+        """The list's own 404, with the way to each site the visitor may see, and first the addresses that look
+        like the one asked for (a typo: /vall/ → VAL Tracker, /chnages → 更新履歴; the rest of the path kept)."""
         lang = i18n.chosen(environ)
         outer = environ.get("SCRIPT_NAME", "")
-        others = [
-            (site.say(lang, "name"), f"{outer}{site.mount}/")
-            for site in self.sites
-            if site.listed and (site.public or not visitor)
-        ]
-        return not_found(dict(environ, **{"homepage.title": self._title(environ)}), start_response, others=others)
+        shown = [site for site in self.sites if site.listed and (site.public or not visitor)]
+        others = [(site.say(lang, "name"), f"{outer}{site.mount}/") for site in shown]
+        return not_found(
+            dict(environ, **{"homepage.title": self._title(environ)}),
+            start_response,
+            others=others,
+            similar=self._similar(environ.get("PATH_INFO", ""), shown, lang, outer),
+        )
+
+    def _similar(self, path: str, shown: list[Site], lang: str, outer: str) -> list[tuple[str, str]]:
+        """(name, address) of at most 3 addresses close to ``path``: a site whose mount is close to its first
+        part (the rest kept, so /vall/p/x → /val/p/x), and the list's own pages close to the whole of it."""
+        first, _, rest = web.wsgi_text(path).lower().lstrip("/").partition("/")
+        mounts = {site.mount.lstrip("/"): site for site in shown}
+        found: list[tuple[str, str]] = []
+        for name in difflib.get_close_matches(first, list(mounts), n=2, cutoff=0.6):
+            site = mounts[name]
+            found.append((site.say(lang, "name"), f"{outer}/{name}/{rest}"))
+        pages = {
+            "changes": release.TITLE.get(lang, release.TITLE["ja"]),
+            "status": i18n.text(lang, "稼働状況"),
+            "app": i18n.text(lang, "PC アプリ"),
+        }
+        for name in difflib.get_close_matches(web.wsgi_text(path).lower().strip("/"), list(pages), n=1, cutoff=0.6):
+            found.append((pages[name], f"{outer}/{name}"))
+        return found[:3]
 
     @staticmethod
     def _knows(app: App, environ, path: str) -> bool:
@@ -590,7 +615,13 @@ class Portal:
                 environ=environ if kind.startswith("text/") else None,  # the pictures are compressed already
             )
         if path == "/robots.txt":
-            return send(start_response, "text/plain; charset=utf-8", self.robots().encode(), "public, max-age=86400")
+            origin = f"{environ.get('wsgi.url_scheme', 'http')}://{environ.get('HTTP_HOST', 'localhost')}{outer}"
+            return send(
+                start_response, "text/plain; charset=utf-8", self.robots(origin).encode(), "public, max-age=86400"
+            )
+        if path == "/sitemap.xml":
+            body = self.sitemap(environ, visitor).encode()
+            return send(start_response, "application/xml", body, "public, max-age=3600", environ=environ)
         if path == "/search":
             return self._search(environ, start_response, visitor)
         if path == "/_ops":  # 保守用（homepage/ops.py）。合言葉が無ければほかと同じ 404
@@ -601,6 +632,21 @@ class Portal:
                 return self._site_ops(environ, start_response, asked["site"])
             body = ops.report(with_memory=asked["memory"], profile_seconds=asked["profile"])
             return send(start_response, "application/json", body, "no-store")
+        if path == "/_ops/backup":  # 別リージョンへのバックアップ（deploy/backup.py, offsite-backup.yml）
+            if not ops.allowed(environ) or not ops.OFFSITE.is_file():
+                return not_found(environ, start_response)
+            body = ops.OFFSITE.read_bytes()
+            start_response(
+                "200 OK",
+                [
+                    ("Content-Type", "application/octet-stream"),
+                    ("Content-Length", str(len(body))),
+                    ("Cache-Control", "no-store"),
+                    ("Last-Modified", web.http_date(ops.OFFSITE.stat().st_mtime_ns)),
+                    *web.SECURITY_HEADERS,
+                ],
+            )
+            return [body]
         if path == "/changes":
             body = notes.page(environ, self._sources(visitor), self._title(environ)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
@@ -627,7 +673,8 @@ class Portal:
             if body is None:
                 return not_found(environ, start_response)
             current = environ.get("QUERY_STRING", "") == f"v={apppage.shot_version(name)}"
-            return send(start_response, "image/webp", body, web.IMMUTABLE if current else "public, max-age=86400")
+            kind = "image/avif" if name.endswith(".avif") else "image/webp"
+            return send(start_response, kind, body, web.IMMUTABLE if current else "public, max-age=86400")
         if path == "/app/latest":  # the PC app's build on its release (homepage/appbuild.py)
             body = json.dumps(appbuild.latest()).encode()
             return send(start_response, "application/json", body, "public, max-age=300")
@@ -691,14 +738,29 @@ class Portal:
             return environ[VISITOR_KEY] is True
         return self.visitor_hosts is not None and bool(self.visitor_hosts(environ.get("HTTP_HOST", "")))
 
-    def robots(self) -> str:
+    def robots(self, origin: str = "") -> str:
         """Crawlers may read pages but not call the sites' APIs or searches, nor walk what each site disallows.
         X's card maker (Twitterbot) is the one link-preview fetcher that keeps to robots.txt: it reads only
         a link someone shared, so it may read everything (the other preview fetchers ignore the file)."""
         paths = ["/search", *(item.mount + part for item in self.apps.values() for part in item.disallow)]
         paths += [part for item in self.apps.values() for part in (item.legacy or ())]
-        return "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\n" + "".join(
-            f"Disallow: {part}\n" for part in dict.fromkeys(paths)
+        return (
+            "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\n"
+            + "".join(f"Disallow: {part}\n" for part in dict.fromkeys(paths))
+            + (f"\nSitemap: {origin}/sitemap.xml\n" if origin else "")
+        )
+
+    def sitemap(self, environ, visitor: bool = True) -> str:
+        """``/sitemap.xml``: the list, its own pages and each public site's front page, at the address the
+        visitor used (robots.txt names it; tests/test_sitemap.py checks robots.txt lets each one be read)."""
+        origin = f"{environ.get('wsgi.url_scheme', 'http')}://{environ.get('HTTP_HOST', 'localhost')}"
+        outer = environ.get("SCRIPT_NAME", "")
+        paths = ["/", "/changes", "/status", "/app"]
+        paths += [f"{site.mount}/" for site in self.sites if site.listed and (site.public or not visitor)]
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            + "".join(f"<url><loc>{html.escape(origin + outer + path)}</loc></url>\n" for path in paths)
+            + "</urlset>\n"
         )
 
     def versions(self, visitor: bool = True) -> dict:
@@ -802,6 +864,7 @@ class Portal:
             "image": e(f"{origin}{web.url_path(home)}og.png?v={web.version(PACKAGE / 'og.png')}") if host else "",
             "image_alt": e(f"{title}: " + " · ".join(site.say(lang, "name") for site in shown)),
             "css": e(web.asset("portal.css", home)),
+            "css_integrity": web.integrity("portal.css"),
             "icon": e(f"{home}favicon.svg"),
             "touch_icon": e(web.asset("apple-touch-icon.png", home)),
             "manifest": e(f"{home}portal.webmanifest"),
