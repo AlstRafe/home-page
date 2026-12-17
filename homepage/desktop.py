@@ -18,7 +18,9 @@ Data: %LOCALAPPDATA%\\Hangar (HANGAR_HOME elsewhere): VAL Tracker in ``val``, Y2
 
 from __future__ import annotations
 
+import gzip
 import http.client
+import json
 import os
 import shutil
 import sys
@@ -175,6 +177,7 @@ class Relayed:
         if kept:
             headers["Cookie"] = kept
         headers["Host"] = self.host
+        headers["Accept-Encoding"] = "gzip"  # ページはアプリが手を入れる（Shell）ので、開ける形で
         try:
             length = int(environ.get("CONTENT_LENGTH") or 0)
         except ValueError:
@@ -186,16 +189,24 @@ class Relayed:
             content = answer.read()
         except http.client.HTTPException, OSError:
             return self._offline(environ, start_response)
+        opened = answer.getheader("Content-Encoding", "") == "gzip" and "html" in answer.getheader("Content-Type", "")
+        if opened:
+            try:
+                content = gzip.decompress(content)
+            except OSError, EOFError:
+                return self._offline(environ, start_response)
         out = []
         for name, value in answer.getheaders():
             low = name.lower()
-            if low in DROPPED:
+            if low in DROPPED or (opened and low in ("content-encoding", "content-length")):
                 continue
             if low == "location":
                 value = self._local(value)
             out.append((name, value))
         for value in answer.headers.get_all("Set-Cookie") or ():
             out.append(("Set-Cookie", self._cookie(value)))
+        if opened:
+            out.append(("Content-Length", str(len(content))))
         start_response(f"{answer.status} {answer.reason}", out)
         return [] if method == "HEAD" else [content]
 
@@ -236,14 +247,118 @@ class Relayed:
         return [page]
 
 
-class Served:
-    """What the shell serves (valtracker.desktop.serve wraps ``wsgi_app``): the portal with every site."""
+#: What Hangar adds to every page (Shell): its files, and the sites in the order of Alt+1..5.
+SHELL = Path(__file__).resolve().parent / "shell"
+SHELL_FILES = {"/hangar/shell.js": ("hangar.js", "text/javascript"), "/hangar/shell.css": ("hangar.css", "text/css")}
+SHELL_SITES = (
+    ("/", None),
+    ("/val/", "VAL Tracker"),
+    ("/y2/", "Y2 Converter"),
+    ("/infra/", "CoreLab"),
+    ("/news/", "NewsBridge"),
+)
+SHELL_WORDS = {
+    "ja": {
+        "home": "サイト一覧",
+        "palette": "サイトへ移動",
+        "update": "新しいバージョンがあります。ここから更新できます ›",
+    },
+    "ko": {
+        "home": "사이트 목록",
+        "palette": "사이트로 이동",
+        "update": "새 버전이 있습니다. 여기에서 업데이트할 수 있습니다 ›",
+    },
+    "en-GB": {"home": "Site list", "palette": "Go to a site", "update": "A new version is ready. Update it here ›"},
+    "zh-TW": {"home": "網站列表", "palette": "前往網站", "update": "有新版本。可以在這裡更新 ›"},
+}
+#: Where the update button is (VAL Tracker's settings show it at the top).
+UPDATE_PAGE = "/val/settings"
 
-    def __init__(self, wsgi):
-        self.wsgi_app = wsgi
+
+def _csp_with_self(policy: str) -> str:
+    """The page's CSP, with the app's own files allowed for scripts and styles (Hangar's shell)."""
+    parts = []
+    for part in policy.split(";"):
+        words = part.split()
+        if words and words[0] in ("script-src", "style-src") and "'self'" not in words:
+            words.insert(1, "'self'")
+        parts.append(" ".join(words))
+    return "; ".join(part for part in parts if part)
+
+
+class Served:
+    """What the shell serves (valtracker.desktop.serve wraps ``wsgi_app``): the portal with every site, and on every
+    page of every site the app's own keys, site switcher and update strip (homepage/shell). On 127.0.0.1 nothing is
+    compressed (the pages are opened to add that), except what the relay brings from the internet."""
+
+    def __init__(self, wsgi, val=None):
+        self.portal = wsgi
+        self.val = val
+        self.wsgi_app = self._serve
 
     def __call__(self, environ, start_response):
         return self.wsgi_app(environ, start_response)
+
+    def _serve(self, environ, start_response):
+        path = environ.get("PATH_INFO", "")
+        if path in SHELL_FILES:
+            name, kind = SHELL_FILES[path]
+            body = (SHELL / name).read_bytes()
+            start_response(
+                "200 OK",
+                [
+                    ("Content-Type", f"{kind}; charset=utf-8"),
+                    ("Cache-Control", "no-cache"),
+                    ("Content-Length", str(len(body))),
+                ],
+            )
+            return [body]
+        environ.pop("HTTP_ACCEPT_ENCODING", None)
+        seen: dict = {}
+
+        def held(status, headers, exc_info=None):
+            seen["status"], seen["headers"], seen["exc"] = status, list(headers), exc_info
+            return lambda data: seen.setdefault("written", []).append(data)
+
+        answer = self.portal(environ, held)
+        headers = seen.get("headers", [])
+        kind = next((value for name, value in headers if name.lower() == "content-type"), "")
+        packed = any(name.lower() == "content-encoding" for name, _ in headers)
+        if "text/html" not in kind or packed or environ.get("REQUEST_METHOD") == "HEAD":
+            start_response(seen["status"], headers, seen.get("exc"))
+            return answer
+        try:
+            body = b"".join(seen.get("written", [])) + b"".join(answer)
+        finally:
+            close = getattr(answer, "close", None)
+            if close:
+                close()
+        body = body.replace(b"</head>", self._tags(environ).encode() + b"</head>", 1)
+        out = []
+        for name, value in headers:
+            low = name.lower()
+            if low == "content-length":
+                continue
+            if low == "content-security-policy":
+                value = _csp_with_self(value)
+            out.append((name, value))
+        out.append(("Content-Length", str(len(body))))
+        start_response(seen["status"], out, seen.get("exc"))
+        return [body]
+
+    def _tags(self, environ) -> str:
+        from html import escape
+
+        lang = i18n.chosen(environ)
+        words = SHELL_WORDS.get(lang, SHELL_WORDS["ja"])
+        sites = [{"path": path, "name": name or words["home"]} for path, name in SHELL_SITES]
+        config = getattr(self.val, "config", None) or {}
+        update = UPDATE_PAGE if config.get("VAL_UPDATE") else ""
+        return (
+            '<link rel="stylesheet" href="/hangar/shell.css">'
+            f'<script src="/hangar/shell.js" defer data-sites="{escape(json.dumps(sites, ensure_ascii=False))}"'
+            f' data-words="{escape(json.dumps(words, ensure_ascii=False))}" data-update="{escape(update)}"></script>'
+        )
 
 
 def y2_done(job, notify=None, lang=None) -> str:
@@ -258,6 +373,14 @@ def y2_done(job, notify=None, lang=None) -> str:
     return (notify or shell.notify)(words, name or "Y2 Converter", "/y2/")
 
 
+def pick_folder(start: str) -> str | None:
+    """Y2 Converter's 「保存先を変える」: Windows' folder picker in the app's window (valtracker.desktop)."""
+    from valtracker import desktop as shell
+
+    choose = getattr(shell, "choose_folder", None)
+    return choose(start) if choose is not None else None
+
+
 def apps(folder: Path, val) -> list[App]:
     """The sites the app runs itself, and NewsBridge as a link to the public site."""
     # Y2 Converter fetches ffmpeg and deno here at the first conversion (y2conv/tools.py), not in the download
@@ -267,7 +390,12 @@ def apps(folder: Path, val) -> list[App]:
 
     return [
         App("/val", "/val", val, "VAL Tracker"),
-        App("/y2", "/y2", y2_app(mount="/y2", work=folder / "y2", mode="pc", on_done=y2_done), Y2_NAME),
+        App(
+            "/y2",
+            "/y2",
+            y2_app(mount="/y2", work=folder / "y2", mode="pc", on_done=y2_done, pick_folder=pick_folder),
+            Y2_NAME,
+        ),
         App("/news", "/news", Relayed(PUBLIC), "NewsBridge"),
     ]
 
@@ -276,7 +404,7 @@ def compose(folder: Path, val) -> Served:
     """The app's WSGI: the site list and every site, for this PC's owner only (127.0.0.1, never a visitor)."""
     _own_folders()
     portal = build(apps(folder, val), allowed_hosts=None, visitor_hosts=lambda host: False, config=config())
-    return Served(portal)
+    return Served(portal, val)
 
 
 def identity():

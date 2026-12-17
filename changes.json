@@ -2,6 +2,15 @@
   "changes": [
     {
       "day": "2026-12-17",
+      "pr": [73],
+      "kind": "new",
+      "ja": "PC アプリで、どのサイトのページからも Alt+1〜5 でサイトを移れ、Ctrl+K でサイトを選べるようにしました。新しいバージョンがあるときは、どのページにも上に知らせが出て、そこから更新できます。",
+      "ko": "PC 앱에서 어느 사이트 페이지에서든 Alt+1~5로 사이트를 옮기고, Ctrl+K로 사이트를 고를 수 있습니다. 새 버전이 있으면 모든 페이지 위에 알림이 뜨고, 거기에서 업데이트할 수 있습니다.",
+      "en-GB": "In the PC app, Alt+1 to 5 now switch sites from any page and Ctrl+K picks a site. When a new version is ready, every page shows a strip at the top to update from.",
+      "zh-TW": "在 PC 應用程式中，任何網站的頁面都能用 Alt+1～5 切換網站，用 Ctrl+K 選擇網站。有新版本時，每個頁面頂端都會顯示通知，可從那裡更新。"
+    },
+    {
+      "day": "2026-12-17",
       "pr": [72],
       "kind": "new",
       "ja": "PC アプリで、ほかのアプリを使っている間に Y2 Converter の変換が終わると Windows の通知で知らせます。押すとアプリに戻ります（ゲームが前面のときは出しません）。",
