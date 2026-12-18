@@ -518,6 +518,12 @@ class Portal:
             from homepage import common
 
             return common.push_route(self, environ, start_response, path, visitor)
+        if path in ("/_corelab/sync", "/_corelab/runs"):  # CoreLab's sync codes and solution numbers
+            from homepage import corelab
+
+            if self.allowed_hosts is not None and not self.allowed_hosts(environ.get("HTTP_HOST", "")):
+                return web.plain(start_response, "400 Bad Request", b"Bad Request")
+            return corelab.route(environ, start_response, path)
         if path in OWN or path.startswith("/app/shots/"):
             return self._own(environ, start_response, path, method, visitor)
         legacy = next((item for item in self.apps.values() if item.legacy is not None), None)

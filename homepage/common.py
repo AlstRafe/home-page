@@ -348,8 +348,8 @@ def _shell(lang, home, page_title, main, brand, head):
     return shell(lang, home, page_title, main, brand=brand, body="notes settings", head=head)
 
 
-def read_json(environ) -> dict | None:
-    """同じオリジンのページから送られた JSON（4 KB まで）。ほかは None。"""
+def read_json(environ, limit: int | None = None) -> dict | None:
+    """同じオリジンのページから送られた JSON（limit バイトまで。既定は通知の 4 KB）。ほかは None。"""
     origin = environ.get("HTTP_ORIGIN")
     scheme = environ.get("wsgi.url_scheme", "http")
     if environ.get("HTTP_SEC_FETCH_SITE", "same-origin") != "same-origin" or (
@@ -362,7 +362,7 @@ def read_json(environ) -> dict | None:
         length = int(environ.get("CONTENT_LENGTH") or 0)
     except ValueError:
         return None
-    if not 0 < length <= push.BODY_BYTES:
+    if not 0 < length <= (push.BODY_BYTES if limit is None else limit):
         return None
     try:
         found = json.loads(environ["wsgi.input"].read(length))
