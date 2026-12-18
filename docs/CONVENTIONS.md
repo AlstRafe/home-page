@@ -243,7 +243,7 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
 - 色と書体は CONVENTIONS の変数名（`--bg`・`--screen`・`--ink`・`--soft`・`--line`・`--edge`・`--link`・`--on-link`・`--sans`・`--r`）で読む。名前を変えない
 - CSP は Layer が `'self'` を足す（スクリプト・スタイル・fetch・Service Worker）。インラインのスクリプトは今までどおりハッシュで
 - 文字の大きさは `<html data-text-size>` の `zoom`。`html` に `zoom` を書かない
-- `/settings`・`/sw.js`・`/_common/*`・`/push/*` は一覧の持ち物（サイトのアドレスにしない）。Service Worker はページを電波がないとき用に取っておく: 個人のデータを返すページは `Cache-Control: no-store` か `private` で返す
+- `/settings`・`/sw.js`・`/_common/*`・`/push/*`・`/_corelab/*`（CoreLab の同期コードと解き方の比較、homepage/corelab.py）は一覧の持ち物（サイトのアドレスにしない）。Service Worker はページを電波がないとき用に取っておく: 個人のデータを返すページは `Cache-Control: no-store` か `private` で返す
 - 共有カード: トップ以外のページは `<title>` から描いた og:image（[`homepage/ogcard.py`](../homepage/ogcard.py)）に置き換わる。題名は「ページ名 · サイト名」「ページ名 | サイト名」の形にすると、サイト名が小さく分かれて入る
 
 ### リンクのプレビューとアイコン
