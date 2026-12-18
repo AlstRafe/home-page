@@ -307,6 +307,15 @@ def local_page(page: str) -> bool:
 # --- この PC の確認（106） ----------------------------------------------------------------------
 
 
+def os_name() -> str:
+    """OS の名前と版。Windows では sys.getwindowsversion（platform.version などは Windows でコマンドを起動し、
+    その後片付けの警告がほかの出力に混ざる）。"""
+    if sys.platform == "win32":
+        v = sys.getwindowsversion()
+        return f"Windows {v.major}.{v.minor} build {v.build}"
+    return f"{platform.system()} {platform.release()}"
+
+
 def _registry(path: str, name: str, hive: str = "HKLM"):
     """レジストリの値（Windows だけ。無ければ None）。"""
     if sys.platform != "win32":
@@ -368,7 +377,7 @@ def checkup(folder: Path, app_home: Path | None, site: str, autostart=None, tool
     def item(key: str, name: str, state: str, said: str = "", value: str = "", **values) -> None:
         found.append({"key": key, "name": name, "state": state, "said": said, "values": values, "value": value})
 
-    item("windows", "Windows", "info", value=f"{platform.system()} {platform.release()} ({platform.version()})")
+    item("windows", "Windows", "info", value=os_name())
     if sys.platform == "win32":
         version = _webview2()
         if version:
@@ -503,7 +512,7 @@ def startup(folder: Path) -> dict:
 
 def report(folder: Path, items: list[dict], build: str = "") -> str:
     """困ったときに貼る文: 版、確認、ログの最後（名前・場所・ID は消す）。"""
-    out = [f"Hangar {build or '(source)'}", f"{platform.platform()} · Python {platform.python_version()}", ""]
+    out = [f"Hangar {build or '(source)'}", f"{os_name()} · Python {platform.python_version()}", ""]
     out += ["== checks =="]
     for item in items:
         if not isinstance(item, dict):
