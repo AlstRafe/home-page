@@ -340,7 +340,8 @@
             if (matches(find, link[0] + " " + site.name)) options.push(option(w.pages, link[0], site.name, link[1]));
           });
       });
-      (data.pages || []).forEach(function (page) {
+      // PC アプリ（Hangar）のブックマークと設定（homepage/shell/hangar.js が window.hangarPages に入れる）
+      (data.pages || []).concat(window.hangarPages || []).forEach(function (page) {
         if (!find || matches(find, page[0])) options.push(option(w.pages, page[0], "", page[1]));
       });
       if (raw) {

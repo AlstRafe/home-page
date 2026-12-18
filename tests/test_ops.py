@@ -117,7 +117,10 @@ class OpsTests(unittest.TestCase):
         except KeyError as exc:
             with mock.patch("sys.stderr") as err:
                 tally.error({"PATH_INFO": "/val/p/x", "REQUEST_METHOD": "GET"}, exc)
-        line = json.loads(err.write.call_args_list[0].args[0])
+        # ほかの出力（Windows ではガベージコレクションの警告など）が先に来ることがある: 自分の 1 行を探す
+        written = "".join(str(call.args[0]) for call in err.write.call_args_list)
+        print(f"stderr during the error: {written!r}"[:400], file=sys.__stdout__)
+        line = json.loads(next(part for part in written.splitlines() if part.startswith('{"event"')))
         self.assertEqual((line["event"], line["type"], line["path"]), ("error", "KeyError", "/val/p/x"))
         errors = tally.report()["errors"]
         self.assertEqual(errors["by_kind"], {"KeyError /val/p": 1})

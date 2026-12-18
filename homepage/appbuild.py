@@ -12,10 +12,18 @@ that stamp (valtracker/update.py).
 
     python -m homepage.appbuild <file>      the build's stamp (desktop.yml), from the clones next to Home Page
     python -m homepage.appbuild --released  the released stamp, or nothing (desktop.yml: is a build needed?)
+    python -m homepage.appbuild --packs <dist/Hangar> <out>   the differential update (Hangar-files.json + packs)
+
+Differential update (valtracker/update.py ``delta``): every file of the built app with its sha256, in small zips
+grouped by where it sits (Hangar.exe alone, each folder of _internal alone, the loose files of _internal together).
+A pack is named by the hash of what it holds, so an unchanged group keeps its name. The app downloads only the
+packs holding files that differ from its own: a change in the sites' code is a few MB instead of the whole zip.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -102,6 +110,44 @@ def latest(now: float | None = None, read=released, wait: bool = True) -> dict |
         return _kept["found"]
 
 
+def _group(name: str) -> str:
+    """Which pack a file of the app goes in (its path from the app's folder, with /)."""
+    parts = name.split("/")
+    if len(parts) == 1:
+        return parts[0]
+    if parts[0] == "_internal" and len(parts) > 2:
+        return "_internal/" + parts[1]
+    return parts[0] + "/"
+
+
+def packs(app: Path, out: Path, commit: str) -> dict:
+    """Write the packs and Hangar-files.json for the built app in ``app`` into ``out``: the manifest."""
+    import zipfile
+
+    out.mkdir(parents=True, exist_ok=True)
+    groups: dict[str, list[tuple[str, str, int]]] = {}
+    for path in sorted(p for p in app.rglob("*") if p.is_file()):
+        name = path.relative_to(app).as_posix()
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        groups.setdefault(_group(name), []).append((name, digest, path.stat().st_size))
+    files, made = {}, {}
+    for _, members in sorted(groups.items()):
+        key = hashlib.sha256("".join(f"{n}:{d}\n" for n, d, _ in members).encode()).hexdigest()[:20]
+        pack = f"pack-{key}.zip"
+        target = out / pack
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as file:
+            for name, _, _ in members:
+                info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                file.writestr(info, (app / name).read_bytes())
+        made[pack] = [hashlib.sha256(target.read_bytes()).hexdigest(), target.stat().st_size]
+        for name, digest, size in members:
+            files[name] = [digest, size, pack]
+    manifest = {"commit": commit, "files": files, "packs": made}
+    (out / "Hangar-files.json").write_text(json.dumps(manifest, separators=(",", ":")), "utf-8")
+    return manifest
+
+
 def _ask(read) -> None:
     answer = read()
     if answer:
@@ -110,6 +156,13 @@ def _ask(read) -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--packs"] and len(sys.argv) == 4:
+        built = Path(sys.argv[2])
+        commit = (built / "_internal" / "valtracker" / "BUILD").read_text("ascii").split()[0]
+        found = packs(built, Path(sys.argv[3]), commit)
+        sizes = sorted(found["packs"].values(), key=lambda item: -item[1])
+        print(f"{len(found['files'])} files in {len(found['packs'])} packs; largest {[s for _, s in sizes[:5]]} B")
+        sys.exit(0)
     if sys.argv[1:] == ["--released"]:
         stamp = released()
         print(f"{stamp['commit']} {stamp['time']}" if stamp else "")

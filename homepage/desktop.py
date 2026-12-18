@@ -37,6 +37,8 @@ REPOSITORY = "https://github.com/AlstRafe/home-page"
 #: The GitHub release every master build replaces (desktop.yml).
 RELEASE = "app"
 ASSET = f"{REPOSITORY}/releases/download/{RELEASE}/Hangar-windows.zip"
+#: 差分更新の一覧（desktop.yml が appbuild.py --packs で作る。valtracker/update.py の delta）。
+MANIFEST = f"{REPOSITORY}/releases/download/{RELEASE}/Hangar-files.json"
 PAGE = f"{REPOSITORY}/releases/tag/{RELEASE}"
 #: What the build's --check asks (path, status, Host): every site answers here, nothing answers another name.
 CHECKS = (
@@ -47,6 +49,9 @@ CHECKS = (
     ("/y2/", 200, None),
     ("/y2/api/health", 200, None),
     ("/infra/", 200, None),
+    ("/hangar/", 200, None),
+    ("/hangar/mini", 200, None),
+    ("/hangar/api/state", 200, None),
     ("/", 403, "rebound.example"),
 )
 
@@ -249,7 +254,12 @@ class Relayed:
 
 #: What Hangar adds to every page (Shell): its files, and the sites in the order of Alt+1..5.
 SHELL = Path(__file__).resolve().parent / "shell"
-SHELL_FILES = {"/hangar/shell.js": ("hangar.js", "text/javascript"), "/hangar/shell.css": ("hangar.css", "text/css")}
+SHELL_FILES = {
+    "/hangar/shell.js": ("hangar.js", "text/javascript"),
+    "/hangar/shell.css": ("hangar.css", "text/css"),
+    "/hangar/settings.js": ("settings.js", "text/javascript"),
+    "/hangar/settings.css": ("settings.css", "text/css"),
+}
 SHELL_SITES = (
     ("/", None),
     ("/val/", "VAL Tracker"),
@@ -262,14 +272,34 @@ SHELL_WORDS = {
         "home": "サイト一覧",
         "palette": "サイトへ移動",
         "update": "新しいバージョンがあります。ここから更新できます ›",
+        "settings": "PC アプリの設定",
+        "bookmarked": "ブックマークしました（Ctrl+K で開けます）",
+        "problems": "{n} 件の確認に問題があります。PC アプリの設定で見られます ›",
     },
     "ko": {
         "home": "사이트 목록",
         "palette": "사이트로 이동",
         "update": "새 버전이 있습니다. 여기에서 업데이트할 수 있습니다 ›",
+        "settings": "PC 앱 설정",
+        "bookmarked": "북마크했습니다(Ctrl+K로 열 수 있습니다)",
+        "problems": "확인 {n}건에 문제가 있습니다. PC 앱 설정에서 볼 수 있습니다 ›",
     },
-    "en-GB": {"home": "Site list", "palette": "Go to a site", "update": "A new version is ready. Update it here ›"},
-    "zh-TW": {"home": "網站列表", "palette": "前往網站", "update": "有新版本。可以在這裡更新 ›"},
+    "en-GB": {
+        "home": "Site list",
+        "palette": "Go to a site",
+        "update": "A new version is ready. Update it here ›",
+        "settings": "PC app settings",
+        "bookmarked": "Bookmarked (open it with Ctrl+K)",
+        "problems": "{n} checks found a problem. See them in the PC app settings ›",
+    },
+    "zh-TW": {
+        "home": "網站列表",
+        "palette": "前往網站",
+        "update": "有新版本。可以在這裡更新 ›",
+        "settings": "PC 應用程式設定",
+        "bookmarked": "已加入書籤（按 Ctrl+K 開啟）",
+        "problems": "有 {n} 項檢查發現問題。可在 PC 應用程式設定中查看 ›",
+    },
 }
 #: Where the update button is (VAL Tracker's settings show it at the top).
 UPDATE_PAGE = "/val/settings"
@@ -291,9 +321,10 @@ class Served:
     page of every site the app's own keys, site switcher and update strip (homepage/shell). On 127.0.0.1 nothing is
     compressed (the pages are opened to add that), except what the relay brings from the internet."""
 
-    def __init__(self, wsgi, val=None):
+    def __init__(self, wsgi, val=None, hangar=None):
         self.portal = wsgi
         self.val = val
+        self.hangar = hangar  # homepage.hangar.Hangar: /hangar/ の下
         self.wsgi_app = self._serve
 
     def __call__(self, environ, start_response):
@@ -314,13 +345,17 @@ class Served:
             )
             return [body]
         environ.pop("HTTP_ACCEPT_ENCODING", None)
+        site = self.portal
+        if self.hangar is not None and (path == "/hangar" or path.startswith("/hangar/")):
+            environ["SCRIPT_NAME"], environ["PATH_INFO"] = "/hangar", path[len("/hangar") :] or "/"
+            site = self.hangar
         seen: dict = {}
 
         def held(status, headers, exc_info=None):
             seen["status"], seen["headers"], seen["exc"] = status, list(headers), exc_info
             return lambda data: seen.setdefault("written", []).append(data)
 
-        answer = self.portal(environ, held)
+        answer = site(environ, held)
         headers = seen.get("headers", [])
         kind = next((value for name, value in headers if name.lower() == "content-type"), "")
         packed = any(name.lower() == "content-encoding" for name, _ in headers)
@@ -354,10 +389,13 @@ class Served:
         sites = [{"path": path, "name": name or words["home"]} for path, name in SHELL_SITES]
         config = getattr(self.val, "config", None) or {}
         update = UPDATE_PAGE if config.get("VAL_UPDATE") else ""
+        marks = self.hangar.store.bookmarks() if self.hangar is not None else []
+        problems = self.hangar.problems() if self.hangar is not None else 0
         return (
             '<link rel="stylesheet" href="/hangar/shell.css">'
             f'<script src="/hangar/shell.js" defer data-sites="{escape(json.dumps(sites, ensure_ascii=False))}"'
-            f' data-words="{escape(json.dumps(words, ensure_ascii=False))}" data-update="{escape(update)}"></script>'
+            f' data-words="{escape(json.dumps(words, ensure_ascii=False))}" data-update="{escape(update)}"'
+            f' data-bookmarks="{escape(json.dumps(marks, ensure_ascii=False))}" data-problems="{problems}"></script>'
         )
 
 
@@ -370,7 +408,9 @@ def y2_done(job, notify=None, lang=None) -> str:
     ok = job.status == "done"
     words = y2_i18n.text(lang or shell.dialog_lang(), "変換が終わりました" if ok else "変換できませんでした")
     name = job.file.name if ok and job.file is not None else job.title
-    return (notify or shell.notify)(words, name or "Y2 Converter", "/y2/")
+    if notify is not None:
+        return notify(words, name or "Y2 Converter", "/y2/")
+    return shell.notify(words, name or "Y2 Converter", "/y2/", kind="y2")
 
 
 def pick_folder(start: str) -> str | None:
@@ -381,6 +421,20 @@ def pick_folder(start: str) -> str | None:
     return choose(start) if choose is not None else None
 
 
+def _game(name: str):
+    """valtracker.desktop の試合中・ゲーム前面の判定（Y2 Converter の低負荷モード）。読めなければ「いいえ」。"""
+
+    def asked() -> bool:
+        from valtracker import desktop as shell
+
+        try:
+            return bool(getattr(shell, name)())
+        except Exception:
+            return False
+
+    return asked
+
+
 def apps(folder: Path, val) -> list[App]:
     """The sites the app runs itself, and NewsBridge as a link to the public site."""
     # Y2 Converter fetches ffmpeg and deno here at the first conversion (y2conv/tools.py), not in the download
@@ -388,23 +442,75 @@ def apps(folder: Path, val) -> list[App]:
     from y2conv import NAME as Y2_NAME
     from y2conv.web import create_app as y2_app
 
+    y2 = y2_app(
+        mount="/y2",
+        work=folder / "y2",
+        mode="pc",
+        on_done=y2_done,
+        pick_folder=pick_folder,
+        busy=_game("busy"),  # 試合中・ゲームが前面: 次の変換と再生リストの見回りを待つ
+        in_front=_game("game_in_front"),  # ゲームが前面: 変換後にフォルダーを出さない
+    )
     return [
         App("/val", "/val", val, "VAL Tracker"),
-        App(
-            "/y2",
-            "/y2",
-            y2_app(mount="/y2", work=folder / "y2", mode="pc", on_done=y2_done, pick_folder=pick_folder),
-            Y2_NAME,
-        ),
+        App("/y2", "/y2", y2, Y2_NAME),
         App("/news", "/news", Relayed(PUBLIC), "NewsBridge"),
     ]
 
 
+#: アプリの /hangar/（compose が作る。identity の通知の選択が読む）。
+HANGAR: list = []
+
+
 def compose(folder: Path, val) -> Served:
     """The app's WSGI: the site list and every site, for this PC's owner only (127.0.0.1, never a visitor)."""
+    from valtracker import desktop as shell
+
+    from homepage.hangar import Hangar
+
     _own_folders()
     portal = build(apps(folder, val), allowed_hosts=None, visitor_hosts=lambda host: False, config=config())
-    return Served(portal, val)
+    hangar = Hangar(folder, shell=shell, val=val, site=PUBLIC)
+    HANGAR[:] = [hangar]
+    hangar.first_checkup()  # 初めての起動: この PC の確認（106）
+    tell_updates(val)
+    return Served(portal, val, hangar)
+
+
+#: 新しい版の通知を出したビルド（同じものは 1 回だけ）。
+_TOLD: set = set()
+
+
+def tell_updates(val, every: float = 300, notify=None) -> None:
+    """新しい版が出たら（VAL Tracker のシェルが app.config["VAL_UPDATE"] に入れる）、Windows の通知を 1 回（種類 "update"）。"""
+    config = getattr(val, "config", None)
+    if config is None:
+        return
+
+    def run():
+        from valtracker import desktop as shell
+
+        while not shell.QUITTING.wait(every):
+            found = config.get("VAL_UPDATE") or {}
+            commit = found.get("commit")
+            if commit and commit not in _TOLD:
+                _TOLD.add(commit)
+                words = SHELL_WORDS.get(shell.dialog_lang(), SHELL_WORDS["ja"])["update"].rstrip(" ›")
+                (notify or shell.notify)(NAME, words, UPDATE_PAGE, kind="update")
+
+    threading.Thread(target=run, name="tell-updates", daemon=True).start()
+
+
+#: 通知領域のメニューとジャンプリストの各サイト（Alt+1..5 と同じ順）と、アプリの設定。
+def pages(lang: str) -> list[tuple[str, str]]:
+    words = SHELL_WORDS.get(lang, SHELL_WORDS["ja"])
+    found = [(name or words["home"], path) for path, name in SHELL_SITES]
+    return [*found, (words["settings"], "/hangar/")]
+
+
+def allowed(kind: str) -> bool:
+    """通知の種類を出してよいか（/hangar/ の選択）。"""
+    return HANGAR[0].store.allowed(kind) if HANGAR else True
 
 
 def identity():
@@ -426,6 +532,9 @@ def identity():
         val_folder="val",
         compose=compose,
         checks=CHECKS,
+        manifest=MANIFEST,
+        pages=pages,
+        allowed=allowed,
     )
 
 
