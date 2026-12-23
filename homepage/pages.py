@@ -40,9 +40,13 @@ SIGN_IN_PROBLEMS = {
 }
 
 
-def headers(content_type: str, length: int, cache: str, form: bool = False) -> list[tuple[str, str]]:
+def headers(
+    content_type: str, length: int, cache: str, form: bool = False, scripts: bool = False
+) -> list[tuple[str, str]]:
     """The portal's own answers: nothing but its own styles and pictures, and the theme script
-    (by its hash). ``form``: the page sends a form to its own address (the owner's login, the cards' search)."""
+    (by its hash). ``form``: the page sends a form to its own address (the owner's login, the cards' search).
+    ``scripts``: the page runs the portal's own script files (診断のまとめ)."""
+    own = "'self' " if scripts else ""
     action = "'self'" if form else "'none'"
     return [
         ("Content-Type", content_type),
@@ -50,7 +54,7 @@ def headers(content_type: str, length: int, cache: str, form: bool = False) -> l
         ("Cache-Control", cache),
         (
             "Content-Security-Policy",
-            f"default-src 'none'; script-src {THEME_HASH}; style-src 'self'; img-src 'self'; "
+            f"default-src 'none'; script-src {own}{THEME_HASH}; style-src 'self'; img-src 'self'; "
             f"manifest-src 'self'; base-uri 'none'; form-action {action}; frame-ancestors 'none'",
         ),
         *web.SECURITY_HEADERS,
@@ -67,12 +71,13 @@ def send(
     environ=None,
     extra=(),
     form: bool = False,
+    scripts: bool = False,
 ):
     """``vary``: the answer is in the visitor's language. ``environ``: gzipped when the browser takes it
     (a page that fits the first packets of a new connection arrives a round trip sooner)."""
     packed = web.packing(environ) if environ is not None and len(body) >= web.GZIP_MIN else ""
     body = web.pack(body, packed)
-    answer = headers(content_type, len(body), cache, form)
+    answer = headers(content_type, len(body), cache, form, scripts)
     if packed:
         answer.append(("Content-Encoding", packed))
     varies = [*(["Accept-Encoding"] if environ is not None else []), *(["Cookie", "Accept-Language"] if vary else [])]

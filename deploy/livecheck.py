@@ -158,7 +158,7 @@ def check(base: str) -> list[str]:
     headers, page = get("/", "text/html", "<h1>", "/news/", "/infra/", "/val/", "/y2/")
     # セキュリティヘッダの監査 (deploy/headers.py): every site's front page and the portal's own pages
     audited = {"/": headers}
-    for path in ("/news/", "/infra/", "/val/", "/y2/", "/changes", "/status", "/app", "/owner"):
+    for path in ("/news/", "/infra/", "/val/", "/y2/", "/changes", "/status", "/survey", "/app", "/owner"):
         try:
             status, found, _, _ = fetch(base + path)
         except ConnectionError:

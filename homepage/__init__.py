@@ -33,7 +33,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
-from homepage import appbuild, crawlers, health, i18n, notes, ops, status, web
+from homepage import appbuild, crawlers, health, i18n, notes, ops, status, survey, web
 from homepage import changes as release
 from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, send, theme_button
 from homepage.phrases import mark
@@ -81,6 +81,9 @@ FILES = {
     "/icon-192.png": ("icon-192.png", "image/png"),
     "/icon-512.png": ("icon-512.png", "image/png"),
     "/icon-maskable.png": ("icon-maskable.png", "image/png"),
+    # 診断のまとめ（/survey, homepage/survey.py）
+    **{f"/{name}": (name, "text/javascript; charset=utf-8") for name in survey.SCRIPTS},
+    f"/{survey.STYLE}": (survey.STYLE, "text/css; charset=utf-8"),
 }
 #: The portal's own addresses: no site may be mounted over them (/owner: 持ち主のログイン, homepage.owner).
 OWN = (
@@ -104,6 +107,7 @@ OWN = (
     "/sitemap.xml",
     # 全サイト共通の部品（homepage/common.py）: 設定ページ、横断検索のサイト一覧、通知
     "/settings",
+    "/survey",
     "/_common/sites.json",
     "/push/key",
     "/push/subscribe",
@@ -567,6 +571,7 @@ class Portal:
             "changes": release.TITLE.get(lang, release.TITLE["ja"]),
             "status": i18n.text(lang, "稼働状況"),
             "app": i18n.text(lang, "PC アプリ"),
+            "survey": i18n.text(lang, "診断のまとめ"),
         }
         for name in difflib.get_close_matches(web.wsgi_text(path).lower().strip("/"), list(pages), n=1, cutoff=0.6):
             found.append((pages[name], f"{outer}/{name}"))
@@ -692,6 +697,17 @@ class Portal:
 
             body = common.settings_page(self, environ, visitor, self._title(environ)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
+        if path == "/survey":  # 診断のまとめ（homepage/survey.py）
+            body = survey.page(self, environ, visitor, self._title(environ)).encode("utf-8")
+            return send(
+                start_response,
+                "text/html; charset=utf-8",
+                body,
+                "no-cache",
+                vary=True,
+                environ=environ,
+                scripts=True,
+            )
         if path == "/_common/sites.json":
             from homepage import common
 
@@ -764,7 +780,7 @@ class Portal:
         visitor used (robots.txt names it; tests/test_sitemap.py checks robots.txt lets each one be read)."""
         origin = f"{environ.get('wsgi.url_scheme', 'http')}://{environ.get('HTTP_HOST', 'localhost')}"
         outer = environ.get("SCRIPT_NAME", "")
-        paths = ["/", "/changes", "/status", "/app"]
+        paths = ["/", "/survey", "/changes", "/status", "/app"]
         paths += [f"{site.mount}/" for site in self.sites if site.listed and (site.public or not visitor)]
         return (
             '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -888,6 +904,7 @@ class Portal:
                 self._section(site, n, visitor, lang, home, latest.get(site.mount), downs.get(site.mount, ""))
                 for n, site in enumerate(shown, 1)
             ),
+            "survey": survey.entry(survey.surveyed(shown, visitor), lang, home),
             "footnav": self._foot_nav(sources, lang, home),
             "feed": e(f"{home}changes.atom"),
             "feed_title": e(notes.changes.TITLE[lang]),
@@ -1102,6 +1119,7 @@ class Portal:
         return (
             f'<nav class="foot-nav" aria-label="{say("リリースノートとソースコード")}"><ul>'
             f'<li><a href="{e(home)}app">{say("PC アプリ")}</a></li>'
+            f'<li><a href="{e(home)}survey">{say("診断のまとめ")}</a></li>'
             f'<li><a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></li>'
             f'<li><a href="{e(home)}changes.atom">{say("フィード（Atom）")}</a></li>'
             f'<li><a href="{e(home)}status">{say("稼働状況")}</a></li></ul>{code}</nav>'
