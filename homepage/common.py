@@ -265,6 +265,7 @@ def sites_json(portal, environ, visitor: bool) -> dict:
             [say("全サイトの更新履歴"), "/changes"],
             [say("稼働状況"), "/status"],
             [say("PC アプリ"), "/app"],
+            [say("診断のまとめ（好み・傾向・力だめし）"), "/survey"],
         ],
     }
 

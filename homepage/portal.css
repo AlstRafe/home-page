@@ -2095,3 +2095,87 @@ button.open {
 .missing table.history th {
   font-weight: 600;
 }
+
+/* 診断のまとめ（/survey）と、一覧ページの下の入口（homepage/survey.py） */
+.survey-entry {
+  padding: clamp(4rem, 2rem + 7vw, 8.5rem) max(var(--gutter), (100% - var(--wide)) / 2);
+  background: var(--alt);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.survey-entry h2 {
+  margin: 0;
+  font-size: clamp(2.25rem, 1.1rem + 4vw, 4.25rem);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+.survey-entry .lead {
+  max-width: 40rem;
+}
+.survey-entry .survey-sites {
+  margin: 2.5rem 0 2rem;
+}
+.survey-sites {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0 2.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.survey-entry .survey-sites {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+}
+.survey-sites li {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--line);
+}
+.survey-sites h3 {
+  margin: 0.15rem 0 0.35rem;
+  font-size: 1.2rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.survey-sites p {
+  margin: 0;
+  color: var(--soft);
+}
+.survey-sites .who {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.survey-sites .done p:not(.who) {
+  color: var(--ink);
+}
+.survey-sites p a {
+  display: inline-block;
+  padding: 0.5rem 0;
+  font-weight: 600;
+}
+.survey .sv {
+  margin-top: 0;
+}
+.survey-part .lead {
+  max-width: 40rem;
+  margin: 0 0 1rem;
+  color: var(--soft);
+}
+.survey-tops {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.15rem 0.85rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+}
+.survey-tops dt {
+  color: var(--soft);
+}
+.survey-tops dd {
+  margin: 0;
+  font-weight: 600;
+}
+.survey-tops dd span {
+  font-weight: 400;
+  white-space: pre;
+}

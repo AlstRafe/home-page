@@ -207,6 +207,7 @@ class LeakTests(unittest.TestCase):
 
     def test_status_and_release_notes(self):
         self.check("/status")
+        self.check("/survey")
         self.check("/changes", kana_only=True)
         self.check("/changes?kind=fix&site=/infra", kana_only=True)
         self.check("/app")

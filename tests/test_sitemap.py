@@ -46,7 +46,7 @@ class SitemapTests(unittest.TestCase):
             self.assertTrue(url.startswith(f"http://{PUBLIC}/"), url)
         for url in urls:  # the portal's own pages answer here (the sites' own fronts are their repositories' tests)
             path = url.removeprefix(f"http://{PUBLIC}")
-            if path in ("/", "/changes", "/status", "/app"):
+            if path in ("/", "/survey", "/changes", "/status", "/app"):
                 self.assertEqual(call(self.portal, path, host=PUBLIC, **{homepage.VISITOR_KEY: True})[0], 200, path)
 
 

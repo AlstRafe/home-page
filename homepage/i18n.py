@@ -194,6 +194,70 @@ TEXTS = {
         "en-GB": "{name} release notes",
         "zh-TW": "{name} 版本資訊",
     },
+    # 診断のまとめ（/survey, homepage/survey.py。結果の文は homepage/survey/summary.js）
+    "診断のまとめ": {"ko": "진단 요약", "en-GB": "Your results, all sites", "zh-TW": "診斷總結"},
+    "診断のまとめ（好み・傾向・力だめし）": {
+        "ko": "진단 요약(취향·경향·실력 점검)",
+        "en-GB": "Your results on every site (tastes, habits, skills)",
+        "zh-TW": "診斷總結（喜好、傾向、能力）",
+    },
+    "診断のまとめを見る": {"ko": "진단 요약 보기", "en-GB": "See all results", "zh-TW": "查看診斷總結"},
+    "自分の傾向を知る": {"ko": "내 경향 알아보기", "en-GB": "Find out how you do things", "zh-TW": "了解自己的傾向"},
+    "好きなニュース、インフラの力、ゲームのプレイスタイルを、サイトごとの短い設問で確かめられます。結果はブラウザの中だけに残り、1 ページにまとまります。": {
+        "ko": "좋아하는 뉴스, 인프라 실력, 게임 플레이 스타일을 사이트별 짧은 문항으로 확인할 수 있습니다. 결과는 브라우저 안에만 남고 한 페이지에 모입니다.",
+        "en-GB": "Short questions on each site show the news you like, your infrastructure skills and how you play. The results stay in your browser and come together on one page.",
+        "zh-TW": "用各網站的簡短問題，確認喜歡的新聞、基礎架構能力與遊戲風格。結果只留在瀏覽器中，並整理成一頁。",
+    },
+    "各サイトの診断の結果をここに集め、サイトをまたいだ傾向、補うとよいところ、次にすることを出します。答えも結果もこのブラウザにだけ残り、サーバーには送りません。": {
+        "ko": "각 사이트의 진단 결과를 여기에 모아 사이트를 아우르는 경향, 보완하면 좋은 점, 다음에 할 일을 보여 줍니다. 답도 결과도 이 브라우저에만 남고 서버로 보내지 않습니다.",
+        "en-GB": "Results from every site come together here: how you tend to do things, what to work on and what to do next. Answers and results stay in this browser and are never sent to the server.",
+        "zh-TW": "把各網站的診斷結果集中在這裡，列出跨網站的傾向、可以加強的地方與接下來可以做的事。回答與結果只留在這個瀏覽器，不會傳送到伺服器。",
+    },
+    "まとめの表示には JavaScript を使います。各サイトの診断へは下のリンクから行けます。": {
+        "ko": "요약을 표시하려면 JavaScript가 필요합니다. 각 사이트의 진단은 아래 링크에서 열 수 있습니다.",
+        "en-GB": "The summary needs JavaScript. The links below still take you to each site's questions.",
+        "zh-TW": "顯示總結需要 JavaScript。各網站的診斷可以從下方連結前往。",
+    },
+    "サイトごとの診断": {"ko": "사이트별 진단", "en-GB": "Site by site", "zh-TW": "各網站的診斷"},
+    "ふだんの使い方": {"ko": "평소 사용 방식", "en-GB": "How you spend your time", "zh-TW": "平常的使用方式"},
+    "どのサイトから使うと合うかの 5 問です。答えると、上のまとめにも入ります。": {
+        "ko": "어느 사이트부터 쓰면 맞는지 알아보는 5문항입니다. 답하면 위의 요약에도 들어갑니다.",
+        "en-GB": "Five questions on which site to start with. Your answers join the summary above.",
+        "zh-TW": "用 5 題找出適合從哪個網站開始。作答後也會納入上方的總結。",
+    },
+    "全サイトの診断の結果を 1 ページにまとめます。": {
+        "ko": "모든 사이트의 진단 결과를 한 페이지에 모읍니다.",
+        "en-GB": "Your quiz results from every site on one page.",
+        "zh-TW": "把所有網站的診斷結果整理成一頁。",
+    },
+    "読み方診断": {"ko": "뉴스 읽기 진단", "en-GB": "Reading style quiz", "zh-TW": "閱讀習慣診斷"},
+    "好きなジャンル、記事の読み方、補うとよいところ（9 問）": {
+        "ko": "좋아하는 분야, 기사 읽는 방식, 보완할 점(9문항)",
+        "en-GB": "Favourite topics, how you read and what to work on (9 questions)",
+        "zh-TW": "喜歡的領域、閱讀方式與可以加強的地方（9 題）",
+    },
+    "インフラ業務の力だめし": {
+        "ko": "인프라 업무 실력 점검",
+        "en-GB": "Infrastructure skills check",
+        "zh-TW": "基礎架構實務能力檢測",
+    },
+    "分野ごとの正解数、向いている仕事、次に解くミッション（15 問）": {
+        "ko": "분야별 정답 수, 잘 맞는 업무, 다음에 풀 미션(15문항)",
+        "en-GB": "Score by area, work that suits you and the next mission (15 questions)",
+        "zh-TW": "各領域答對題數、適合的工作與下一個任務（15 題）",
+    },
+    "プレイスタイル診断": {"ko": "플레이 스타일 진단", "en-GB": "Playstyle quiz", "zh-TW": "遊戲風格診斷"},
+    "撃ち合いと立ち回りの傾向、向いている役割、伸ばすところ（11 問）": {
+        "ko": "교전과 운영의 경향, 맞는 역할군, 키울 점(11문항)",
+        "en-GB": "How you fight and move, your role and what to improve (11 questions)",
+        "zh-TW": "交火與走位的傾向、適合的定位與可加強之處（11 題）",
+    },
+    "変換のしかた診断": {"ko": "변환 방식 진단", "en-GB": "Which format for me?", "zh-TW": "轉檔方式診斷"},
+    "使いみちに合う形式と設定（7 問）": {
+        "ko": "용도에 맞는 형식과 설정(7문항)",
+        "en-GB": "The format and settings for your purpose (7 questions)",
+        "zh-TW": "適合用途的格式與設定（7 題）",
+    },
     "PC アプリ": {"ko": "PC 앱", "en-GB": "PC app", "zh-TW": "PC 應用程式"},
     "このサイトのすべてが 1 つのウィンドウに入った Windows の PC アプリです。YouTube の変換（Y2 Converter）は、このアプリの中でだけできます。": {
         "ko": "이 사이트의 모든 것이 한 창에 들어 있는 Windows PC 앱입니다. YouTube 변환(Y2 Converter)은 이 앱 안에서만 할 수 있습니다.",
