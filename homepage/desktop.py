@@ -22,13 +22,14 @@ import gzip
 import http.client
 import json
 import os
+import re
 import shutil
 import sys
 import threading
 from http.cookies import SimpleCookie
 from pathlib import Path
 
-from homepage import App, build, i18n
+from homepage import App, build, i18n, web
 
 NAME = "Hangar"
 #: The public site: where the app asks for its newest build and release notes, and where NewsBridge is.
@@ -305,6 +306,12 @@ SHELL_WORDS = {
 UPDATE_PAGE = "/val/settings"
 
 
+#: 公開サーバーがどのページにも足す共通の部品のタグ（homepage/common.py の tags()）。
+COMMON_TAGS = re.compile(
+    rb'<link rel="stylesheet" href="/_common/[^"]*">|<script src="/_common/[^"]*"(?: defer)?></script>'
+)
+
+
 def _csp_with_self(policy: str) -> str:
     """The page's CSP, with the app's own files allowed for scripts and styles (Hangar's shell)."""
     parts = []
@@ -344,6 +351,8 @@ class Served:
                 ],
             )
             return [body]
+        if path == "/settings":  # ブラウザ用の設定（部品の /_common/ はアプリに無い）。アプリの設定は /hangar/
+            return web.found(start_response, "/hangar/")
         environ.pop("HTTP_ACCEPT_ENCODING", None)
         site = self.portal
         if self.hangar is not None and (path == "/hangar" or path.startswith("/hangar/")):
@@ -368,6 +377,7 @@ class Served:
             close = getattr(answer, "close", None)
             if close:
                 close()
+        body = COMMON_TAGS.sub(b"", body)  # 中継した NewsBridge に公開サーバーが足した部品。ここには無く 404 になる
         body = body.replace(b"</head>", self._tags(environ).encode() + b"</head>", 1)
         out = []
         for name, value in headers:

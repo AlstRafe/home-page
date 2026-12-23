@@ -206,6 +206,22 @@ TEXTS = {
     "ダウンロード": {"ko": "다운로드", "en-GB": "Download", "zh-TW": "下載"},
     "入っているもの": {"ko": "들어 있는 것", "en-GB": "What is inside", "zh-TW": "內容"},
     "入れ方": {"ko": "설치 방법", "en-GB": "How to install", "zh-TW": "安裝方式"},
+    "アプリの設定を開く": {"ko": "앱 설정 열기", "en-GB": "Opening the app's settings", "zh-TW": "開啟應用程式設定"},
+    "この PC の確認、Windows の起動時に開く、通知の種類、ブックマーク、バックアップはアプリの中の設定にあります。ブラウザのこのページからは開けません。": {
+        "ko": "이 PC 확인, Windows 시작 시 열기, 알림 종류, 북마크, 백업은 앱 안의 설정에 있습니다. 브라우저의 이 페이지에서는 열 수 없습니다.",
+        "en-GB": "Checking this PC, opening with Windows, kinds of notification, bookmarks and backups are in the settings inside the app. They can't be opened from this page in a browser.",
+        "zh-TW": "檢查這台 PC、Windows 啟動時開啟、通知種類、書籤與備份，都在應用程式內的設定裡。無法從瀏覽器的這個頁面開啟。",
+    },
+    "ウィンドウの右上のつまみの印（または Ctrl+,）を押す": {
+        "ko": "창 오른쪽 위의 슬라이더 모양 버튼(또는 Ctrl+,)을 누릅니다",
+        "en-GB": "Select the sliders icon at the top right of the window (or press Ctrl+,)",
+        "zh-TW": "按視窗右上角的滑桿圖示（或 Ctrl+,）",
+    },
+    "タスクバーの右端にある Hangar のアイコンを右クリックして「PC アプリの設定」を選ぶ": {
+        "ko": "작업 표시줄 오른쪽 끝의 Hangar 아이콘을 오른쪽 클릭하고 ‘PC 앱 설정’을 고릅니다",
+        "en-GB": "Right-click the Hangar icon at the right end of the taskbar and choose “PC app settings”",
+        "zh-TW": "在工作列右端的 Hangar 圖示上按右鍵，選擇「PC 應用程式設定」",
+    },
     "Hangar のサイト一覧": {
         "ko": "Hangar의 사이트 목록",
         "en-GB": "Hangar's list of sites",
