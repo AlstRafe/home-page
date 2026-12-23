@@ -94,6 +94,7 @@ OWN = (
     "/changes.json",
     "/app",
     "/app/latest",
+    "/hangar",
     "/status",
     "/status.json",
     "/version.json",
@@ -524,7 +525,7 @@ class Portal:
             if self.allowed_hosts is not None and not self.allowed_hosts(environ.get("HTTP_HOST", "")):
                 return web.plain(start_response, "400 Bad Request", b"Bad Request")
             return corelab.route(environ, start_response, path)
-        if path in OWN or path.startswith("/app/shots/"):
+        if path in OWN or path.startswith(("/app/shots/", "/hangar/")):
             return self._own(environ, start_response, path, method, visitor)
         legacy = next((item for item in self.apps.values() if item.legacy is not None), None)
         if legacy is not None:
@@ -681,6 +682,8 @@ class Portal:
             current = environ.get("QUERY_STRING", "") == f"v={apppage.shot_version(name)}"
             kind = "image/avif" if name.endswith(".avif") else "image/webp"
             return send(start_response, kind, body, web.IMMUTABLE if current else "public, max-age=86400")
+        if path == "/hangar" or path.startswith("/hangar/"):  # アプリの中だけのページ: ここでは開き方を案内する
+            return web.found(start_response, f"{environ.get('SCRIPT_NAME', '')}/app#app-settings")
         if path == "/app/latest":  # the PC app's build on its release (homepage/appbuild.py)
             body = json.dumps(appbuild.latest()).encode()
             return send(start_response, "application/json", body, "public, max-age=300")

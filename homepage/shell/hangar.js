@@ -3,7 +3,9 @@
 // - Ctrl+K でサイトを選ぶ（VAL Tracker のページは自分の Ctrl+K を持つので、そこでは出さない）
 // - 新しい版があれば上に細い帯（VAL Tracker のページは自分の帯を出す）
 // - Ctrl+N 新しいウィンドウ、Ctrl+Shift+M ミニウィンドウ、Ctrl か中ボタンでリンクを新しいウィンドウに
-// - Ctrl+D でこのページをブックマーク（Ctrl+K の一覧に出る）。設定は /hangar/
+// - Ctrl+D でこのページをブックマーク（Ctrl+K の一覧に出る）
+// - アプリの設定（/hangar/）を開く歯車をヘッダーに、Ctrl+, でも（VAL Tracker の Ctrl+, は自分の設定。そのページの上に
+//   アプリの設定へのリンクを出す）
 // - 初回の「この PC の確認」に問題があれば上に帯
 // 文と一覧はアプリがこのスクリプトの data-* に入れる。
 (function () {
@@ -116,6 +118,56 @@
         event.preventDefault();
         palette();
       }
+    });
+
+  // --- アプリの設定を開く ----------------------------------------------------------
+  var SETTINGS = "/hangar/";
+  function gear() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M4 7h9M19 7h1M4 12h3M13 12h7M4 17h10M20 17h0");
+    svg.append(path);
+    [
+      [16, 7],
+      [10, 12],
+      [17, 17],
+    ].forEach(function (at) {
+      var circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      circle.setAttribute("cx", at[0]);
+      circle.setAttribute("cy", at[1]);
+      circle.setAttribute("r", 2.2);
+      svg.append(circle);
+    });
+    return svg;
+  }
+  function settingsLink() {
+    var link = document.createElement("a");
+    link.href = SETTINGS;
+    if (onVal) {
+      var main = here === "/val/settings" && document.querySelector("main");
+      if (!main) return;
+      link.className = "hangar-more";
+      link.textContent = (words.settings || "") + " ›";
+      main.prepend(link);
+      return;
+    }
+    var theme = document.querySelector("header #theme, header #theme-toggle, header #themeBtn");
+    if (!theme) return;
+    link.className = "hangar-gear";
+    link.title = (words.settings || "") + " (Ctrl+,)";
+    link.setAttribute("aria-label", words.settings || "");
+    link.setAttribute("aria-keyshortcuts", "Control+,");
+    link.append(gear());
+    theme.after(link);
+  }
+  settingsLink();
+  if (!onVal)
+    document.addEventListener("keydown", function (event) {
+      if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.key !== ",") return;
+      event.preventDefault();
+      go(SETTINGS);
     });
 
   // --- ウィンドウとブックマーク（homepage/hangar.py の API） -------------------------

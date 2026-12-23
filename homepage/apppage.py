@@ -60,6 +60,13 @@ STEPS = (
     "新しい版が出るとアプリの中に知らせが出て、ボタン 1 つで入れ替わります",
 )
 
+#: アプリの設定（/hangar/）の開き方。ブラウザの /hangar/ もここへ来る。
+SETTINGS = "この PC の確認、Windows の起動時に開く、通知の種類、ブックマーク、バックアップはアプリの中の設定にあります。ブラウザのこのページからは開けません。"
+OPENING = (
+    "ウィンドウの右上のつまみの印（または Ctrl+,）を押す",
+    "タスクバーの右端にある Hangar のアイコンを右クリックして「PC アプリの設定」を選ぶ",
+)
+
 CARRY = "VAL Tracker の PC アプリを使っていた場合は、初めて開いたときに設定・アカウント・一覧を引き継ぎます。そのあと古いアプリは消してかまいません。"
 
 
@@ -143,6 +150,7 @@ def page(environ, title: str, latest: dict | None = None) -> str:
         f"{window(home, shot, lang, i18n.text(lang, alt), BESIDE)}</article>"
         for shot, name, words, alt in PARTS
     )
+    ways = "".join(f"<li>{mark(i18n.text(lang, way), lang)}</li>" for way in OPENING)
     steps = "".join(f"<li>{mark(i18n.text(lang, step), lang)}</li>" for step in STEPS)
     main = (
         hero
@@ -150,6 +158,8 @@ def page(environ, title: str, latest: dict | None = None) -> str:
         f'{parts}<p class="app-note">{mark(i18n.text(lang, SAMPLE), lang)}</p></div></section>'
         f'<section class="app-install" aria-labelledby="app-steps"><div class="app-in"><h2 id="app-steps">{say("入れ方")}</h2>'
         f'<ol class="app-steps">{steps}</ol><p class="app-note">{mark(i18n.text(lang, CARRY), lang)}</p>{get}'
+        f'<h2 id="app-settings">{say("アプリの設定を開く")}</h2><p>{mark(i18n.text(lang, SETTINGS), lang)}</p>'
+        f'<ul class="app-ways">{ways}</ul>'
         f'<p class="notes-feed"><a href="{e(desktop.PAGE)}">{say("リリース（GitHub）")}</a> · '
         f'<a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></p></div></section>'
     )

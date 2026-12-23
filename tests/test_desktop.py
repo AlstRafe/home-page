@@ -233,6 +233,12 @@ class SiteAnswersTheAppTests(unittest.TestCase):
         for wrong in ("../portal.css", "val-dark-en-GB-1200.png", "nothing-dark-ja-1200.webp", "x/../og.png"):
             self.assertEqual(call(self.portal, f"/app/shots/{wrong}")[0], 404, wrong)
 
+    def test_the_apps_settings_address_in_a_browser_says_how_to_open_them(self):
+        for path in ("/hangar", "/hangar/", "/hangar/mini"):
+            status, headers, _ = call(self.portal, path)
+            self.assertEqual((status, headers["Location"]), (302, "/app#app-settings"), path)
+        self.assertIn('id="app-settings"', call(self.portal, "/app")[2])
+
     def test_download_page_without_pictures(self):
         """Hangar's own copy of the portal carries no pictures (desktop.yml): its download page goes without them."""
         from homepage import apppage
@@ -298,6 +304,21 @@ class AppTests(unittest.TestCase):
         self.assertEqual(call(self.app, "/hangar/shell.js")[0], 200)
         self.assertEqual(call(self.app, "/hangar/shell.css")[0], 200)
         self.assertNotIn("hangar/shell", call(self.app, "/y2/api/health")[2])
+
+    def test_the_apps_settings_open_from_the_browser_settings_address_and_the_header(self):
+        status, headers, _ = call(self.app, "/settings")
+        self.assertEqual((status, headers["Location"]), (302, "/hangar/"))
+        self.assertEqual(call(self.app, "/hangar/")[0], 200)
+        self.assertIn("hangar-gear", call(self.app, "/hangar/shell.js")[2])
+
+    def test_the_public_servers_shared_parts_are_taken_out(self):
+        from homepage import common
+
+        def relayed(environ, start_response):
+            start_response("200 OK", [("Content-Type", "text/html")])
+            return [f"<head>{common.tags()}</head>".encode()]
+
+        self.assertNotIn("/_common/", call(desktop.Served(relayed), "/news/")[2])
 
     def test_the_update_strip_when_a_new_version_is_ready(self):
         from types import SimpleNamespace

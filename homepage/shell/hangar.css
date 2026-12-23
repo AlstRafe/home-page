@@ -86,3 +86,35 @@
     0.9rem/1.5 system-ui,
     sans-serif;
 }
+/* アプリの設定を開く歯車（ヘッダーのダークモードのボタンの次）と、VAL Tracker の設定ページの上のリンク */
+header a.hangar-gear {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-radius: 2px;
+  color: var(--ink, inherit);
+}
+.hangar-gear svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+.hangar-gear:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.hangar-gear:focus-visible,
+.hangar-more:focus-visible {
+  outline: 2px solid var(--link, #1f5fd1);
+  outline-offset: 2px;
+}
+.hangar-more {
+  display: inline-block;
+  margin: 1rem 0;
+  color: var(--link, #1f5fd1);
+}

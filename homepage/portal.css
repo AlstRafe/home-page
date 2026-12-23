@@ -1577,6 +1577,19 @@ button.open {
   margin: 0;
   padding-left: 1.25rem;
 }
+.app-ways {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 44rem;
+  margin: 1rem 0 0;
+  padding-left: 1.25rem;
+}
+#app-settings {
+  margin-top: clamp(3rem, 2rem + 3vw, 5rem);
+}
+#app-settings + p {
+  max-width: 44rem;
+}
 .app-note {
   max-width: 44rem;
   margin: 1.5rem 0 0;

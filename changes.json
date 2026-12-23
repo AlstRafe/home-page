@@ -1,6 +1,16 @@
 {
   "changes": [
     {
+      "day": "2026-12-24",
+      "pr": [79],
+      "kind": "fix",
+      "app": true,
+      "ja": "PC アプリの設定を開くボタンが画面のどこにもなかったのを直しました。サイト一覧・CoreLab・Y2 Converter・NewsBridge の右上の印か Ctrl+, で開けます。VAL Tracker は設定ページの上にリンクがあります。",
+      "ko": "PC 앱 설정을 여는 버튼이 화면 어디에도 없던 문제를 고쳤습니다. 사이트 목록, CoreLab, Y2 Converter, NewsBridge의 오른쪽 위 아이콘이나 Ctrl+,로 열 수 있습니다. VAL Tracker는 설정 페이지 위에 링크가 있습니다.",
+      "en-GB": "Nothing on screen opened the PC app's settings. There is now an icon at the top right of the site list, CoreLab, Y2 Converter and NewsBridge, and Ctrl+, works too. In VAL Tracker the link is at the top of its settings page.",
+      "zh-TW": "修正畫面上沒有任何按鈕能開啟 PC 應用程式設定的問題。網站列表、CoreLab、Y2 Converter、NewsBridge 可按右上角的圖示或 Ctrl+, 開啟；VAL Tracker 的連結在設定頁面上方。"
+    },
+    {
       "day": "2026-12-17",
       "pr": [74],
       "kind": "new",
