@@ -11,7 +11,7 @@ they come from a device the owner signed in on (``/owner``, homepage.owner: ``ho
 
 A Python site is a folder put on ``sys.path`` and a factory named by ``entry`` ("module:function"),
 called once at the start as ``factory(mount=..., host={...})``; it returns a dict with ``app`` (WSGI)
-and optionally name, subtitle, description, preview, disallow, legacy and version (see homepage.App).
+and optionally name, subtitle, description, preview, find, disallow, legacy and version (see homepage.App).
 
 Supervised (``HOME_SUPERVISED=1``, set by launcher.py) the server restarts itself (exit code 75, after
 answering the requests in flight) when what it loaded changed: the Home Page code, the ``[server]``
@@ -446,6 +446,7 @@ def load_python_sites(entries: list, base: Path, host: dict) -> tuple[list[App],
                 str(made.get("subtitle") or ""),
                 str(made.get("description") or ""),
                 preview=made.get("preview"),
+                find=made.get("find"),
                 disallow=tuple(made.get("disallow") or ()),
                 legacy=tuple(legacy) if legacy is not None else None,
                 version=made.get("version"),

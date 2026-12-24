@@ -12,7 +12,7 @@ var PAGE_LIMIT = 40;
 var ASSET_LIMIT = 300;
 // 触らないアドレス: ここに当たるリクエストはブラウザがそのまま扱う
 var SKIP =
-  /^\/(owner|_ops|push|_common\/og|search|version\.json|status\.json|changes\.json|changes\.atom)(\/|$)|\/api\/|\/(download|file|stream|events|live)(\/|$)|^\/y2\/(?!$|static\/)/;
+  /^\/(owner|_ops|push|_common\/og|version\.json|status\.json|changes\.json|changes\.atom)(\/|$)|\/api\/|\/(download|file|stream|events|live)(\/|$)|^\/y2\/(?!$|static\/)/;
 
 self.addEventListener("install", function () {
   self.skipWaiting();
@@ -135,48 +135,65 @@ function asset(event) {
     });
 }
 
+// 文の「|」は折り返してよい所（文節の間。ページの CSS は keep-all）
 var OFFLINE = {
   "ja": [
     "オフラインです",
-    "インターネットにつながっていないので、このページを読めませんでした。つながったらもう一度開いてください。",
-    "この端末に保存してあるページ",
+    "インターネットに|つながっていないので、|この|ページを|読めませんでした。|つながったら|自動で|読み直します。",
+    "この端末に|保存してある|ページ",
     "もう一度読む",
   ],
   "ko": [
     "오프라인입니다",
-    "인터넷에 연결되어 있지 않아 이 페이지를 읽지 못했습니다. 연결되면 다시 열어 주세요.",
+    "인터넷에 연결되어 있지 않아 이 페이지를 읽지 못했습니다. 연결되면 자동으로 다시 읽습니다.",
     "이 기기에 저장된 페이지",
     "다시 읽기",
   ],
   "en-GB": [
     "You are offline",
-    "This page could not be loaded because there is no internet connection. Open it again once you are back online.",
+    "This page could not be loaded because there is no internet connection. It will reload by itself once you are back online.",
     "Pages kept on this device",
     "Try again",
   ],
-  "zh-TW": ["目前離線", "沒有連上網路，所以無法讀取這個頁面。連上後請再開啟一次。", "儲存在這台裝置的頁面", "重新讀取"],
+  "zh-TW": [
+    "目前離線",
+    "沒有連上網路，|所以無法讀取|這個頁面。|連上後|會自動重新讀取。",
+    "儲存在|這台裝置的頁面",
+    "重新讀取",
+  ],
 };
+// 色は一覧のページ（portal.css）と同じ。ダークモードのボタンで選んだものにも合わせる
+var DARK = "--bg:#191c1b;--ink:#dfe3df;--soft:#a9b0ab;--line:#434a46;--link:#b7c2bb;--on:#191c1b;color-scheme:dark";
 
 function offlinePage() {
   // 言語はページの中で cookie の lang から選ぶ（Service Worker からは cookie を読めない）
   var body =
     '<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<meta name="color-scheme" content="light dark"><title>Offline</title><style>' +
-    "body{margin:0;font:16px/1.7 system-ui,sans-serif;background:#fbfbfa;color:#1a1a1c}" +
-    "@media (prefers-color-scheme:dark){body{background:#0f0f10;color:#ececed}a{color:#7fa8f5}}" +
-    "main{max-width:40rem;margin:0 auto;padding:12vh 1.25rem 3rem}h1{font-size:2rem;line-height:1.2;margin:0 0 1rem}" +
-    "a{color:#1f5fd1}ul{padding-left:1.2rem}button{font:inherit;padding:.5rem 1.2rem;border:0;border-radius:2px;background:#1f5fd1;color:#fff;cursor:pointer}" +
-    "</style></head><body><main><h1 id=t></h1><p id=b></p><p><button id=r type=button></button></p><h2 id=k hidden></h2><ul id=l></ul></main><script>" +
+    "<title>Offline</title><style>" +
+    ":root{--bg:#b9beba;--ink:#141614;--soft:#373c39;--line:#8f9691;--link:#141614;--on:#f3f4f2;color-scheme:light}" +
+    "@media (prefers-color-scheme:dark){:root:not([data-theme=light]){" +
+    DARK +
+    "}}:root[data-theme=dark]{" +
+    DARK +
+    "}body{margin:0;font:16px/1.75 system-ui,sans-serif;background:var(--bg);color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}" +
+    "main{max-width:36rem;padding:12vh max(1rem,3vw) 3rem}h1,h2{font-weight:800;letter-spacing:-.02em;line-height:1.25;margin:0}" +
+    "h1{font-size:clamp(1.9rem,1.4rem + 3vw,2.75rem)}h2{font-size:1.35rem;margin:3rem 0 1rem}p{margin:1rem 0 1.5rem;color:var(--soft)}" +
+    "ul{margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}li{border-bottom:1px solid var(--line)}" +
+    "a{display:block;padding:.65rem 0;color:var(--link);font-weight:600;text-underline-offset:.2em}" +
+    "button{font:inherit;font-weight:700;min-height:2.75rem;padding:0 1.25rem;border:0;border-radius:0;background:var(--link);color:var(--on);cursor:pointer}" +
+    ":focus-visible{outline:2px solid var(--link);outline-offset:2px}" +
+    "</style></head><body><main><h1 id=t></h1><p id=b></p><button id=r type=button></button><h2 id=k hidden></h2><ul id=l hidden></ul></main><script>" +
     "var W=" +
     JSON.stringify(OFFLINE) +
     ";var m=/(?:^|; )lang=([^;]+)/.exec(document.cookie),n=navigator.language||'',g=m?decodeURIComponent(m[1]):/^ko/.test(n)?'ko':/^en/.test(n)?'en-GB':/^zh/.test(n)?'zh-TW':'ja';" +
-    "if(!W[g])g='ja';var w=W[g];document.documentElement.lang=g;document.title=w[0];" +
+    "if(!W[g])g='ja';var w=W[g].map(function(x){return x.split('|').join('\\u200b')}),e=document.documentElement;e.lang=g;document.title=w[0];" +
+    "try{var h=localStorage.getItem('theme');if(h==='light'||h==='dark')e.setAttribute('data-theme',h)}catch(x){}" +
     "document.getElementById('t').textContent=w[0];document.getElementById('b').textContent=w[1];" +
-    "var r=document.getElementById('r');r.textContent=w[3];r.onclick=function(){location.reload()};" +
-    "var seen={};try{(JSON.parse(localStorage.getItem('recent'))||[]).forEach(function(i){seen[new URL(i.u,location.href).href]=i.t})}catch(e){}" +
+    "var r=document.getElementById('r');r.textContent=w[3];r.onclick=function(){location.reload()};addEventListener('online',r.onclick);" +
+    "var seen={};try{(JSON.parse(localStorage.getItem('recent'))||[]).forEach(function(i){seen[new URL(i.u,location.href).href]=i.t})}catch(x){}" +
     "caches.open('pages').then(function(c){return c.keys()}).then(function(keys){var l=document.getElementById('l');" +
     "keys.reverse().forEach(function(k){var a=document.createElement('a');a.href=k.url;var u=new URL(k.url);a.textContent=seen[k.url]||decodeURIComponent(u.pathname+u.search);" +
-    "var li=document.createElement('li');li.append(a);l.append(li)});if(keys.length){var h=document.getElementById('k');h.textContent=w[2];h.hidden=false}})" +
+    "var li=document.createElement('li');li.append(a);l.append(li)});if(keys.length){var h=document.getElementById('k');h.textContent=w[2];h.hidden=l.hidden=false}})" +
     "</script></body></html>";
   return new Response(body, {
     status: 503,

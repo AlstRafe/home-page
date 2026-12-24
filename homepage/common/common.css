@@ -59,6 +59,7 @@ html[data-text-size="xl"] {
 }
 .common-find:focus-visible,
 .common-palette a:focus-visible,
+.common-palette-close:focus-visible,
 .common-tour button:focus-visible,
 .common-tour a:focus-visible {
   outline: 2px solid var(--link, #1f5fd1);
@@ -86,12 +87,29 @@ html[data-text-size="xl"] {
   background: rgb(0 0 0 / 0.35);
 }
 .common-palette-field {
-  padding: 0.75rem;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.75rem 0.5rem 0.75rem 0.75rem;
   border-bottom: 1px solid var(--line, #d6d6d3);
+}
+.common-palette-close {
+  flex: none;
+  width: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r, 2px);
+  background: none;
+  color: var(--soft, #5f6166);
+  font: 1.375rem/1 var(--sans, system-ui, sans-serif);
+  cursor: pointer;
+}
+.common-palette-close:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .common-palette input {
   box-sizing: border-box;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--edge, #7d7f84);
   border-radius: var(--r, 2px);
@@ -179,8 +197,8 @@ html[data-text-size="xl"] {
   background: var(--screen, #fff);
   color: var(--ink, #1a1a1c);
   font: 400 0.9375rem/1.65 var(--sans, system-ui, sans-serif);
-  word-break: auto-phrase;
-  line-break: strict;
+  word-break: keep-all; /* 改行は文節の間の印（homepage/common.py の broken）で。どのブラウザでも同じ */
+  overflow-wrap: anywhere;
 }
 .common-tour-count {
   margin: 0;

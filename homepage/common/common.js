@@ -1,5 +1,6 @@
 // どのサイトのページにも足す共通の部品（homepage/common.py の Layer が </head> の前に入れる）:
-// - 全サイト横断の検索・移動（Ctrl+K。CoreLab と VAL Tracker は自分の Ctrl+K があるので Ctrl+Shift+K）と、ヘッダーの虫眼鏡
+// - 全サイト横断の検索・移動（Ctrl+K。CoreLab と VAL Tracker は自分の Ctrl+K があるので Ctrl+Shift+K）と、ヘッダーの虫眼鏡。
+//   各サイトの中身は打っている間に /_common/find.json から（homepage/find.py。JavaScript なしの同じものは /search）
 // - 最近見たもの（このブラウザの localStorage "recent"。設定ページで止める・消す）
 // - 初めての人への 3 枚の案内（どこか 1 サイトで 1 度だけ）
 // - 電波がなくても見たページを開けるようにする Service Worker（/sw.js）の登録
@@ -24,7 +25,9 @@
     "ja": {
       find: "全サイトを検索",
       hint: "サイト・ページ・最近見たものを探す",
+      openIn: "「{q}」を {site} で開く",
       searchIn: "「{q}」を {site} で検索",
+      searchAll: "「{q}」を全サイトで検索",
       recent: "最近見たもの",
       sites: "サイト",
       pages: "ページ",
@@ -34,12 +37,6 @@
       done: "閉じる",
       openSettings: "設定を開く",
       step: "{n} / {all}",
-      tour2: "言語とダークモード",
-      tour2Body:
-        "右上で日本語・한국어・English・中文と、ダークモードを切り替えられます。選んだものは全サイトで同じです。",
-      tour3: "全サイトを検索",
-      tour3Body:
-        "虫眼鏡か Ctrl+K で、どのサイトからでもほかのサイトの検索・ページ・最近見たものへ移れます。文字の大きさや通知は設定ページで変えられます。",
       saved: "保存しました",
       cleared: "消しました",
       empty: "まだありません",
@@ -60,7 +57,9 @@
     "ko": {
       find: "모든 사이트 검색",
       hint: "사이트, 페이지, 최근 본 항목 찾기",
+      openIn: "{site}에서 \u201c{q}\u201d 열기",
       searchIn: "{site}에서 \u201c{q}\u201d 검색",
+      searchAll: "모든 사이트에서 \u201c{q}\u201d 검색",
       recent: "최근 본 항목",
       sites: "사이트",
       pages: "페이지",
@@ -70,12 +69,6 @@
       done: "닫기",
       openSettings: "설정 열기",
       step: "{n} / {all}",
-      tour2: "언어와 다크 모드",
-      tour2Body:
-        "오른쪽 위에서 日本語·한국어·English·中文과 다크 모드를 바꿀 수 있습니다. 고른 설정은 모든 사이트에 같이 적용됩니다.",
-      tour3: "모든 사이트 검색",
-      tour3Body:
-        "돋보기나 Ctrl+K로 어느 사이트에서든 다른 사이트의 검색, 페이지, 최근 본 항목으로 바로 갈 수 있습니다. 글자 크기와 알림은 설정 페이지에서 바꿀 수 있습니다.",
       saved: "저장했습니다",
       cleared: "지웠습니다",
       empty: "아직 없습니다",
@@ -96,7 +89,9 @@
     "en-GB": {
       find: "Search all sites",
       hint: "Find a site, a page or something you viewed",
+      openIn: "Open \u2018{q}\u2019 in {site}",
       searchIn: "Search {site} for \u2018{q}\u2019",
+      searchAll: "Search all sites for \u2018{q}\u2019",
       recent: "Recently viewed",
       sites: "Sites",
       pages: "Pages",
@@ -106,12 +101,6 @@
       done: "Close",
       openSettings: "Open settings",
       step: "{n} of {all}",
-      tour2: "Language and dark mode",
-      tour2Body:
-        "Switch between 日本語, 한국어, English and 中文, and turn dark mode on or off, at the top right. Your choice applies on every site.",
-      tour3: "Search all sites",
-      tour3Body:
-        "Use the magnifier or Ctrl+K on any site to jump to another site\u2019s search, its pages or what you viewed recently. Text size and notifications are on the settings page.",
       saved: "Saved",
       cleared: "Cleared",
       empty: "Nothing yet",
@@ -132,7 +121,9 @@
     "zh-TW": {
       find: "搜尋所有網站",
       hint: "尋找網站、頁面或最近看過的內容",
+      openIn: "在 {site} 開啟「{q}」",
       searchIn: "在 {site} 搜尋「{q}」",
+      searchAll: "在所有網站搜尋「{q}」",
       recent: "最近看過",
       sites: "網站",
       pages: "頁面",
@@ -142,11 +133,6 @@
       done: "關閉",
       openSettings: "開啟設定",
       step: "{n} / {all}",
-      tour2: "語言與深色模式",
-      tour2Body: "在右上角可以切換日本語、한국어、English、中文，以及深色模式。選好的設定在所有網站都相同。",
-      tour3: "搜尋所有網站",
-      tour3Body:
-        "在任何網站按放大鏡或 Ctrl+K，就能前往其他網站的搜尋、頁面或最近看過的內容。文字大小和通知可以在設定頁面調整。",
       saved: "已儲存",
       cleared: "已清除",
       empty: "還沒有",
@@ -223,7 +209,7 @@
   var sitesPromise = null;
   function sites() {
     if (sitesPromise) return sitesPromise;
-    var key = "common-sites-" + lang;
+    var key = "common-sites2-" + lang; // 形を変えたら番号を上げる（開いたままのタブに前の形が残っている）
     try {
       var kept = JSON.parse(sessionStorage.getItem(key) || "null");
       if (kept && kept.sites) return (sitesPromise = Promise.resolve(kept));
@@ -261,6 +247,7 @@
   var RECENT_MAX = 30;
   // 記録しないページ: 持ち主のログイン・保守・設定そのもの・一覧の検索の中継
   var NOT_RECORDED = /^\/(owner|_ops|settings|search|_common)(\/|$)|^\/$/;
+  var FAILED = d.querySelector('meta[name="common-error"]'); // 404 や 500 のページ（common.py が印を付ける）
   function recent() {
     var list = load("recent", []);
     return Array.isArray(list)
@@ -270,7 +257,7 @@
       : [];
   }
   function record() {
-    if (load("recent-off", false) || NOT_RECORDED.test(here) || d.body.classList.contains("missing")) return;
+    if (load("recent-off", false) || NOT_RECORDED.test(here) || FAILED) return;
     var title = (d.title || "").trim();
     if (!title) return;
     var address = location.pathname + location.search + (location.hash.length > 2 ? location.hash : "");
@@ -304,7 +291,13 @@
     input.setAttribute("aria-controls", "common-palette-list");
     input.setAttribute("autocomplete", "off");
     input.setAttribute("enterkeyhint", "go");
-    form.append(input);
+    var shut = make("button", "common-palette-close", "\u00d7");
+    shut.type = "button";
+    shut.setAttribute("aria-label", w.done);
+    shut.addEventListener("click", function () {
+      box.close();
+    });
+    form.append(input, shut);
     var list = make("ul", "common-palette-list");
     list.id = "common-palette-list";
     list.setAttribute("role", "listbox");
@@ -313,9 +306,21 @@
     var data = { sites: [], pages: [] };
     var options = [];
     var chosen = 0;
+    var found = { q: "", sites: [] }; // 各サイトの中身（find.json の答え）と、その言葉
 
     function option(group, text, note, href) {
       return { group: group, text: text, note: note || "", href: href };
+    }
+    // その形の言葉（Riot ID、YouTube のリンク）をそのまま受け取るサイトか（sites.toml の takes）
+    function takes(site, raw) {
+      try {
+        return !!(site.search && site.takes && new RegExp(site.takes).test(raw));
+      } catch (e) {
+        return false;
+      }
+    }
+    function searchIn(site, raw) {
+      return "/search?site=" + encodeURIComponent(site.mount) + "&q=" + encodeURIComponent(raw);
     }
     function matches(find, words) {
       return find.split(/\s+/).every(function (part) {
@@ -325,7 +330,13 @@
     function draw() {
       var find = input.value.trim().toLowerCase();
       var raw = input.value.trim();
+      var before = chosen > 0 && options[chosen] ? options[chosen].href : "";
       options = [];
+      if (raw)
+        data.sites.forEach(function (site) {
+          if (takes(site, raw))
+            options.push(option(w.find, say(w.openIn, { q: raw, site: site.name }), "", searchIn(site, raw)));
+        });
       var seen = recent().filter(function (item) {
         return !find || matches(find, item.t + " " + item.u);
       });
@@ -335,33 +346,40 @@
       data.sites.forEach(function (site) {
         if (!find || matches(find, site.name + " " + site.about + " " + site.mount))
           options.push(option(w.sites, site.name, site.about, site.mount + "/"));
-        if (find)
+      });
+      if (find)
+        data.sites.forEach(function (site) {
           (site.links || []).forEach(function (link) {
             if (matches(find, link[0] + " " + site.name)) options.push(option(w.pages, link[0], site.name, link[1]));
           });
-      });
+        });
       // PC アプリ（Hangar）のブックマークと設定（homepage/shell/hangar.js が window.hangarPages に入れる）
       (data.pages || []).concat(window.hangarPages || []).forEach(function (page) {
         if (!find || matches(find, page[0])) options.push(option(w.pages, page[0], "", page[1]));
       });
       if (raw) {
-        // 入れた言葉で各サイトを検索（いまいるサイトを先に）。当てはまるものが無ければこれが先頭になる
+        // 各サイトの中身。続きを打っている間は、前の答えのうちまだ当てはまるものを出しておく
+        found.sites.forEach(function (site) {
+          var from = siteOf(site.mount, data.sites);
+          if (!from || !found.q || find.indexOf(found.q.toLowerCase()) !== 0) return;
+          site.items.forEach(function (item) {
+            if (find === found.q.toLowerCase() || matches(find, item[0] + " " + item[2]))
+              options.push(option(from.name, item[0], item[2], item[1]));
+          });
+        });
+        options.push(option(w.find, say(w.searchAll, { q: raw }), "", "/search?q=" + encodeURIComponent(raw)));
+        // 入れた言葉で 1 つのサイトを検索（いまいるサイトを先に）
         var mine = siteOf(here, data.sites);
-        var searches = data.sites.filter(function (site) {
-          return site.search;
-        });
-        searches.sort(function (a, b) {
-          return (b === mine) - (a === mine);
-        });
-        var asks = searches.map(function (site) {
-          return option(
-            w.find,
-            say(w.searchIn, { q: raw, site: site.name }),
-            site.hint,
-            "/search?site=" + encodeURIComponent(site.mount) + "&q=" + encodeURIComponent(raw),
-          );
-        });
-        options = options.length ? options.concat(asks) : asks;
+        data.sites
+          .filter(function (site) {
+            return site.search && !site.only && !takes(site, raw);
+          })
+          .sort(function (a, b) {
+            return (b === mine) - (a === mine);
+          })
+          .forEach(function (site) {
+            options.push(option(w.find, say(w.searchIn, { q: raw, site: site.name }), site.hint, searchIn(site, raw)));
+          });
       }
       list.replaceChildren();
       var group = "";
@@ -390,7 +408,13 @@
         list.append(li);
       });
       if (!options.length) list.append(make("li", "common-palette-none", w.none));
-      chosen = 0;
+      // 答えが届いて並び直しても、矢印で選んでいた行はそのまま
+      chosen = Math.max(
+        0,
+        options.findIndex(function (item) {
+          return before && item.href === before;
+        }),
+      );
       mark();
     }
     function mark() {
@@ -403,10 +427,45 @@
         items[chosen].scrollIntoView({ block: "nearest" });
       } else input.removeAttribute("aria-activedescendant");
     }
-    input.addEventListener("input", draw);
+    // 各サイトの中身を聞く: 打つのが止まってから（変換中は聞かない）。前の問い合わせは取り消す
+    var waiting = 0;
+    var asking = null;
+    function look() {
+      var raw = input.value.trim();
+      clearTimeout(waiting);
+      if (asking) asking.abort();
+      asking = null;
+      if (raw.length < 2 || raw === found.q) return;
+      waiting = setTimeout(function () {
+        asking = new AbortController();
+        fetch("/_common/find.json?q=" + encodeURIComponent(raw), { credentials: "same-origin", signal: asking.signal })
+          .then(function (answer) {
+            if (!answer.ok) throw new Error(answer.status);
+            return answer.json();
+          })
+          .then(function (got) {
+            if (input.value.trim() !== raw) return;
+            found = { q: raw, sites: got.sites || [] };
+            draw();
+          })
+          .catch(function () {
+            // 取り消した・つながらない: サイトごとの検索はそのまま使える
+          });
+      }, 250);
+    }
+    input.addEventListener("input", function (event) {
+      chosen = 0;
+      draw();
+      if (!event.isComposing) look();
+    });
+    input.addEventListener("compositionend", look);
     input.addEventListener("keydown", function (event) {
       if (event.isComposing) return;
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (event.key === "Escape") {
+        // 検索の欄は 1 度目の Esc で文字を消すだけなので、ここで閉じる（下の「Esc で閉じる」のとおり）
+        event.preventDefault();
+        box.close();
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         if (!options.length) return;
         chosen = (chosen + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length;
@@ -479,16 +538,26 @@
 
   // --- 初めての人への案内（3 枚。どこか 1 サイトで 1 度だけ） -----------------------------------------
   function tour(button) {
-    if (load("tour-done", false) || (NOT_RECORDED.test(here) && here !== "/")) return;
+    if (load("tour-done", false) || (NOT_RECORDED.test(here) && here !== "/") || FAILED) return;
     if (/^\/infra(\/|$)/.test(here)) return; // CoreLab は自分の「はじめての方へ」を出す
     if (navigator.webdriver && !sessionStorage.getItem("common-tour-test")) return;
     if (window.top !== window) return;
     sites().then(function (data) {
+      if (!data.tour) return; // 読めなかった
       var site = siteOf(here, data.sites) || { name: data.home, intro: data.intro };
       var steps = [
         { title: site.name, body: site.intro || site.about || data.intro, target: null },
-        { title: w.tour2, body: w.tour2Body, target: d.querySelector("header details.lang, header .lang, #langMenu") },
-        { title: w.tour3, body: w.tour3Body, target: button && !button.hidden ? button : null, settings: true },
+        {
+          title: data.tour[0][0],
+          body: data.tour[0][1],
+          target: d.querySelector("header details.lang, header .lang, #langMenu"),
+        },
+        {
+          title: data.tour[1][0],
+          body: data.tour[1][1],
+          target: button && !button.hidden ? button : null,
+          settings: true,
+        },
       ];
       var card = make("section", "common-tour");
       card.setAttribute("role", "dialog");

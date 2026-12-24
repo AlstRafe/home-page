@@ -11,7 +11,8 @@ Caddy がどのプロセスへ渡しても同じになる。入れるもの:
 
 ページの CSP には、ここのファイル（'self'）と /_common/sites.json・/push/ への fetch（connect-src 'self'）を足す。
 一覧のサーバーだけが答えるもの（Caddy が一覧のプロセスへ渡すアドレス）: ``/settings``（設定ページ）、
-``/_common/sites.json``（横断検索のサイト一覧）、``/push/*``（通知、homepage/push.py）。
+``/_common/sites.json``（横断検索のサイト一覧）、``/_common/find.json``（横断検索の中身、homepage/find.py）、
+``/push/*``（通知、homepage/push.py）。
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import re
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
-from homepage import i18n, ogcard, push, web
+from homepage import find, i18n, ogcard, push, web
 from homepage.phrases import mark
 
 PACKAGE_FILES = Path(__file__).resolve().parent / "common"
@@ -41,6 +42,8 @@ OG_EXTRA = re.compile(rb'<meta\s+(?:property="og:image:(?:width|height|alt|type)
 TWITTER_CARD = re.compile(rb'<meta\s+name="twitter:card"\s+content="[^"]*"\s*/?>', re.I)
 #: 一覧の HTML の中で、題名から作ったカードにしないページ（トップは各サイトの og.png のほうが中身を伝える）
 TOP = re.compile(r"^/(?:[a-z0-9-]+/?)?$")
+#: 部品を足す答え: ふつうのページと、見つからない・失敗したページ（文字の大きさと、どこへでも移れる検索がいる）
+PAGE = re.compile(r"200|4\d\d|5\d\d")
 #: CSP に 'self' を足す指示
 WIDEN = ("script-src", "style-src", "connect-src", "img-src", "worker-src", "manifest-src")
 
@@ -115,7 +118,8 @@ class Layer:
         headers = seen.get("headers", [])
         kind = next((value for name, value in headers if name.lower() == "content-type"), "")
         packed = any(name.lower() == "content-encoding" for name, _ in headers)
-        if not seen.get("status", "").startswith("200") or "text/html" not in kind or packed:
+        code = seen.get("status", "")[:3]
+        if not PAGE.fullmatch(code) or "text/html" not in kind or packed:
             start_response(seen["status"], headers, seen.get("exc"))
             return _rest(seen.get("written", []) + first, chunks, answer)
         try:
@@ -124,7 +128,7 @@ class Layer:
             close = getattr(answer, "close", None)
             if close:
                 close()
-        body = self._add(body, environ)
+        body = self._add(body, environ, code)
         if wanted and len(body) >= web.GZIP_MIN:
             body = web.pack(body, wanted)
         else:
@@ -145,11 +149,15 @@ class Layer:
         start_response(seen["status"], out, seen.get("exc"))
         return [body]
 
-    def _add(self, body: bytes, environ) -> bytes:
+    def _add(self, body: bytes, environ, code: str) -> bytes:
         if MARK in body or b"</head>" not in body:  # 2 度足さない（一覧のプロセスがサイトのプロセスから受けたもの）
             return body
-        body = self._card(body, environ)
-        return body.replace(b"</head>", tags().encode() + b"</head>", 1)
+        parts = tags()
+        if code == "200":
+            body = self._card(body, environ)
+        else:  # common.js へ: 最近見たものに残さず、初めての案内も出さない
+            parts = f'<meta name="common-error" content="{code}">' + parts
+        return body.replace(b"</head>", parts.encode() + b"</head>", 1)
 
     def _card(self, body: bytes, environ) -> bytes:
         """トップ以外のページの og:image を、そのページの題名のカードに。"""
@@ -163,8 +171,9 @@ class Layer:
         if not title:
             return body
         title, label = ogcard.split_title(title)
-        host = environ.get("HTTP_HOST", "")
-        query = urlencode({"t": title[:200], "s": label[:40], "k": ogcard.sign(title[:200], label[:40], host)})
+        host, face = environ.get("HTTP_HOST", ""), ogcard.face_of(path)
+        signature = ogcard.sign(title[:200], label[:40], host, face)
+        query = urlencode({"t": title[:200], "s": label[:40], "f": face, "k": signature})
         url = f"{environ.get('wsgi.url_scheme', 'http')}://{host}{OG_PATH}?{query}"
         meta = (
             f'<meta property="og:image" content="{html.escape(url)}">'
@@ -205,7 +214,8 @@ class Layer:
         asked = dict(parse_qsl(web.wsgi_text(environ.get("QUERY_STRING", ""))))
         body = None
         if ogcard.ready():
-            body = ogcard.card(asked.get("t", ""), asked.get("s", ""), environ.get("HTTP_HOST", ""), asked.get("k", ""))
+            host = environ.get("HTTP_HOST", "")
+            body = ogcard.card(asked.get("t", ""), asked.get("s", ""), host, asked.get("k", ""), asked.get("f", ""))
         if body is None:
             return web.plain(start_response, "404 Not Found", b"Not Found")
         start_response(
@@ -234,6 +244,24 @@ def _rest(already: list, chunks, answer):
 # -- 一覧のサーバーだけが答えるもの ---------------------------------------------------------------------
 
 
+#: 初めての案内の 2 枚目と 3 枚目（1 枚目はそのサイトの説明）: (題名, 本文)
+TOUR = (
+    (
+        "言語とダークモード",
+        "右上で日本語・한국어・English・中文と、ダークモードを切り替えられます。選んだものは全サイトで同じです。",
+    ),
+    (
+        "全サイトを検索",
+        "虫眼鏡か Ctrl+K で、全サイトの記事・コマンド・ページをまとめて探せます。最近見たものにも戻れます。文字の大きさや通知は設定ページで変えられます。",
+    ),
+)
+
+
+def broken(text: str, lang: str) -> str:
+    """文節の間に改行できる印（幅のない空白）を入れた文字だけの文: スクリプトが textContent に入れるもの用。"""
+    return html.unescape(mark(text, lang).replace("<wbr>", "\u200b"))
+
+
 def sites_json(portal, environ, visitor: bool) -> dict:
     """横断検索の材料: 訪問者に見えるサイト（名前・説明・検索の有無・よく使うページ）と、一覧のページ。"""
     lang = i18n.chosen(environ)
@@ -247,27 +275,46 @@ def sites_json(portal, environ, visitor: bool) -> dict:
                 "mount": site.mount,
                 "name": site.say(lang, "name"),
                 "about": site.say(lang, "subtitle") or site.say(lang, "description"),
-                "intro": site.say(lang, "description"),
+                "intro": broken(site.say(lang, "description"), lang),
                 "search": bool(site.search),
+                "takes": site.takes.pattern if site.takes else "",
+                "only": find.only_takes(site),
                 "hint": site.say(lang, "search_hint")
                 or i18n.text(lang, "{name} の中を検索", name=site.say(lang, "name")),
                 "links": [[text, site.mount + path] for text, path in site.shortcuts(lang)],
             }
         )
-    say = lambda ja: i18n.text(lang, ja)  # noqa: E731
     return {
-        "home": say("サイト一覧"),
-        "intro": str(settings.get("lead", "")),
+        "home": i18n.text(lang, "サイト一覧"),
+        "intro": broken(str(settings.get("lead", "")), lang),
+        "tour": [[i18n.text(lang, title), broken(i18n.text(lang, body), lang)] for title, body in TOUR],
         "sites": found,
-        "pages": [
-            [say("サイト一覧"), "/"],
-            [say("設定（文字の大きさ・通知・最近見たもの）"), "/settings"],
-            [say("全サイトの更新履歴"), "/changes"],
-            [say("稼働状況"), "/status"],
-            [say("PC アプリ"), "/app"],
-            [say("診断のまとめ（好み・傾向・力だめし）"), "/survey"],
-        ],
+        "pages": [list(page) for page in own_pages(lang, "")],
     }
+
+
+def own_pages(lang: str, outer: str) -> list[tuple[str, str]]:
+    """一覧のサーバーの (ページの名前, アドレス)。"""
+    say = lambda ja: i18n.text(lang, ja)  # noqa: E731
+    return [
+        (say("サイト一覧"), outer + "/"),
+        (say("設定（文字の大きさ・通知・最近見たもの）"), outer + "/settings"),
+        (say("全サイトの更新履歴"), outer + "/changes"),
+        (say("稼働状況"), outer + "/status"),
+        (say("PC アプリ"), outer + "/app"),
+        (say("診断のまとめ（好み・傾向・力だめし）"), outer + "/survey"),
+    ]
+
+
+def site_pages(sites: list, lang: str, outer: str) -> list[tuple[str, str]]:
+    """各サイトのトップとよく使うページ: 「VAL Tracker」「ランキング（VAL Tracker）」。"""
+    left, right = ("（", "）") if lang in ("ja", "zh-TW") else (" (", ")")
+    found = []
+    for site in sites:
+        name = site.say(lang, "name")
+        found.append((name, f"{outer}{site.mount}/"))
+        found += [(f"{text}{left}{name}{right}", outer + site.mount + path) for text, path in site.shortcuts(lang)]
+    return found
 
 
 def settings_page(portal, environ, visitor: bool, title: str) -> str:

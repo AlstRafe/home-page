@@ -204,7 +204,7 @@ Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけ
 - 区画（`.bay`）の中身の順: 番号と名前 → 1〜2 行の説明 → いまの中身（`preview`。1 本目を大きく）→ 検索欄 → よく使うページ → 入口のボタン。中身がないときは、よく使うページを行にして出す
 - 角は 0、影・グラデーション・ぼかしは使わない（固定のバーの地だけぼかす）。左右の余白は 1rem / 1.5rem（48rem 以上）/ 2rem（64rem 以上）で、どのページも左ぞろえ
 - 文字: 本文に 0.875rem より小さい文字は使わない。見出しは `text-wrap: balance`
-- 改行: 日本語・中国語は語の途中で折らない。どのブラウザでも同じになるよう、サーバーで文節の間に `<wbr>` を入れ（Home Page は [`homepage/phrases`](../homepage/phrases/__init__.py)。Google BudouX の学習済みモデル。中国語はモデルが確かな位置だけ使い、1 字だけの塊は隣とつなぐ。日本語は漢字と漢字の間で切らない）、CSS は `word-break: keep-all; overflow-wrap: anywhere`。`word-break: auto-phrase` は Chrome だけなので頼らない。韓国語は `keep-all`、見出しと中央寄せの説明文は `text-wrap: balance`、本文は `pretty`。どのモデルを使うかはページの言語でなく文字で決める（英語のページの日本語の記事名も）。短い英字の名前（「Riot ID」）、英字・数字とその後の語（「Riot ID を」「約 1 分」「60 試験」）はノーブレークスペースで、閉じ括弧とその後の助詞（「）を」「]]를」）は U+2060 でつなぐ。「16 GB」のような値の並びは 1 つずつ `white-space: nowrap`。確かめるときは 360〜1920px × 4 言語で全テキストの改行位置を取り出し、語の途中・1 字だけの行がないことを見る
+- 改行: 日本語・中国語は語の途中で折らない。どのブラウザでも同じになるよう、サーバーで文節の間に `<wbr>` を入れ（Home Page は [`homepage/phrases`](../homepage/phrases/__init__.py)。Google BudouX の学習済みモデル。中国語はモデルが確かな位置だけ使い、1 字だけの塊は隣とつなぐ。日本語は漢字と漢字の間で切らない。モデルが語の途中で切るもの（お気に入り、切り替え、重新啟動…）は `WORDS` に、数と単位（6件、6か月、33萬人、同一個）は `NUMBER` に入れてひとまとまりに。10 字を超える文節は、次に確かな位置でもう一度切る）、CSS は `word-break: keep-all; overflow-wrap: anywhere`。`word-break: auto-phrase` は Chrome だけなので頼らない。韓国語は `keep-all`、見出しと中央寄せの説明文は `text-wrap: balance`、本文は `pretty`。どのモデルを使うかはページの言語でなく文字で決める（英語のページの日本語の記事名も）。短い英字の名前（「Riot ID」）、英字・数字とその後の語（「Riot ID を」「約 1 分」「60 試験」）はノーブレークスペースで、閉じ括弧とその後の助詞（「）を」「]]를」）は U+2060 でつなぐ。「16 GB」のような値の並びは 1 つずつ `white-space: nowrap`。決まりは 4 つのリポジトリの `phrases/__init__.py` と CoreLab の `js/ui/wrap.js` で同じ（直すときはそろえる）。確かめるときは 360〜1920px × 4 言語で全テキストの改行位置を取り出し、語の途中・1 字だけの行がないことを見る
 - 固定のバー（`.ln`）: 高さ 3.25rem。左に名前とポータルのページ（`page_links`、いまのページは下線）、右にダークモードと言語。48rem 未満は固定せず、ページのリンクを 2 段目に
 - 操作の反応: 色と下線が 240ms の `cubic-bezier(0.25, 0.1, 0.25, 1)` で変わる。持ち上げたり影を付けたりしない。フォーカスは `outline: 2px solid`（`outline-offset: 2px`）
 - 動き（いちばん大事）: そのサイトの顔に合う動きを CSS だけで作り、JavaScript は使わない。スクロールに結び付ける（`animation-timeline: view()`、`@supports` の中）ので、上へ戻ると逆に再生される。Hangar では区画のシャッターが巻き上がり（PC では開いたときに 1 回、スマホでは区画が見えてきたのに合わせて）、名前がスクロールにつれて床へ沈む。ずっと動き続けるものは置かない
@@ -215,13 +215,14 @@ Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけ
 - ヘッダーは折り返さない。狭くなったら、なくても困らないものから順に隠す（説明文 → 補助の文字 → ラベルをアイコンだけに）
 - 隠す幅は、いちばん長くなる英語で測る。ナビの文言や訳を変えたら測り直す
 - スマホ幅（CoreLab は 760px 以下）はナビを画面下のタブバーに。入力中は隠す
-- 確かめる幅の目安: 360・760・1000・1440px、4 言語、ライトとダーク
+- 確かめる幅の目安: 360・760・1000・1440px、4 言語、ライトとダーク。設定の「文字の大きさ」（`zoom`）を「とても大きい」にしたスマホは横 300px ほどの広さになるので、`localStorage["text-size"] = "xl"` でも見る（名前が欠けない、タブの字が重ならない、横にはみ出さない）
 
 ### 入口とのつながり
 
 - `sites.toml` の `[[site]]` に登録する（静的なら `folder`、Python なら `python` と `entry`）。名前・説明・タグは `[site.ko]` などで 4 言語
 - 区画に並べるいまの中身は `preview`（静的サイトは `portal.json`、文は `{"ja": …, "ko": …, "en-GB": …, "zh-TW": …}`）。`items` は `[文, 道]` か `[文, 道, 前に添える短い言葉]`（時刻・媒体・数字）、`image` はサイト内の絵の道（`paper` では記事の写真、`arena` では立ち絵）
 - サイト内の検索があれば `search`（`{q}` 入りのアドレス）と `search_hint` で区画に検索欄を、よく使うページは `links` で並べる（どちらも 4 言語）
+- 全サイトの検索（`/search?q=`、`Ctrl+K` の欄、404 の欄。[`homepage/find.py`](../homepage/find.py)）に中身を出すには、Python のサイトは `site()` の返す `find(words, lang)` → `[(題名, サイト内の道, ひとこと), …]`（多くて 5 件、訪問者の言語で、2 秒以内に）、静的サイトは `find = "find.json"`（`[{"t": 題名, "p": 道, "n": ひとこと, "k": ほかの言葉}]`。`t` と `n` は `{"ja": …, "ko": …}` でもよい）。決まった形の言葉をそのまま受け取るサイトは `takes`（正規表現。Riot ID → VAL Tracker、YouTube のリンク → Y2 Converter）で、いちばん上に出る
 - 区画の顔は `bay`（`paper` / `console` / `arena` / `label` / `plain`。見た目は `homepage/floor.css`）
 - folder のサイトのページで続けて並ぶ自前の `<script src="…" defer></script>` は、ポータルが 1 本（`_bundle/<版>.js`、1 年キャッシュ）にまとめて配る（CoreLab 57 本 → 1 本）。順番は同じなので動きは変わらない。まとめたくないスクリプトは `defer` を外すか、間に別の要素を挟む
 - 「← サイト一覧」へ戻る道を必ず持つ（自前で持つなら `home_link = "own"`、なければポータルが左下に付ける）
@@ -251,12 +252,14 @@ Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけ
 Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が、どのサイトのどの HTML ページにも `</head>` の前で同じ部品を足す。各サイトのリポジトリは何もしなくてよいが、次は守る:
 
 - ヘッダーにダークモードのボタン（`#theme`・`#theme-toggle`・`#themeBtn` のどれか）を置く。その前に全サイト横断検索の虫眼鏡が入る（入らない幅では出さない）
+- 見つからないページ（404）や失敗のページ（500・503）にも同じ部品が入る。印は `<meta name="common-error" content="404">`（最近見たものに残さず、初めての案内も出さない）
 - `Ctrl+K` を自分で使うサイト（CoreLab・VAL Tracker）では、横断検索は `Ctrl+Shift+K`。新しく `Ctrl+K` を使うときは `common.js` の `ownCtrlK` に足す
 - 色と書体は CONVENTIONS の変数名（`--bg`・`--screen`・`--ink`・`--soft`・`--line`・`--edge`・`--link`・`--on-link`・`--sans`・`--r`）で読む。名前を変えない
 - CSP は Layer が `'self'` を足す（スクリプト・スタイル・fetch・Service Worker）。インラインのスクリプトは今までどおりハッシュで
 - 文字の大きさは `<html data-text-size>` の `zoom`。`html` に `zoom` を書かない
 - `/settings`・`/survey`・`/sw.js`・`/_common/*`・`/push/*`・`/_corelab/*`（CoreLab の同期コードと解き方の比較、homepage/corelab.py）は一覧の持ち物（サイトのアドレスにしない）。Service Worker はページを電波がないとき用に取っておく: 個人のデータを返すページは `Cache-Control: no-store` か `private` で返す
-- 共有カード: トップ以外のページは `<title>` から描いた og:image（[`homepage/ogcard.py`](../homepage/ogcard.py)）に置き換わる。題名は「ページ名 · サイト名」「ページ名 | サイト名」の形にすると、サイト名が小さく分かれて入る
+- 共有カード: トップ以外のページは `<title>` から描いた og:image（[`homepage/ogcard.py`](../homepage/ogcard.py)）に置き換わる。題名は「ページ名 · サイト名」「ページ名 | サイト名」の形にすると、サイト名が左上に分かれて入る。地の色と印はサイトの顔（`ogcard.FACES`、最初の道 `/news`・`/infra`・`/val`・`/y2`・`/survey` で決まる）
+- 電波がないときのページ（`sw.js` の `offlinePage`）、サーバーが止まっているときのページ（`deploy/fallback`・`deploy/mirror`）、PC アプリの設定（`homepage/shell/settings.css`）の色も Hangar の表と同じ。表の色を変えたら 5 か所ともそろえる
 
 ### 設問診断（2026-12-24）
 

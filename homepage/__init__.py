@@ -12,7 +12,8 @@ Every page is shown in the visitor's language (homepage.i18n: Japanese, Korean, 
 Traditional Chinese); sites.toml's texts are Japanese, with ``[ko]``, ``[en-GB]``, ``[zh-TW]`` tables
 (and ``[site.ko]`` ... under a ``[[site]]``) for the other languages.
 
-Besides the index the portal answers ``/search`` (a card's search box: on to that site's own search),
+Besides the index the portal answers ``/search`` (every site's content in one page, homepage/find.py; with
+``site=``, a card's search box, on to that site's own search),
 ``/version.json`` (which commit of each site is live), ``/portal.webmanifest`` (the list as an app on a
 phone's home screen) and its own files (FILES).
 """
@@ -33,9 +34,9 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
-from homepage import appbuild, crawlers, health, i18n, notes, ops, status, survey, web
+from homepage import appbuild, crawlers, find, health, i18n, notes, ops, status, survey, web
 from homepage import changes as release
-from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, page_links, send, theme_button
+from homepage.pages import PAPER, THEME_HASH, THEME_SCRIPT, not_found, owner_page, page_links, send, theme_button
 from homepage.phrases import mark
 from homepage.static import StaticFiles
 from homepage.status import JST
@@ -114,6 +115,7 @@ OWN = (
     "/settings",
     "/survey",
     "/_common/sites.json",
+    "/_common/find.json",
     "/push/key",
     "/push/subscribe",
     "/push/unsubscribe",
@@ -128,14 +130,10 @@ OWNER_KEY = "homepage.owner"
 CHECK_SECONDS = 1.0
 #: How long a Python site's preview is shown before it is made again (in the background).
 PREVIEW_SECONDS = 60.0
-#: The words a card's search box sends at most.
-SEARCH_CHARACTERS = 200
 #: How many lines of the sites' release notes (changes.json, homepage/notes.py) the opening shows
-CHANGES_SHOWN = 4
+CHANGES_SHOWN = 5
 #: ...and at most this many of them from one site, so that one busy site does not fill the box.
 CHANGES_PER_SITE = 1
-#: The page colour (portal.css --paper), for the phone's bar and the app's splash screen.
-PAPER = "#b9beba"
 
 
 @dataclass
@@ -157,6 +155,8 @@ class App:
     subtitle: str = ""
     description: str = ""
     preview: Callable | None = None
+    #: ``find(words, lang)``: what the site has for these words, [(title, path in the site, a few words)] (homepage/find.py).
+    find: Callable | None = None
     disallow: tuple = ()
     legacy: tuple | None = None
     version: Callable | None = None
@@ -184,6 +184,10 @@ class Site:
     #: The card's search box: an address in the site with {q} for the words, and the box's hint.
     search: str = ""
     search_hint: str = ""
+    #: The search over every site (homepage/find.py): what this site has for some words, and the form of the words
+    #: it takes as they are (a Riot ID, a YouTube link).
+    find: Callable | None = None
+    takes: re.Pattern | None = None
     #: The card's shortcuts: (text, path in the site).
     links: tuple = ()
     #: lang -> {"name": ..., "subtitle": ..., "description": ..., "tags": (...), "open": ..., ...} from sites.toml.
@@ -366,6 +370,7 @@ class Portal:
                         item.subtitle,
                         item.description,
                         preview=item.preview,
+                        find=item.find,
                         keep=PREVIEW_SECONDS,
                         folder=item.folder,
                     )
@@ -385,6 +390,8 @@ class Portal:
                 "preview",
                 "search",
                 "search_hint",
+                "find",
+                "takes",
             )
         }
         bay = _text(entry, "bay") or "plain"
@@ -392,6 +399,10 @@ class Portal:
             raise ValueError(f"bay は {' / '.join(BAYS)} のどれかです。")
         if text["search"] and (not SEARCH.fullmatch(text["search"]) or text["search"].count("{q}") != 1):
             raise ValueError('search はサイトの中のアドレスで、言葉の入る {q} を 1 つ含みます（例: "/search?q={q}"）。')
+        try:
+            takes = re.compile(text["takes"]) if text["takes"] else None
+        except re.error as exc:
+            raise ValueError(f"takes は正規表現です（{exc}）。") from exc
         links = _links(entry.get("links", []))
         texts = _translations(entry, SITE_TEXTS)
         for lang, said in texts.items():
@@ -404,6 +415,7 @@ class Portal:
             "public": _flag(entry, "public"),
             "search": text["search"],
             "search_hint": text["search_hint"],
+            "takes": takes,
             "links": links,
             "texts": texts,
         }
@@ -418,6 +430,7 @@ class Portal:
                 text["subtitle"] or item.subtitle,
                 text["description"] or item.description,
                 preview=item.preview,
+                find=item.find,
                 keep=PREVIEW_SECONDS,
                 folder=item.folder,
                 **common,
@@ -434,12 +447,18 @@ class Portal:
         root = (self.config.parent / folder).resolve()
         if not (root / "index.html").is_file():
             raise ValueError(f"{root} に index.html がありません（このPCにないサイトは表示しません）。")
-        preview = None
-        if text["preview"]:
-            file = (root / text["preview"]).resolve()
-            if file.suffix.lower() != ".json" or not file.is_relative_to(root):
-                raise ValueError('preview はそのフォルダの中の .json ファイルです（例: "portal.json"）。')
-            preview = lambda lang: _preview_file(file, lang)
+        inside = {}
+        for name, example in (("preview", "portal.json"), ("find", "find.json")):
+            if not text[name]:
+                continue
+            inside[name] = (root / text[name]).resolve()
+            if inside[name].suffix.lower() != ".json" or not inside[name].is_relative_to(root):
+                raise ValueError(f'{name} はそのフォルダの中の .json ファイルです（例: "{example}"）。')
+        preview = found = None
+        if "preview" in inside:
+            preview = lambda lang: _preview_file(inside["preview"], lang)
+        if "find" in inside:
+            found = lambda asked, lang: find.in_file(inside["find"], asked, lang)
         aliases = entry.get("aliases", {})
         if not isinstance(aliases, dict) or not all(
             isinstance(value, str) and ALIAS.fullmatch(key) and ALIAS_TARGET.fullmatch(value)
@@ -455,6 +474,7 @@ class Portal:
             text["description"],
             files=files,
             preview=preview,
+            find=found,
             folder=root,
             **common,
         )
@@ -529,13 +549,14 @@ class Portal:
         like the one asked for (a typo: /vall/ → VAL Tracker, /chnages → 更新履歴; the rest of the path kept)."""
         lang = i18n.chosen(environ)
         outer = environ.get("SCRIPT_NAME", "")
-        shown = [site for site in self.sites if site.listed and (site.public or not visitor)]
+        shown = self._shown(visitor)
         others = [(site.say(lang, "name"), f"{outer}{site.mount}/") for site in shown]
         return not_found(
             dict(environ, **{"homepage.title": self._title(environ)}),
             start_response,
             others=others,
             similar=self._similar(environ.get("PATH_INFO", ""), shown, lang, outer),
+            find=find.form(outer + "/", lang),
         )
 
     def _similar(self, path: str, shown: list[Site], lang: str, outer: str) -> list[tuple[str, str]]:
@@ -688,6 +709,11 @@ class Portal:
                 environ=environ,
                 scripts=True,
             )
+        if path == "/_common/find.json":  # 横断検索の中身（homepage/find.py）
+            asked = find.words(environ)
+            groups = find.gather(self._shown(visitor), asked, i18n.chosen(environ))
+            body = find.as_json(groups, asked)
+            return send(start_response, "application/json", body, "private, max-age=60", vary=True, environ=environ)
         if path == "/_common/sites.json":
             from homepage import common
 
@@ -729,23 +755,43 @@ class Portal:
         return send(start_response, "application/json", body, "no-store")
 
     def _search(self, environ, start_response, visitor: bool):
-        """A card's search box (``/search?site=/val&q=...``): on to that site's own search with the words,
-        its top without them. The way works without a script, and also to a page's ``#...`` (CoreLab)."""
+        """The search over every site (``/search?q=...``, homepage/find.py). With ``site`` (a card's search box:
+        ``/search?site=/val&q=...``) on to that site's own search with the words, its top without them. The way
+        works without a script, and also to a page's ``#...`` (CoreLab)."""
         asked = dict(parse_qsl(web.wsgi_text(environ.get("QUERY_STRING", ""))))
+        if "site" not in asked:
+            from homepage import common
+
+            shown, lang, outer = self._shown(visitor), i18n.chosen(environ), environ.get("SCRIPT_NAME", "")
+            own = [*common.own_pages(lang, outer), *common.site_pages(shown, lang, outer)]
+            body = find.page(environ, shown, own, self._title(environ)).encode("utf-8")
+            return send(
+                start_response,
+                "text/html; charset=utf-8",
+                body,
+                "private, no-cache",  # private: the service worker keeps no page of somebody's words
+                vary=True,
+                environ=environ,
+                form=True,
+            )
         site = next(
             (
                 item
                 for item in self.sites
-                if item.mount == asked.get("site") and item.search and (item.public or not visitor)
+                if item.mount == asked["site"] and item.search and (item.public or not visitor)
             ),
             None,
         )
         if site is None:
             return not_found(environ, start_response)
-        words = " ".join(asked.get("q", "").split())[:SEARCH_CHARACTERS]
+        words = find.words(environ)
         target = environ.get("SCRIPT_NAME", "") + site.mount
         target += site.search.replace("{q}", quote(words, safe="")) if words else "/"
         return web.found(start_response, target, [("Cache-Control", "no-store")])
+
+    def _shown(self, visitor: bool) -> list[Site]:
+        """The sites on the list, as this visitor sees it."""
+        return [site for site in self.sites if site.listed and (site.public or not visitor)]
 
     def _visitor(self, environ) -> bool:
         if VISITOR_KEY in environ:  # the server said (a public name, and whether the owner signed in there)
@@ -770,7 +816,7 @@ class Portal:
         origin = f"{environ.get('wsgi.url_scheme', 'http')}://{environ.get('HTTP_HOST', 'localhost')}"
         outer = environ.get("SCRIPT_NAME", "")
         paths = ["/", "/survey", "/changes", "/status", "/app"]
-        paths += [f"{site.mount}/" for site in self.sites if site.listed and (site.public or not visitor)]
+        paths += [f"{site.mount}/" for site in self._shown(visitor)]
         return (
             '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
             + "".join(f"<url><loc>{html.escape(origin + outer + path)}</loc></url>\n" for path in paths)
@@ -825,8 +871,8 @@ class Portal:
             "start_url": home,
             "scope": home,
             "display": "standalone",
-            "background_color": PAPER,
-            "theme_color": PAPER,
+            "background_color": PAPER[0],
+            "theme_color": PAPER[0],
             "icons": [
                 icon("icon-192.png", "192x192", "any"),
                 icon("icon-512.png", "512x512", "any"),
@@ -837,7 +883,7 @@ class Portal:
     # -- the page -----------------------------------------------------------------------------
 
     def index(self, environ, visitor: bool) -> str:
-        shown = [site for site in self.sites if site.listed and (site.public or not visitor)]
+        shown = self._shown(visitor)
         lang = i18n.chosen(environ)
         settings = {**self.settings, **self.page_texts.get(lang, {})}
         title = _setting(settings, "title", i18n.text(lang, "サイト一覧"))
@@ -1216,12 +1262,14 @@ def _translations(entry: dict, keys: tuple) -> dict:
 
 def _wordmark(text: str, lang: str = i18n.DEFAULT) -> str:
     """The list's name across the whole page. A short Latin name is drawn in stencil letters stretched to the
-    page's width (an SVG text: any window, no script); any other name is plain big type."""
+    page's width (an SVG text: any window, no script); any other name is plain big type. The box is the letters
+    themselves: capitals 0.8 em tall fill its height (floor.css: 245px), and the text starts a little to the left
+    and runs a little over, by the blank that its first and last letters carry, so that the ink meets the margins."""
     if not re.fullmatch(r"[A-Za-z0-9 .&-]{2,12}", text):
         return f"<h1>{mark(text, lang)}</h1>"
     drawn = (
         '<svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">'
-        f'<text x="0" y="199" textLength="1000" lengthAdjust="spacingAndGlyphs">{html.escape(text.upper())}</text></svg>'
+        f'<text x="-16" y="198" textLength="1024" lengthAdjust="spacingAndGlyphs">{html.escape(text.upper())}</text></svg>'
     )
     return f'<h1 class="wordmark"><span class="words">{html.escape(text)}</span>{drawn}</h1>'
 
@@ -1243,7 +1291,7 @@ def _search_form(home: str, where: str, hint: str, label: str, lang: str) -> str
     return (
         f'<form class="find" action="{e(home)}search" method="get" role="search" aria-label="{e(label)}">{where}'
         f'<input type="search" name="q" placeholder="{e(hint)}" aria-label="{e(label)}" '
-        f'maxlength="{SEARCH_CHARACTERS}" required autocapitalize="off" spellcheck="false" enterkeyhint="search">'
+        f'maxlength="{find.CHARACTERS}" required autocapitalize="off" spellcheck="false" enterkeyhint="search">'
         f'<button type="submit" title="{say("検索")}"><svg viewBox="0 0 24 24" aria-hidden="true">'
         '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>'
         f'<span class="words">{say("検索")}</span></button></form>'

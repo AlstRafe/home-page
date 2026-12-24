@@ -14,6 +14,8 @@ import json
 from homepage import i18n, web
 from homepage.phrases import mark
 
+#: The page's own background (portal.css .survey --bg), light and dark, for the phone's toolbar.
+COLOURS = ("#e9ecf4", "#141a2b")
 #: 診断のあるサイト: マウント -> (診断のアドレス, 診断の名前, 1 行の説明)
 SURVEYS = {
     "/news": ("/survey", "読み方診断", "好きなジャンル、記事の読み方、補うとよいところ（9 問）"),
@@ -98,4 +100,6 @@ def page(portal, environ, visitor: bool, title: str) -> str:
         )
     )
     page_title = f"{e(i18n.text(lang, '診断のまとめ'))} · {e(title)}"
-    return shell(lang, home, page_title, main, brand=title, body="notes survey", head=head, here="survey")
+    return shell(
+        lang, home, page_title, main, brand=title, body="notes survey", head=head, here="survey", colours=COLOURS
+    )

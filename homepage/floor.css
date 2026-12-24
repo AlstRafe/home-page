@@ -52,7 +52,7 @@
 }
 /* 名前: 床いっぱいのステンシル文字。窓の幅に合わせて字が伸び縮みする */
 .door {
-  padding: 0.5rem var(--gutter) 0;
+  padding: 0.75rem var(--gutter) 0;
 }
 .wordmark {
   margin: 0;
@@ -67,7 +67,7 @@
 }
 .wordmark text {
   font:
-    900 278px/1 "Stencil",
+    900 245px/1 "Stencil",
     Impact,
     "Arial Narrow",
     sans-serif;

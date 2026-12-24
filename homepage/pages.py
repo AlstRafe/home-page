@@ -14,15 +14,17 @@ from homepage.phrases import mark
 #: Light or dark: the device's setting until the visitor picks one with the button in the header
 #: (automatic -> light -> dark), the same choice News Site and CoreLab read (localStorage "theme": the
 #: sites share one origin). Inline in <head>, so the page is painted in it from the start; the CSP
-#: allows exactly this script, by its hash. Phone toolbars (theme-color) follow a forced choice too.
+#: allows exactly this script, by its hash. Phone toolbars follow a forced choice too: the page's two theme-color
+#: tags (light, dark; before this script) say its colours.
 #: It also closes the language menu on a click elsewhere or Escape (back on its button), as the sites do.
 THEME_SCRIPT = (
-    '(function(){var d=document,r=d.documentElement,o=["auto","light","dark"],c={light:"#fbfbfa",dark:"#0f0f10"};'
+    '(function(){var d=document,r=d.documentElement,o=["auto","light","dark"],c={};'
     'function get(){try{var t=localStorage.getItem("theme");return o.indexOf(t)>0?t:"auto"}'
     'catch(e){return r.getAttribute("data-theme")||"auto"}}'
     'function set(t){if(t==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",t);'
-    "d.querySelectorAll('meta[name=\"theme-color\"]').forEach(function(m){"
-    'm.content=c[t==="auto"?(m.media.indexOf("dark")<0?"light":"dark"):t]})}'
+    "var a=d.querySelectorAll('meta[name=\"theme-color\"]');"
+    'a.forEach(function(m){var k=m.media.indexOf("dark")<0?"light":"dark";c[k]=c[k]||m.content});'
+    'a.forEach(function(m){m.content=c[t==="auto"?(m.media.indexOf("dark")<0?"light":"dark"):t]})}'
     "set(get());"
     'd.addEventListener("DOMContentLoaded",function(){var b=d.getElementById("theme");'
     'if(b)b.addEventListener("click",function(){var t=o[(o.indexOf(get())+1)%3];'
@@ -87,6 +89,17 @@ def send(
     return [body]
 
 
+#: The pages' background (portal.css --bg), light and dark.
+PAPER = ("#b9beba", "#191c1b")
+
+
+def theme_colours(light: str, dark: str) -> str:
+    return "".join(
+        f'<meta name="theme-color" content="{colour}" media="(prefers-color-scheme: {scheme})">'
+        for scheme, colour in (("light", light), ("dark", dark))
+    )
+
+
 def theme_button(lang: str) -> str:
     """The header's light/dark button (THEME_SCRIPT makes it work): the words and icon of each
     state are all here, and the stylesheet shows the current one (<html data-theme>), so the
@@ -130,18 +143,21 @@ def shell(
     head: str = "",
     foot: bool = True,
     here: str = "",
+    colours: tuple[str, str] = PAPER,
 ) -> str:
     """Every portal page besides the index (release notes, status, 404, 500, the owner's login) in one frame: the
     bar with the list's name, the theme and the language; the main part; the way back at the foot. ``title``,
     ``main`` and ``head`` (more of ``<head>``) are HTML already; ``brand`` is the list's name (else 「サイト一覧」);
-    ``here`` is the page's own address among the bar's links (page_links);
+    ``here`` is the page's own address among the bar's links (page_links); ``colours``: its background, light and
+    dark, for the phone's toolbar;
     ``foot``: False for pages whose main part ends with the way back already (404, 500, login)."""
     e = html.escape
     back = e(i18n.text(lang, "サイト一覧"))
     return (
         f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        f'<meta name="color-scheme" content="light dark"><script>{THEME_SCRIPT}</script><title>{title}</title>{head}'
+        f'<meta name="color-scheme" content="light dark">{theme_colours(*colours)}<script>{THEME_SCRIPT}</script>'
+        f"<title>{title}</title>{head}"
         f'<link rel="icon" href="{e(home)}favicon.svg" type="image/svg+xml">'
         f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}" integrity="{web.integrity("portal.css")}"></head>'
         f'<body class="{body}"><header class="ln"><a class="brand" href="{e(home)}">{e(brand) or back}</a>{page_links(lang, home, here)}'
@@ -348,11 +364,12 @@ def server_error(environ, start_response, code: str = "500", exc_info=None):
     return [body]
 
 
-def not_found(environ, start_response, site: str = "", others=(), similar=()):
+def not_found(environ, start_response, site: str = "", others=(), similar=(), find: str = ""):
     """404: a page in the visitor's language with the way back for browsers, two words for the rest.
     site: the name of the site the address is under (a link to its top comes first).
     others: (name, address) of the sites the visitor may have meant (on the list's own addresses).
-    similar: (name, address) of addresses close to the one asked for, shown first as 「もしかして」."""
+    similar: (name, address) of addresses close to the one asked for, shown first as 「もしかして」.
+    find: the search field over every site (HTML, homepage/find.py)."""
     if "text/html" not in environ.get("HTTP_ACCEPT", ""):
         return web.plain(start_response, "404 Not Found", b"Not Found")
     lang = i18n.chosen(environ)
@@ -381,6 +398,7 @@ def not_found(environ, start_response, site: str = "", others=(), similar=()):
             )
             + "</ul></nav>"
         )
+    main += find
     if others:
         main += (
             f'<nav class="others" aria-label="{e(i18n.text(lang, "サイトへ移動"))}"><ul>'
@@ -397,4 +415,5 @@ def not_found(environ, start_response, site: str = "", others=(), similar=()):
         vary=True,
         status="404 Not Found",
         environ=environ,
+        form=bool(find),
     )

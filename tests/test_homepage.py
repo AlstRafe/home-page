@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import homepage
-from homepage import web
+from homepage import find, web
 
 H = "localhost"
 PUBLIC = "haruxera.tail1234.ts.net"
@@ -127,7 +127,7 @@ home_link = "own"
         self.assertIn('<a href="/news/">NewsBridge</a></h2>', page)
         self.assertIn('<a href="/infra/">CoreLab</a></h2>', page)
         self.assertLess(page.index("/news/"), page.index("/infra/"))
-        self.assertIn('<p class="desc">ニュースを<wbr>読み<wbr>比べる。</p>', page)
+        self.assertIn('<p class="desc">ニュースを<wbr>読み比べる。</p>', page)
         self.assertIn('<li><a href="/survey">診断</a></li><li><a href="/app">PC アプリ</a></li>', page)  # the nav
         self.assertIn('href="/news/stories/a"><span>台風が<wbr>接近</span></a>', page)
         self.assertIn("取得 5分前", page)
@@ -771,9 +771,9 @@ public = false
         self.assertEqual(where("site=/news&q=Name%23JP1"), (302, "/news/?q=Name%23JP1"))
         self.assertEqual(where("site=/infra&q=kubectl+get+pods"), (302, "/infra/#/ref?q=kubectl%20get%20pods"))
         self.assertEqual(where("site=/news&q=++"), (302, "/news/"))  # nothing to look for: the site's top
-        self.assertEqual(where("site=/news&q=" + "a" * 500)[1], "/news/?q=" + "a" * homepage.SEARCH_CHARACTERS)
+        self.assertEqual(where("site=/news&q=" + "a" * 500)[1], "/news/?q=" + "a" * find.CHARACTERS)
         self.assertEqual(where("site=/nowhere&q=x")[0], 404)
-        self.assertEqual(where("q=x")[0], 404)
+        self.assertEqual(where("q=x")[0], 200)  # no site: the search over every site (test_find)
         self.assertEqual(where("site=/infra&q=x", HTTP_HOST=PUBLIC)[0], 404)  # a site kept from the public
         self.assertEqual(where("site=/news&q=x", HTTP_HOST=PUBLIC), (302, "/news/?q=x"))
         self.assertIn("Disallow: /search\n", call(self.portal, "/robots.txt")[2])
@@ -785,7 +785,7 @@ public = false
         # With something of its own to show now, the shortcuts are one line of links under the search box
         links = '<nav class="links" aria-label="NewsBridge: よく使うページ"><ul>'
         self.assertIn(
-            links + row.format("/news/digest", "今日の<wbr>まとめ") + row.format("/news/stories", "読み<wbr>比べ一覧"),
+            links + row.format("/news/digest", "今日の<wbr>まとめ") + row.format("/news/stories", "読み比べ一覧"),
             page,
         )
         korean = call(self.portal, "/", HTTP_COOKIE="lang=ko")[2]

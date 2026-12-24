@@ -1,0 +1,275 @@
+"""全サイト横断の検索: 1 つの言葉で、どのサイトの中に何があるかを出す。
+
+- ``/search?q=…``: 結果のページ（サイトごとに、見つかったものとそのサイトでの続き）
+- ``/_common/find.json?q=…``: 同じものを、どのサイトでも Ctrl+K の欄（homepage/common/common.js）の下へ
+
+サイトの答え方（どれも任意。何も無いサイトは「そのサイトで検索」だけ出る）:
+
+- Python のサイト: ``site()`` の返す ``find(words, lang)`` -> ``[(題名, サイト内のパス, ひとこと), ...]``
+- フォルダのサイト: sites.toml の ``find = "find.json"``（題名とひとことを 4 言語で持つ一覧。ここで探す。``in_file``）
+- sites.toml の ``takes = "正規表現"``: その形の言葉（Riot ID、YouTube のリンク）はそのサイトがそのまま受け取る。先頭に出す。
+  ``find`` が無く ``takes`` だけのサイト（Y2 Converter）は、ほかの言葉では出さない（``only_takes``）
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import threading
+import time
+import unicodedata
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import parse_qsl, quote
+
+from homepage import i18n, web
+from homepage.phrases import mark
+
+#: 1 つのサイトから出す数と、答えを待つ秒（遅いサイトは「そのサイトで検索」だけになる）
+ITEMS = 5
+WAIT = 2.5
+#: 同じ言葉の答えを使い回す秒と数（打つたびに 4 つのサイトへ聞くので）
+KEEP_SECONDS = 180.0
+KEPT = 400
+#: 言葉の長さ（1 文字では探さない。欄に入るのは CHARACTERS まで）
+SHORTEST = 2
+CHARACTERS = 200
+
+_kept: OrderedDict = OrderedDict()
+_lock = threading.Lock()
+
+
+@dataclass
+class Group:
+    """1 つのサイトの答え。direct: 言葉をそのまま受け取るサイト（takes）。"""
+
+    mount: str
+    name: str
+    items: list = field(default_factory=list)
+    #: そのサイトの検索（言葉を入れたアドレス。検索の無いサイトは ""）
+    more: str = ""
+    direct: bool = False
+
+
+def words(environ) -> str:
+    asked = dict(parse_qsl(web.wsgi_text(environ.get("QUERY_STRING", ""))))
+    return " ".join(asked.get("q", "").split())[:CHARACTERS]
+
+
+def folded(text: str) -> str:
+    """見比べるときの形: 全角・半角と大文字・小文字の違いを無くす。"""
+    return unicodedata.normalize("NFKC", text).casefold()
+
+
+def rank(title: str, asked: str) -> int:
+    """題名の当てはまり具合: 同じ 3、言葉で始まる 2、含む 1、ほか 0。"""
+    title, asked = folded(title), folded(asked)
+    return 3 if title == asked else 2 if title.startswith(asked) else 1 if asked in title else 0
+
+
+def clean(found) -> list[tuple[str, str, str]]:
+    """サイトの答えのうち、(題名, / で始まるパス, ひとこと) の形のものだけを ITEMS 個まで。"""
+    rows = []
+    for item in found if isinstance(found, (list, tuple)) else ():
+        if not isinstance(item, (list, tuple)) or len(item) not in (2, 3):
+            continue
+        title, path, note = (*item, "")[:3]
+        if isinstance(title, str) and title.strip() and isinstance(path, str) and path.startswith("/"):
+            rows.append((title.strip(), path, note if isinstance(note, str) else ""))
+    return rows[:ITEMS]
+
+
+def in_file(file: Path, asked: str, lang: str) -> list[tuple[str, str, str]]:
+    """フォルダのサイトの一覧（``[{"t": 題名, "p": パス, "n": ひとこと, "k": ほかの言葉}, ...]``。t と n は言語ごとの
+    表でもよい）から、どの言葉も含むもの。どの言語の題名でも当たり、題名の当てはまるものが先。"""
+    parts = folded(asked).split()
+    found = []
+    for order, (entry, text) in enumerate(_entries(file, web.stamp(file))):
+        if all(part in text for part in parts):
+            title = _said(entry["t"], lang)
+            best = max(rank(one, asked) for one in _all(entry["t"]))
+            found.append((-best, order, (title, entry["p"], _said(entry.get("n", ""), lang))))
+    found.sort(key=lambda row: row[:2])
+    return [row[2] for row in found[:ITEMS]]
+
+
+@lru_cache(maxsize=8)
+def _entries(file: Path, stamp) -> list[tuple[dict, str]]:
+    """一覧の中身と、探す相手の文字（題名はどの言語でも、ほかの言葉、パス）。ファイルが変わると読み直す。"""
+    rows = json.loads(web.read(file).decode("utf-8"))
+    return [
+        (row, folded(" ".join([*_all(row["t"]), str(row.get("k", "")), row["p"]])))
+        for row in rows
+        if isinstance(row, dict) and row.get("t") and str(row.get("p", "")).startswith("/")
+    ]
+
+
+def _all(value) -> list[str]:
+    return [str(text) for text in value.values()] if isinstance(value, dict) else [str(value)]
+
+
+def _said(value, lang: str) -> str:
+    return str(value.get(lang, value.get(i18n.DEFAULT, ""))) if isinstance(value, dict) else str(value)
+
+
+def _ask(site, asked: str, lang: str) -> list[tuple[str, str, str]]:
+    """そのサイトの答え（少しの間は前の答え）。失敗したサイトは空。"""
+    key = (site.mount, lang, folded(asked))
+    with _lock:
+        kept = _kept.get(key)
+        if kept and time.monotonic() - kept[0] < KEEP_SECONDS:
+            _kept.move_to_end(key)
+            return kept[1]
+    try:
+        found = clean(site.find(asked, lang))
+    except Exception:  # 1 つのサイトの失敗で検索は止めない
+        return []
+    with _lock:
+        _kept[key] = (time.monotonic(), found)
+        while len(_kept) > KEPT:
+            _kept.popitem(last=False)
+    return found
+
+
+def forget() -> None:
+    """覚えている答えを消す（テスト用）。"""
+    with _lock:
+        _kept.clear()
+
+
+def gather(sites: list, asked: str, lang: str) -> list[Group]:
+    """見えるサイトすべての答え。言葉をそのまま受け取るサイト、題名がいちばん当てはまるサイト、残り（一覧の順）の順に。"""
+    answers: dict[str, list] = {}
+    threads = []
+    if len(asked) >= SHORTEST:
+        for site in sites:
+            if site.find and not _direct(site, asked):
+
+                def ask(site=site):
+                    answers[site.mount] = _ask(site, asked, lang)
+
+                threads.append(threading.Thread(target=ask, name=f"find {site.mount}", daemon=True))
+    for thread in threads:
+        thread.start()
+    until = time.monotonic() + WAIT
+    for thread in threads:
+        thread.join(max(0.0, until - time.monotonic()))
+    groups = []
+    for site in sites:
+        items = [(title, site.mount + path, note) for title, path, note in answers.get(site.mount, [])]
+        direct = _direct(site, asked)
+        if only_takes(site) and not direct:
+            continue
+        more = site.mount + site.search.replace("{q}", quote(asked, safe="")) if site.search else ""
+        if items or more:
+            groups.append(Group(site.mount, site.say(lang, "name"), items, more, direct))
+    groups.sort(key=lambda group: (-group.direct, -max((rank(item[0], asked) for item in group.items), default=-1)))
+    return groups
+
+
+def _direct(site, asked: str) -> bool:
+    return bool(asked and site.takes and site.search and site.takes.search(asked))
+
+
+def only_takes(site) -> bool:
+    """決まった形の言葉だけを受け取り、中を探せないサイト。"""
+    return bool(site.takes and not site.find)
+
+
+def as_json(groups: list[Group], asked: str) -> bytes:
+    data = {
+        "q": asked,
+        "sites": [
+            {"mount": group.mount, "items": group.items, "direct": group.direct}
+            for group in groups
+            if group.items or group.direct
+        ],
+    }
+    return json.dumps(data, ensure_ascii=False).encode()
+
+
+def form(home: str, lang: str, asked: str = "", focus: bool = False) -> str:
+    """全サイトを探す欄（検索のページと 404）。"""
+    e = html.escape
+    label = i18n.text(lang, "全サイトを検索")
+    return (
+        f'<form class="find find-all" action="{e(home)}search" method="get" role="search" aria-label="{e(label)}">'
+        f'<input type="search" name="q" value="{e(asked)}" aria-label="{e(label)}" '
+        f'placeholder="{e(i18n.text(lang, "記事・コマンド・Riot ID など"))}" maxlength="{CHARACTERS}" required '
+        f'autocapitalize="off" spellcheck="false" enterkeyhint="search"{" autofocus" if focus else ""}>'
+        f'<button type="submit">{e(i18n.text(lang, "検索"))}</button></form>'
+    )
+
+
+def page(environ, sites: list, own: list[tuple[str, str]], title: str) -> str:
+    """``/search?q=…``: サイトごとの答え。own: 一覧のページとサイトの (名前, アドレス)、言葉を含むものを先頭の区画に。"""
+    from homepage.pages import shell
+
+    lang = i18n.chosen(environ)
+    home = environ.get("SCRIPT_NAME", "") + "/"
+    e = html.escape
+    say = lambda ja, **values: i18n.text(lang, ja, **values)  # noqa: E731
+    asked = words(environ)
+    heading = say("「{q}」の検索結果", q=asked) if asked else say("全サイトを検索")
+    groups = gather(sites, asked, lang) if asked else []
+    pages = [(name, href) for name, href in own if asked and all(p in folded(name) for p in folded(asked).split())]
+    parts = []
+    for group in groups:
+        if group.direct:  # この形の言葉を受け取るサイト: 開くボタンを先頭に
+            parts.append(
+                f'<section class="notes-day"><h2>{e(group.name)}</h2><div><p class="go"><a class="open" '
+                f'href="{e(group.more)}">{e(say("{site} で開く", site=group.name))}</a></p></div></section>'
+            )
+    if pages:
+        rows = "".join(f'<li><a href="{e(href)}">{mark(name, lang)}</a></li>' for name, href in pages[:ITEMS])
+        parts.append(
+            f'<section class="notes-day"><h2>{e(say("ページ"))}</h2><div><ol class="hits">{rows}</ol></div></section>'
+        )
+    for group in groups:
+        if not group.items:
+            continue
+        rows = "".join(
+            f'<li><a href="{e(href)}">{mark(name, lang)}</a>{f"<small>{mark(note, lang)}</small>" if note else ""}</li>'
+            for name, href, note in group.items
+        )
+        more = (
+            f'<p class="more"><a href="{e(group.more)}">{e(say("{site} でもっと探す", site=group.name))}'
+            f'<span aria-hidden="true"> ›</span></a></p>'
+            if group.more
+            else ""
+        )
+        parts.append(
+            f'<section class="notes-day"><h2>{e(group.name)}</h2><div><ol class="hits">{rows}</ol>{more}</div></section>'
+        )
+    rest = [group for group in groups if not group.items and not group.direct and group.more]
+    if (
+        asked and not parts and any(site.find for site in sites)
+    ):  # 中を探せるサイトが 1 つも無ければ、各サイトの検索だけ
+        parts.append(
+            f'<section class="notes-day"><h2>{e(say("見つかりません"))}</h2><div><p>'
+            f"{mark(say('別の言葉か、短い言葉でも試してください。'), lang)}</p></div></section>"
+        )
+    if rest:  # 見つからなかった（か、答えられない）サイト: その検索へ
+        rows = "".join(
+            f'<li><a href="{e(group.more)}">{e(say("{site} で検索", site=group.name))}</a></li>' for group in rest
+        )
+        label = say("ほかのサイト") if len(rest) < len(groups) else say("サイトごとに検索")
+        parts.append(f'<section class="notes-day"><h2>{e(label)}</h2><div><ul class="hits">{rows}</ul></div></section>')
+    if not asked:  # まだ何も入れていない: どのサイトが何を受け取るか
+        rows = "".join(
+            f'<li><a href="{e(site.mount)}/">{e(site.say(lang, "name"))}</a>'
+            f"<small>{mark(site.say(lang, 'search_hint'), lang)}</small></li>"
+            for site in sites
+            if site.search
+        )
+        parts.append(
+            f'<section class="notes-day"><h2>{e(say("入れられるもの"))}</h2><div><ul class="hits">{rows}</ul></div></section>'
+        )
+    main = (
+        f'<div class="notes-head"><h1>{mark(heading, lang)}</h1>{form(home, lang, asked, focus=not asked)}</div>'
+        f'<div class="notes-days found">{"".join(parts)}</div>'
+    )
+    head = '<meta name="robots" content="noindex">'
+    return shell(lang, home, f"{e(heading)} · {e(title)}", main, brand=title, body="notes search", head=head)
