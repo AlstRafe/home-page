@@ -149,6 +149,19 @@ entry = "nothing:site"
         self.code = ["a"]
         self.assertIn("Home Page", self.reasons(lambda: self.code.append("b"), 2)[1])
 
+    def test_new_code_restarts_the_sites_own_processes_one_after_another(self):
+        for only, turn in (("/shop", 3), ("/broken", 5)):
+            with (
+                self.subTest(only=only),
+                mock.patch.dict(os.environ, {"HOME_ONLY": only}),
+                mock.patch.object(server.split, "key", return_value="k"),
+                mock.patch.object(server.split, "write_info"),
+            ):
+                self.code = ["a"]
+                said = self.reasons(lambda: self.code.append("b"), turn + 1)
+                self.assertEqual(said[:-1], [None] * turn)
+                self.assertIn("Home Page", said[-1])
+
     def test_python_sites_are_loaded_and_the_failures_explained(self):
         host = {"port": 5099, "addresses": ["127.0.0.1"], "names": ["localhost"], "urls": ["http://127.0.0.1:5099/"]}
         apps, notes = server.load_python_sites(server.read_settings(self.config).python_sites, self.tmp, host)

@@ -41,6 +41,13 @@ TRIES = 3
 #: run is cancelled by its time limit before it can report (Uptime never opened its issue, 2026-12-02).
 DOWN_TIMEOUT = 10
 _down: set[str] = set()
+#: What the portal's own pages must have. tests/test_deploy.py looks for it in the pages of the code: a redesign once
+#: left this check red for a day, with an e-mail to the owner for every run.
+OWN_PAGES = {
+    "/": ("<h1", "/news/", "/infra/", "/val/", "/y2/"),
+    "/app": ("Hangar-windows.zip",),
+    "/status": ("<h1",),
+}
 #: How long --expect waits for the commit (a pull is at most a minute, a restart about one more).
 WAIT_SECONDS = 8 * 60
 WAIT_STEP = 10
@@ -155,7 +162,7 @@ def check(base: str) -> list[str]:
                 problems.append(f"{path}: {needed!r} がありません")
         return headers, text
 
-    headers, page = get("/", "text/html", "<h1>", "/news/", "/infra/", "/val/", "/y2/")
+    headers, page = get("/", "text/html", *OWN_PAGES["/"])
     # セキュリティヘッダの監査 (deploy/headers.py): every site's front page and the portal's own pages
     audited = {"/": headers}
     for path in ("/news/", "/infra/", "/val/", "/y2/", "/changes", "/status", "/survey", "/app", "/owner"):
@@ -188,14 +195,14 @@ def check(base: str) -> list[str]:
     # Y2 Converter: the page leads to the PC app (it converts only there), and the app's download page
     get("/y2/", "text/html", 'href="/app"')
     get("/y2/api/health", "application/json", '"ok":true')
-    get("/app", "text/html", "Hangar-windows.zip")
+    get("/app", "text/html", *OWN_PAGES["/app"])
     _, robots = get("/robots.txt", "text/plain", "User-agent")
     problems += sitemap_problems(base, robots)
     # What runs (for --expect), the list as a phone app, and a card's search box (Riot IDs carry a #).
     get("/version.json", "application/json", '"versions"')
     get("/portal.webmanifest", "application/manifest+json", '"icons"')
     # The VM's own minute-by-minute view (watchdog → state/uptime.json → /status): a site it saw down
-    get("/status", "text/html", "<h1>")
+    get("/status", "text/html", *OWN_PAGES["/status"])
     _, report = get("/status.json", "application/json", '"sites"')
     try:
         down = [item["mount"] for item in json.loads(report)["sites"] if item.get("state") == "down"]

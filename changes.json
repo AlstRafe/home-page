@@ -3,7 +3,7 @@
     {
       "day": "2026-12-25",
       "kind": "fix",
-      "pr": [87],
+      "pr": [87, 88],
       "ja": "サイトを更新した直後に、サイト一覧が 10 秒以上開かないことがあったのを直しました。しばらく誰も開いていなかった後でも、ニュースなどの「いま」は 10 分以内のものが出ます。",
       "ko": "사이트를 업데이트한 직후에 사이트 목록이 10초 넘게 열리지 않던 문제를 고쳤습니다. 한동안 아무도 열지 않았던 뒤에도 뉴스 등은 10분 이내의 내용이 나옵니다.",
       "en-GB": "Right after an update the site list could take more than ten seconds to open; that is fixed. The news and other live parts on it are now never more than ten minutes old, even when nobody had opened the page for a while.",
