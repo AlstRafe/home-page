@@ -3,6 +3,15 @@
     {
       "day": "2026-12-25",
       "kind": "fix",
+      "pr": [87],
+      "ja": "サイトを更新した直後に、サイト一覧が 10 秒以上開かないことがあったのを直しました。しばらく誰も開いていなかった後でも、ニュースなどの「いま」は 10 分以内のものが出ます。",
+      "ko": "사이트를 업데이트한 직후에 사이트 목록이 10초 넘게 열리지 않던 문제를 고쳤습니다. 한동안 아무도 열지 않았던 뒤에도 뉴스 등은 10분 이내의 내용이 나옵니다.",
+      "en-GB": "Right after an update the site list could take more than ten seconds to open; that is fixed. The news and other live parts on it are now never more than ten minutes old, even when nobody had opened the page for a while.",
+      "zh-TW": "修正網站剛更新完時，網站列表可能超過 10 秒才打開的問題。即使一段時間沒有人開啟，列表上的新聞等內容也會是 10 分鐘以內的。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
       "pr": [86],
       "ja": "PC アプリのページで、文字をいちばん大きくすると説明の文がつぶれて読めなくなるのを直しました。サイト一覧に出るニュースの見出しは、長い言葉や人の名前の途中で折れなくなりました。",
       "ko": "PC 앱 페이지에서 글자를 가장 크게 하면 설명이 눌려 읽을 수 없던 문제를 고쳤습니다. 사이트 목록에 나오는 일본어와 중국어 뉴스 제목이 긴 단어나 사람 이름 중간에서 끊기지 않습니다.",

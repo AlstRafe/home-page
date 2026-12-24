@@ -66,7 +66,7 @@ def entry(sites, lang: str, home: str, number: int) -> str:
         f'<h2 id="survey-name"><a href="{e(home)}survey">{say("診断")}</a></h2>'
         f'<div id="tasks" data-words="{e(json.dumps(words, ensure_ascii=False))}">'
         f'<p class="desc">{say("数分の設問で弱いところを見つけ、直すための課題を 7 日分組みます。答えはブラウザの外へ出ません。")}</p></div>'
-        f'<nav class="now links-now" aria-label="{say("サイトごとの診断")}"><ul>{rows}</ul></nav>'
+        f'<nav class="now links-now" aria-label="{e(i18n.text(lang, "サイトごとの診断"))}"><ul>{rows}</ul></nav>'
         f'<div class="use"><p class="go"><a class="open" href="{e(home)}survey">{say("診断のまとめを見る")}</a></p></div></section>'
     )
 

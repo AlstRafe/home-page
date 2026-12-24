@@ -9,6 +9,7 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import homepage
 from homepage import find, web
+from homepage.previews import Previews
 
 H = "localhost"
 PUBLIC = "haruxera.tail1234.ts.net"
@@ -302,6 +304,46 @@ name = "Memo"
         self.assertIn("story 2", call(portal, "/")[2])
         portal.warm().join(5)
         self.assertEqual(sorted(made), sorted(["ja", "ja", "ko", "en-GB", "zh-TW"]))
+
+    def test_after_a_restart_the_list_waits_for_no_site(self):
+        """The previews from before are shown at once; the sites answer when they are up."""
+        file = self.config.parent / "instance" / "previews.json"
+        up = threading.Event()
+
+        def slow(lang: str) -> dict:
+            up.wait(10)
+            return {"items": [(f"new {lang}", "/a/2")]}
+
+        def portal(preview):
+            app = homepage.App("news", "/news", news, "NewsBridge", preview=preview)
+            return homepage.build([app], config=self.config, previews=Previews(file))
+
+        def wait_for(portal, text: str) -> None:
+            for _ in range(200):
+                if text in call(portal, "/")[2]:
+                    return
+                time.sleep(0.02)
+            self.fail(f"{text} did not come")
+
+        first = portal(slow)
+        began = time.monotonic()
+        self.assertNotIn("/news/a/", call(first, "/")[2])  # nothing yet, and nobody waits
+        self.assertLess(time.monotonic() - began, 5)
+        up.set()
+        wait_for(first, "new ja")
+        up.clear()
+        again = portal(slow)
+        self.assertIn("new ja", call(again, "/")[2])  # from before the restart
+        up.set()
+        for silent in (lambda lang: 1 / 0, lambda lang: {"note": "counting"}):  # no answer, or nothing to show yet
+            again = portal(silent)
+            again.warm().join(5)
+            self.assertIn("new ja", call(again, "/")[2])
+        file.write_text('{"/news ja": {"at": 1, "preview": {"items": [["old", "/a/1"]]}}, "/news ko": 3}', "utf-8")
+        for lang in ("ja", "ko"):
+            self.assertNotIn("/news/a/1", call(portal(lambda lang: {}), "/", HTTP_COOKIE=f"lang={lang}")[2])
+        file.write_text("[broken", "utf-8")
+        self.assertEqual(call(portal(slow), "/")[0], 200)
 
     def test_the_index_is_sent_gzipped_and_the_folder_sites_date_skips_dot_folders(self):
         status, headers, body = call(self.portal, "/", raw=True, HTTP_ACCEPT_ENCODING="gzip, deflate, br")

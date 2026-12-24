@@ -24,6 +24,7 @@ import difflib
 import html
 import inspect
 import json
+import math
 import re
 import threading
 import time
@@ -38,6 +39,7 @@ from homepage import appbuild, crawlers, find, health, i18n, notes, ops, status,
 from homepage import changes as release
 from homepage.pages import PAPER, THEME_HASH, THEME_SCRIPT, not_found, owner_page, page_links, send, theme_button
 from homepage.phrases import mark
+from homepage.previews import Previews
 from homepage.static import StaticFiles
 from homepage.status import JST
 from homepage.web import PACKAGE
@@ -130,6 +132,10 @@ OWNER_KEY = "homepage.owner"
 CHECK_SECONDS = 1.0
 #: How long a Python site's preview is shown before it is made again (in the background).
 PREVIEW_SECONDS = 60.0
+#: ...and when a site did not answer, until it is asked again.
+PREVIEW_AGAIN_SECONDS = 5.0
+#: How often the server makes them again when nobody comes (Portal.warm), so that no visitor sees one much older.
+PREVIEW_ROUND_SECONDS = 600.0
 #: How many lines of the sites' release notes (changes.json, homepage/notes.py) the opening shows
 CHANGES_SHOWN = 5
 #: ...and at most this many of them from one site, so that one busy site does not fill the box.
@@ -194,6 +200,8 @@ class Site:
     texts: dict = field(default_factory=dict)
     #: Seconds a preview is shown before it is made again (0: made for every request).
     keep: float = 0.0
+    #: The previews as last made, over a restart (homepage/previews.py): with them no visitor waits for a site.
+    saved: Previews | None = field(default=None, repr=False, compare=False)
     #: The folder of the site's code (a git clone on the VM), for its version.
     folder: Path | None = None
     _kept: dict = field(default_factory=dict, repr=False, compare=False)
@@ -221,32 +229,52 @@ class Site:
 
         With ``keep`` (a Python site's preview reads its database), a preview is made once and shown
         for that many seconds; after that the next visitor still gets it at once while a new one is
-        made in the background, so the index never waits for it again."""
+        made in the background, so the index never waits for it again. With ``saved``, it does not wait
+        for the first one either: it shows the one from before the restart."""
         if not self.preview:
             return {}
         if not self.keep:
             return self._make(lang)
-        kept = self._kept.get(lang)
-        if kept is None:
+        before = self._before(lang)
+        if before is None:
             return self._make(lang)
-        if time.monotonic() - kept[0] >= self.keep:
-            with self._lock:
-                start = lang not in self._making
-                self._making.add(lang)
-            if start:
-                threading.Thread(
-                    target=self._make, args=(lang,), name=f"preview {self.mount} {lang}", daemon=True
-                ).start()
-        return kept[1]
+        if self._due(lang):
+            threading.Thread(target=self._make, args=(lang,), name=f"preview {self.mount} {lang}", daemon=True).start()
+        return before
+
+    def prepare(self, lang: str) -> None:
+        """Makes the preview now, unless there is a fresh one or it is being made."""
+        if self.preview and self.keep and self._due(lang):
+            self._make(lang)
+
+    def _before(self, lang: str) -> dict | None:
+        """The preview there is: the one made last, or ``saved`` ({} without one); None when it has to be waited for."""
+        if lang not in self._kept and self.saved:
+            self._kept.setdefault(lang, (-math.inf, _clean_preview(self.saved.get(self.mount, lang))))
+        return self._kept[lang][1] if lang in self._kept else None
+
+    def _due(self, lang: str) -> bool:
+        """Whether a new preview has to be made; the caller that gets True makes it (``_make``)."""
+        with self._lock:
+            kept = self._kept.get(lang)
+            if lang in self._making or (kept and time.monotonic() - kept[0] < self.keep):
+                return False
+            self._making.add(lang)
+            return True
 
     def _make(self, lang: str) -> dict:
         try:
             made = self.preview(lang) if _takes_an_argument(self.preview) else self.preview()  # type: ignore[misc]
-            value = _clean_preview(made)
-        except Exception:  # a site's preview never breaks the index
-            value = {}
+            value, at = _clean_preview(made), time.monotonic()
+        except Exception:  # a site's preview never breaks the index: another try soon
+            value, at = {}, time.monotonic() - self.keep + PREVIEW_AGAIN_SECONDS
         if self.keep:
-            self._kept[lang] = (time.monotonic(), value)
+            if not (value.get("items") or value.get("image")):
+                # No answer, or nothing yet (VAL Tracker counts for minutes after a restart): what it had before
+                value = self._before(lang) or value
+            elif self.saved:
+                self.saved.put(self.mount, lang, value)
+            self._kept[lang] = (at, value)
             with self._lock:
                 self._making.discard(lang)
         return value
@@ -258,8 +286,10 @@ class Site:
 class Portal:
     """WSGI: "/" is the index, ``/<site>/...`` goes to that site."""
 
-    def __init__(self, apps=(), allowed_hosts=None, visitor_hosts=None, config: Path = CONFIG, notes=()):
+    def __init__(self, apps=(), allowed_hosts=None, visitor_hosts=None, config: Path = CONFIG, notes=(), previews=None):
         self.apps = {item.key: item for item in apps}
+        #: The Python sites' previews over a restart (homepage/previews.py), or None: the first visitor waits for them.
+        self.previews: Previews | None = previews
         #: Each Python site's robots.txt rules (full paths), kept for crawlers (homepage/crawlers.py).
         self.disallow = {item.mount: [item.mount + part for part in item.disallow] for item in apps if item.disallow}
         #: What the server could not do at its start (a Python site that failed to load), for the owner.
@@ -325,15 +355,19 @@ class Portal:
             if not stamp:
                 self.problems.insert(0, f"{self.config} がありません。サーバーが用意するサイトだけを表示しています。")
 
-    def warm(self) -> threading.Thread:
-        """Makes the Python sites' previews in every language in the background, so that the first
-        visitors after the server starts do not wait for them."""
+    def warm(self, every: float | None = None) -> threading.Thread:
+        """Makes the Python sites' previews in every language in the background, one after the other, so that
+        the first visitors after the server starts do not wait for them; and again ``every`` so many seconds:
+        a visitor gets the kept one, and on a quiet night the last visit was hours ago."""
 
         def run() -> None:
-            for site in list(self.sites):
-                if site.keep:
+            while True:
+                for site in list(self.sites):
                     for lang in i18n.LANGS:
-                        site.now(lang)
+                        site.prepare(lang)
+                if every is None:
+                    return
+                time.sleep(every)
 
         thread = threading.Thread(target=run, name="preview warm-up", daemon=True)
         thread.start()
@@ -372,6 +406,7 @@ class Portal:
                         preview=item.preview,
                         find=item.find,
                         keep=PREVIEW_SECONDS,
+                        saved=self.previews,
                         folder=item.folder,
                     )
                 )
@@ -432,6 +467,7 @@ class Portal:
                 preview=item.preview,
                 find=item.find,
                 keep=PREVIEW_SECONDS,
+                saved=self.previews,
                 folder=item.folder,
                 **common,
             )
@@ -1172,9 +1208,11 @@ def _spread(lines: list[dict]) -> list[dict]:
     return picked
 
 
-def build(apps=(), allowed_hosts=None, visitor_hosts=None, config: Path | None = None, notes=()) -> Portal:
+def build(
+    apps=(), allowed_hosts=None, visitor_hosts=None, config: Path | None = None, notes=(), previews=None
+) -> Portal:
     """The portal for a server: ``apps`` are the sites it provides (``App``), the rest comes from sites.toml."""
-    return Portal(apps, allowed_hosts=allowed_hosts, visitor_hosts=visitor_hosts, config=config or CONFIG, notes=notes)
+    return Portal(apps, allowed_hosts, visitor_hosts, config or CONFIG, notes, previews)
 
 
 # -- helpers --------------------------------------------------------------------------------------

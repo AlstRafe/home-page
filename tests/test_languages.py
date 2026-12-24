@@ -198,6 +198,8 @@ class LeakTests(unittest.TestCase):
                 self.assertEqual(got, status)
                 self.assertIn(f'<html lang="{lang}"', page)
                 self.assertEqual(leaks(page, lang, kana_only), [])
+                # a place for a line break is for texts on the page: in a label it would be read out
+                self.assertEqual(re.findall(r'\s[\w-]+="[^"<>]*<wbr>[^"]*"', page), [])
 
     def test_the_list_for_visitors_and_for_the_owner(self):
         self.check("/")
