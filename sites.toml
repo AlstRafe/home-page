@@ -4,26 +4,26 @@
 
 title = "サイト一覧"
 headline = "Hangar"
-lead = "ニュースの読み比べ、インフラ障害の練習、VALORANT の戦績、YouTube の MP3・MP4 変換。ひとりで作って、気づいたところから直しています。どれも登録なしで使えます。"
+lead = "ひとりで作っているサイトの置き場です。どれも登録なしで使えます。"
 about = "どのサイトも個人が試験的に公開しているもので、内容や公開は予告なく変わることがあります。"
 
 # ほかの言語（訪問者が右上のメニューで選ぶ。ない項目は日本語のまま）。各サイトの [site.ko] なども同じ形。
 [ko]
 title = "사이트 목록"
 headline = "Hangar"
-lead = "뉴스 비교 읽기, 인프라 장애 연습, VALORANT 전적, YouTube MP3·MP4 변환. 혼자 만들고, 눈에 띄는 곳부터 고치고 있습니다. 모두 가입 없이 쓸 수 있습니다."
+lead = "혼자 만들고 있는 사이트를 모아 두는 곳입니다. 모두 가입 없이 쓸 수 있습니다."
 about = "모든 사이트는 개인이 시험적으로 공개하는 것으로, 내용과 공개 여부는 예고 없이 바뀔 수 있습니다."
 
 [en-GB]
 title = "All sites"
 headline = "Hangar"
-lead = "A news reader that puts outlets side by side, a game for practising on broken servers, a VALORANT stats tracker and a YouTube to MP3 and MP4 converter. One person builds them and fixes things as they turn up. None of them needs an account."
+lead = "Where one person keeps the sites they build. None of them needs an account."
 about = "Every site here is a personal experiment; content and availability may change without notice."
 
 [zh-TW]
 title = "網站列表"
 headline = "Hangar"
-lead = "新聞比較閱讀、基礎架構故障練習、VALORANT 戰績、YouTube 轉 MP3 與 MP4。一個人做的，發現問題就修。全部不用註冊。"
+lead = "一個人做的網站都放在這裡。全部不用註冊。"
 about = "每個網站都是個人試驗性公開的，內容與公開狀態可能隨時變更，恕不另行通知。"
 
 # サーバー（launcher.py が起動）。ここと Python サイトの指定を変えると、サーバーが自動で再起動します。
@@ -43,25 +43,21 @@ moved_to = "haruxera.duckdns.org" # 公開の名前のうちこれ以外（Funne
 # folder = "../Memo"               # このファイルからの相対パスか絶対パス
 # name = "Memo"                    # 表示名
 # subtitle = "ひとことで何のサイトか"
-# headline = "何ができるかを大きな文字でひとこと" # サイトの区画の見出し（省略すると subtitle）
 # description = "初めての人に向けた 1〜2 文の説明"
-# facts = [["25", "ミッション"], ["無料", "インストール不要"]] # 大きな文字とその説明（4 つまで。ないと tags）
-# dark = true                      # この区画をページの「黒い面」に（どちらのテーマでも白い文字。ページに 1 つまで）
-# icon = "book"                    # homepage/icons のファイル名（news terminal globe book game chart photo tool music）
-# accent = "green"                 # red orange blue teal green amber purple gray
-# tags = ["インストール不要"]    # facts がないときに並べる短い特徴
+# bay = "paper"                    # 一覧の区画の顔: paper（新聞）console（端末）arena（対戦の中継）label（テープ）plain
 # open = "Memo を開く"             # ボタンの文言（省略すると「<name> を開く」）
 # public = false                   # テスト公開の名前では隠す（このPCとLANからだけ見える）。省略すると公開
 # home_link = "own"                # 自前の「サイト一覧へ戻る」リンクがあるとき。省略するとポータルが左下に付ける
 # preview = "portal.json"          # カードに並べる中身（そのフォルダの JSON。書き換えると一覧に即反映）:
 #                                  # {"title": "見出し", "items": [["文", "/サイト内のパス"], ...]}（最大 5 件）
+#                                  # 文の前に添える短い言葉（時刻・数字）は 3 つ目に: ["文", "/パス", "12:30"]。"image": "/絵の道" も可
 #                                  # 文は {"ja": "…", "ko": "…", "en-GB": "…", "zh-TW": "…"} でもよい
 # search = "/search?q={q}"         # カードの検索欄: 入れた言葉を {q} に入れて、サイト内のこのアドレスへ（#… も可）
 # search_hint = "記事を検索"        # 検索欄の薄い文字（省略すると「<name> の中を検索」）
 # links = [["使い方", "/help"]]     # カードの「よく使うページ」: [["文", "/サイト内のパス"], ...]
 # aliases = { "/changes" = "/#/changes" } # ファイルの無いアドレスをサイト内の別のアドレスへ（folder のサイトだけ）
 #
-# [site.en-GB]                     # ほかの言語での name・subtitle・headline・description・facts・tags・open・search_hint・links（ko / en-GB / zh-TW）
+# [site.en-GB]                     # ほかの言語での name・subtitle・description・open・search_hint・links（ko / en-GB / zh-TW）
 # description = "One or two sentences for a first-time visitor"
 # links = ["How to use"]           # links は文だけを同じ順に
 #
@@ -76,40 +72,37 @@ moved_to = "haruxera.duckdns.org" # 公開の名前のうちこれ以外（Funne
 mount = "/news"
 python = "../News Site/work/app"
 entry = "newsreader.hosting:site" # 名前と副題は News Site 側が返す
-description = "BBC・中央社・聯合ニュース・InfoQ・iThome など 7 媒体の記事を 1 時間ごとに集めて日本語に訳し、原文と並べて出します。同じ話題を何社かが書いていれば、まとめて読み比べられます。"
-icon = "news"
-accent = "red"
+description = "7 つの媒体の記事を 1 時間ごとに集めます。同じ出来事を各社がどう書いたか、並べて読めます。"
+bay = "paper"
 search = "/?q={q}"
 search_hint = "記事を検索（日本語も可）"
-links = [["今日のまとめ", "/digest"], ["読み比べ一覧", "/stories"]]
+links = [["今日のまとめ", "/digest"], ["読み比べ一覧", "/stories"], ["媒体くらべ", "/outlets"]]
 
 [site.ko]
 subtitle = "번역해서 비교해 읽는 뉴스"
-description = "BBC·중앙통신사·연합뉴스·InfoQ·iThome 등 7개 매체의 기사를 1시간마다 모아 한국어로 옮기고, 원문과 나란히 보여 줍니다. 같은 소식을 여러 매체가 썼다면 한데 모아 비교해 읽을 수 있습니다."
+description = "7개 매체의 기사를 1시간마다 모읍니다. 같은 일을 각 매체가 어떻게 썼는지 나란히 읽을 수 있습니다."
 search_hint = "기사 검색 (한국어도 가능)"
-links = ["오늘의 요약", "비교 읽기 목록"]
+links = ["오늘의 요약", "비교 읽기 목록", "매체 비교"]
 
 [site.en-GB]
 subtitle = "The news, translated and compared"
-description = "Every hour it collects articles from seven outlets, among them the BBC, CNA, Yonhap, InfoQ and iThome, translates the Chinese and Korean ones into English and shows each beside its original. When several outlets cover the same story, they are grouped so you can compare them."
+description = "Collects articles from seven outlets every hour and puts what each wrote about the same event side by side."
 search_hint = "Search articles (any language)"
-links = ["Today's digest", "All comparisons"]
+links = ["Today's digest", "All comparisons", "Compare outlets"]
 
 [site.zh-TW]
 subtitle = "翻譯後比較閱讀的新聞"
-description = "每小時收集 BBC、中央社、韓聯社、InfoQ、iThome 等 7 家媒體的報導，翻成中文，與原文並列。好幾家都報了同一件事時，會集中在一起方便比較。"
+description = "每小時收集 7 家媒體的報導。同一件事各家怎麼寫，可以並排閱讀。"
 search_hint = "搜尋文章（可用中文）"
-links = ["今日摘要", "比較閱讀列表"]
+links = ["今日摘要", "比較閱讀列表", "媒體比較"]
 
 [[site]]
 mount = "/infra"
 folder = "../Infra Game"
 name = "CoreLab"
 subtitle = "インフラ運用トレーニングゲーム"
-dark = true
-description = "壊れたサーバーやクラスタを、ブラウザの中のターミナルで直すゲームです。Linux の基礎から Docker・Kubernetes・AWS まで 36 ミッション。中身はすべて作り物なので、何を打っても壊れて困るものはありません。"
-icon = "terminal"
-accent = "orange"
+description = "止まったサーバーやクラスタを、ブラウザの中のターミナルで直すゲームです。36 ミッション。"
+bay = "console"
 home_link = "own"
 preview = "portal.json" # 「すぐ遊べるミッション」（Infra Game 側で管理）
 search = "/#/ref?q={q}" # コマンド辞典
@@ -119,19 +112,19 @@ aliases = { "/changes" = "/#/changes" } # ほかのサイトと同じ /changes �
 
 [site.ko]
 subtitle = "인프라 운영 트레이닝 게임"
-description = "고장 난 서버와 클러스터를 브라우저 속 터미널에서 고치는 게임입니다. Linux 기초부터 Docker·Kubernetes·AWS까지 36개 미션. 전부 가짜 환경이라 무엇을 입력해도 망가질 걱정이 없습니다."
+description = "멈춘 서버와 클러스터를 브라우저 속 터미널에서 고치는 게임입니다. 36개 미션."
 search_hint = "명령어 검색 (예: kubectl)"
 links = ["학습", "명령어 사전", "프리 랩"]
 
 [site.en-GB]
 subtitle = "Infrastructure operations training game"
-description = "A game where you fix broken servers and clusters in a terminal inside your browser: 36 missions, from Linux basics to Docker, Kubernetes and AWS. Everything in it is made up, so nothing you type can break anything real."
+description = "A game where you fix stopped servers and clusters in a terminal inside your browser. 36 missions."
 search_hint = "Search commands (e.g. kubectl)"
 links = ["Learning", "Command reference", "Free lab"]
 
 [site.zh-TW]
 subtitle = "基礎架構維運訓練遊戲"
-description = "在瀏覽器裡的終端機修好壞掉的伺服器和叢集的遊戲。從 Linux 基礎到 Docker、Kubernetes、AWS，共 36 個任務。裡面全是虛構的，輸入什麼都不會弄壞真的東西。"
+description = "在瀏覽器裡的終端機修好停擺的伺服器和叢集。共 36 個任務。"
 search_hint = "搜尋指令（例：kubectl）"
 links = ["學習", "指令辭典", "自由實驗室"]
 
@@ -139,9 +132,8 @@ links = ["學習", "指令辭典", "自由實驗室"]
 mount = "/val"
 python = "../VALORANT-Project"
 entry = "valtracker.hosting:site" # 名前と副題は VAL Tracker 側が返す
-description = "Riot ID（名前#タグ）を入れると、ランク、最近の試合、エージェント別・マップ別の成績が出ます。一度読んだ試合は残しておくので、通算の数字も見られます。ランキング、パッチノート、大会の日程も。"
-icon = "game"
-accent = "red"
+description = "Riot ID で、ランク、試合、エージェント別とマップ別の成績を調べます。"
+bay = "arena"
 home_link = "own"
 search = "/search?q={q}"
 search_hint = "Riot ID（名前#タグ）"
@@ -149,19 +141,19 @@ links = [["ランキング", "/leaderboard"], ["エージェント", "/agents"],
 
 [site.ko]
 subtitle = "VALORANT 전적 트래커"
-description = "Riot ID(이름#태그)를 입력하면 랭크, 최근 경기, 요원별·맵별 성적이 나옵니다. 한 번 읽은 경기는 남겨 두기 때문에 통산 기록도 볼 수 있습니다. 리더보드, 패치 노트, 대회 일정도 있습니다."
+description = "Riot ID로 랭크, 경기, 요원별·맵별 성적을 조회합니다."
 search_hint = "Riot ID (이름#태그)"
 links = ["리더보드", "요원", "패치 노트", "e스포츠", "도구"]
 
 [site.en-GB]
 subtitle = "VALORANT stats tracker"
-description = "Enter a Riot ID (Name#tag) to see rank, recent matches and results by agent and by map. Every match it reads is kept, so lifetime totals build up too. Also the leaderboard, patch notes and esports schedules."
+description = "Look up rank, matches and results by agent and map from a Riot ID."
 search_hint = "Riot ID (Name#tag)"
 links = ["Leaderboard", "Agents", "Patch notes", "Esports", "Tools"]
 
 [site.zh-TW]
 subtitle = "VALORANT 戰績查詢"
-description = "輸入 Riot ID（名稱#標籤），就會列出牌位、近期對戰、各特務與各地圖的戰績。讀過的對戰都會保留，所以也看得到生涯數字。另有排行榜、更新說明與賽事賽程。"
+description = "用 Riot ID 查詢牌位、對戰，以及各特務與各地圖的戰績。"
 search_hint = "Riot ID（名稱#標籤）"
 links = ["排行榜", "特務", "更新說明", "電競", "工具"]
 
@@ -169,28 +161,27 @@ links = ["排行榜", "特務", "更新說明", "電競", "工具"]
 mount = "/y2"
 python = "../y2-converter"
 entry = "y2conv.hosting:site" # 名前と副題は Y2 Converter 側が返す
-description = "YouTube の動画のリンクから、MP3（最大 320 kbps）か MP4（再エンコードなし、最大 8K）を作ります。変換はこの VM で 1 件ずつ行い、ファイルは 30 分で消えます。自分の動画か、許可された動画だけに使ってください。"
-icon = "music"
-accent = "teal"
+description = "YouTube を MP3 か MP4 に。変換は PC アプリで行います。自分の動画か、許可された動画だけに使ってください。"
+bay = "label"
 home_link = "own"
 search = "/?url={q}" # 欄に貼ったリンクを開いてすぐ読み込む
 search_hint = "YouTube のリンクを貼る"
-links = [["リリースノート", "/changes"]]
+links = [["使いみちから形式を選ぶ", "/survey"], ["リリースノート", "/changes"]]
 
 [site.ko]
 subtitle = "YouTube를 MP3·MP4로"
-description = "YouTube 동영상 링크로 MP3(최대 320 kbps)나 MP4(재인코딩 없이, 최대 8K)를 만듭니다. 변환은 이 VM에서 1건씩 하며, 파일은 30분 뒤에 지워집니다. 본인의 동영상이나 허락받은 동영상에만 사용해 주세요."
+description = "YouTube를 MP3나 MP4로. 변환은 PC 앱에서 합니다. 본인의 동영상이나 허락받은 동영상에만 사용해 주세요."
 search_hint = "YouTube 링크 붙여 넣기"
-links = ["릴리스 노트"]
+links = ["용도로 형식 고르기", "릴리스 노트"]
 
 [site.en-GB]
 subtitle = "YouTube to MP3 and MP4"
-description = "Turns a YouTube link into an MP3 (up to 320 kbps) or an MP4 without re-encoding (up to 8K). This VM converts one video at a time and deletes the file after 30 minutes. Use it only for your own videos or ones you have permission to download."
+description = "YouTube to MP3 or MP4, converted by the PC app. Use it only for your own videos or ones you have permission to download."
 search_hint = "Paste a YouTube link"
-links = ["Release notes"]
+links = ["Pick a format by what it is for", "Release notes"]
 
 [site.zh-TW]
 subtitle = "YouTube 轉 MP3、MP4"
-description = "用 YouTube 影片的連結製作 MP3（最高 320 kbps）或 MP4（不重新編碼，最高 8K）。這台 VM 一次轉換 1 件，檔案 30 分鐘後刪除。請只用於自己的影片或已獲許可的影片。"
+description = "把 YouTube 轉成 MP3 或 MP4。由 PC 應用程式轉檔。請只用於自己的影片或已獲許可的影片。"
 search_hint = "貼上 YouTube 連結"
-links = ["版本資訊"]
+links = ["依用途選格式", "版本資訊"]

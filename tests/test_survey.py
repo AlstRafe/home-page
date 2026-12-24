@@ -151,7 +151,10 @@ class SurveyTests(unittest.TestCase):
         for site in sites:
             address = site.mount + survey.SURVEYS[site.mount][0]
             self.assertIn(f'href="{address}"', shown)
-        self.assertEqual(survey.entry([], "ja", "/"), "")
+        self.assertEqual(survey.entry([], "ja", "/", 1), "")
+        bay = survey.entry(sites, "en-GB", "/", 5)
+        self.assertIn('id="survey"', bay)
+        self.assertIn('data-words="{', bay)  # what floor.js needs to show today's tasks instead
 
     @unittest.skipUnless(shutil.which("node"), "Node.js が無い")
     def test_the_questions(self):

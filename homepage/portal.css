@@ -1,26 +1,22 @@
-/* The shared look of every site on the portal (docs/CONVENTIONS.md 「デザインの共通トークン」): "製品ページ" (v3).
-   Like a product page: one site per screen, a big headline, a framed preview of the site itself, a few facts in big type,
-   and motion that follows the scroll (the end of this file). Near-white and near-black sections, each site's own accent,
-   one link blue, square corners. Sections are told apart by their background, not by lines. No glow or gradients. */
+/* サイト一覧（Hangar）のページすべての見た目（docs/CONVENTIONS.md「デザイン」）: 格納庫の床。コンクリートの灰色に黒、
+   角は直角、影もぼかしもなし。色はほかのサイトの区画（floor.css）にだけ使う。一覧ページだけの見た目は floor.css。 */
 :root {
-  --bg: #fbfbfa;
-  --alt: #f0f0ee;
-  --screen: #ffffff;
-  --ink: #1a1a1c;
-  --soft: #5f6166;
-  --line: #d6d6d3;
+  --bg: #b9beba;
+  --alt: #aab0ab;
+  --screen: #e3e6e3;
+  --ink: #141614;
+  --soft: #373c39;
+  --line: #8f9691;
   /* Borders of inputs and buttons (3:1 at least, which --line is not) */
-  --edge: #7d7f84;
-  --link: #1f5fd1;
-  --on-link: #ffffff;
-  /* The dark plate: one section of the page set white on near-black in both themes */
-  --plate: #121315;
-  --warn: #8a4b00;
+  --edge: #4b524e;
+  --link: #141614;
+  --on-link: #f3f4f2;
+  --warn: #5c2f00;
   /* Status (/status): answered, a little missed, down */
-  --up: #1a7f37;
-  --minor: #b7791f;
-  --down: #c4291c;
-  --r: 2px;
+  --up: #0d5a27;
+  --minor: #8a5200;
+  --down: #a01510;
+  --r: 0;
   --t: 240ms;
   /* Starts briskly and settles gently (hover changes, the opening's entrance, the scroll-linked parts) */
   --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
@@ -28,45 +24,43 @@
   --follow: cubic-bezier(0.3, 0.6, 0.3, 1);
   --nav: 3.25rem;
   --gutter: 1rem;
-  --wide: 65rem;
+  --wide: 84rem;
   --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --sans: "Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans JP", system-ui, sans-serif;
 }
 /* Dark: the device's setting unless the visitor chose with the header's button (<html data-theme>, set by the page's script).
-   Near-black, not black; off-white ink, not white. */
+   Dark concrete, not black; off-white ink, not white. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0f0f10;
-    --alt: #161618;
-    --screen: #1c1c1f;
-    --ink: #ececed;
-    --soft: #a3a5ab;
-    --line: #2a2b2f;
-    --edge: #6b6d73;
-    --link: #7fa8f5;
-    --on-link: #0f0f10;
-    --plate: #0b0b0c;
+    --bg: #191c1b;
+    --alt: #232725;
+    --screen: #262a28;
+    --ink: #dfe3df;
+    --soft: #a9b0ab;
+    --line: #434a46;
+    --edge: #7a837d;
+    --link: #b7c2bb;
+    --on-link: #191c1b;
     --warn: #e8b866;
-    --up: #3fb950;
-    --minor: #d29922;
-    --down: #f0605a;
     --up: #3fb950;
     --minor: #d29922;
     --down: #f0605a;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0f0f10;
-  --alt: #161618;
-  --screen: #1c1c1f;
-  --ink: #ececed;
-  --soft: #a3a5ab;
-  --line: #2a2b2f;
-  --edge: #6b6d73;
-  --link: #7fa8f5;
-  --on-link: #0f0f10;
-  --plate: #0b0b0c;
+  --bg: #191c1b;
+  --alt: #232725;
+  --screen: #262a28;
+  --ink: #dfe3df;
+  --soft: #a9b0ab;
+  --line: #434a46;
+  --edge: #7a837d;
+  --link: #b7c2bb;
+  --on-link: #191c1b;
   --warn: #e8b866;
+  --up: #3fb950;
+  --minor: #d29922;
+  --down: #f0605a;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -85,52 +79,6 @@
 html:lang(ko) body {
   word-break: keep-all;
   overflow-wrap: anywhere;
-} /* Korean wraps between words, not inside them */
-
-/* Each site's own colour, only for its small mark (sites.toml accent); the dark one on dark ground */
-.accent-red {
-  --a-light: #b5341f;
-  --a-dark: #e8826d;
-}
-.accent-orange {
-  --a-light: #ac3f0e;
-  --a-dark: #ec915e;
-}
-.accent-blue {
-  --a-light: #1f5fd1;
-  --a-dark: #7fa8f5;
-}
-.accent-teal {
-  --a-light: #1f6e66;
-  --a-dark: #7cc2b6;
-}
-.accent-green {
-  --a-light: #2c7430;
-  --a-dark: #8cc98e;
-}
-.accent-amber {
-  --a-light: #8f5400;
-  --a-dark: #e8b866;
-}
-.accent-purple {
-  --a-light: #6b3fa0;
-  --a-dark: #bba0e6;
-}
-.accent-gray {
-  --a-light: #5f6166;
-  --a-dark: #a3a5ab;
-}
-.site {
-  --a: var(--a-light);
-}
-:root[data-theme="dark"] .site,
-.site.plate {
-  --a: var(--a-dark);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .site {
-    --a: var(--a-dark);
-  }
 }
 
 * {
@@ -155,8 +103,7 @@ body {
   outline-offset: 2px;
 }
 h1,
-h2,
-.headline {
+h2 {
   font-feature-settings: "palt";
   text-wrap: balance;
 }
@@ -189,7 +136,7 @@ a {
   white-space: nowrap;
 }
 
-/* The local nav: the page's name, a jump to each site, light/dark and language. Fixed to the top on wider screens;
+/* The bar: the page's name, the portal's pages, light/dark and language. Fixed to the top on wider screens;
    opaque, one hairline under it. */
 .ln {
   display: flex;
@@ -199,7 +146,6 @@ a {
   gap: 0 1rem;
   padding: 0 var(--gutter);
   background: var(--bg);
-  border-bottom: 1px solid var(--line);
 }
 .brand {
   display: flex;
@@ -211,36 +157,7 @@ a {
   text-decoration: none;
   white-space: nowrap;
 }
-.jump {
-  order: 3;
-  flex-basis: calc(100% + 2 * var(--gutter));
-  margin: 0 calc(var(--gutter) * -1);
-  padding: 0 var(--gutter);
-  overflow-x: auto;
-  border-top: 1px solid var(--line);
-  scrollbar-width: none;
-}
-.jump ul {
-  display: flex;
-  gap: 1.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.jump a {
-  display: flex;
-  align-items: center;
-  min-height: 2.75rem;
-  color: var(--soft);
-  font-size: 0.875rem;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.jump a:hover {
-  color: var(--ink);
-}
-.brand,
-.jump a {
+.brand {
   transition: color var(--t) var(--ease);
 }
 .tools {
@@ -267,25 +184,50 @@ a {
       backdrop-filter: saturate(180%) blur(20px);
     }
   }
-  .jump {
-    order: 0;
-    flex: 1;
-    flex-basis: auto;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .jump ul {
-    justify-content: center;
-    gap: 1.75rem;
-  }
-  .jump a {
-    min-height: var(--nav);
-  }
 }
 @media (min-width: 64rem) {
   :root {
-    --gutter: 3rem;
+    --gutter: 2rem;
+  }
+}
+
+/* The portal's own pages in the bar: under it on phones (it scrolls sideways if it must), beside the name otherwise */
+.pages {
+  order: 3;
+  flex-basis: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pages ul {
+  display: flex;
+  gap: clamp(1rem, 0.6rem + 1.4vw, 1.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pages a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pages a:hover,
+.pages [aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+}
+@media (min-width: 48rem) {
+  .pages {
+    order: 0;
+    flex: 1;
+    margin-left: 1rem;
+  }
+  .pages a {
+    min-height: var(--nav);
   }
 }
 
@@ -409,35 +351,12 @@ a {
 .lang a[aria-current]::after {
   content: "✓";
 }
-
-/* The opening: whose sites these are, in a few plain lines and one search, and beside it (on a computer) what
-   changed lately. Left-aligned, no slogan; it fills the first screen (as a product page's opening) and steps back as
-   the page moves on (Motion, below). */
-.hero {
-  display: grid;
-  align-content: center;
-  min-height: min(44rem, calc(100svh - var(--nav)));
-  gap: 2.5rem 4rem;
-  max-width: calc(var(--wide) + 2 * var(--gutter));
-  margin-inline: auto;
-  padding: clamp(3rem, 1.5rem + 6vw, 7rem) var(--gutter) clamp(3.5rem, 2rem + 5vw, 6.5rem);
-  scroll-margin-top: var(--nav);
-}
-.hero-in > * {
-  max-width: 38rem;
-}
 h1 {
   margin: 0;
   font-size: clamp(2.75rem, 1.2rem + 5.5vw, 5.5rem);
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.035em;
-}
-@media (min-width: 64rem) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
-    align-items: start;
-  }
 }
 /* Recent changes: a dated list, the plainest proof that someone looks after the sites */
 .log h2 {
@@ -482,26 +401,8 @@ h1 {
   font-size: clamp(1.05rem, 0.95rem + 0.45vw, 1.25rem);
   line-height: 1.75;
 }
-/* What every site shares: one quiet line */
-.points {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 1.25rem;
-  margin-top: 0.9rem;
-  margin-bottom: 0;
-  padding: 0;
-  font-size: 0.9rem;
-  color: var(--soft);
-}
-.points li::before {
-  content: "✓";
-  margin-right: 0.4rem;
-  color: var(--ink);
-  font-weight: 700;
-}
 
-/* A search box: one field and a button joined in one frame. The hero's also picks the site. */
+/* A search box: one field and a button joined in one frame. The one on 404 also picks the site. */
 .find {
   display: flex;
   min-width: 0;
@@ -574,52 +475,6 @@ h1 {
   stroke-width: 2;
   stroke-linecap: round;
 }
-.hero .find {
-  max-width: 36rem;
-  margin: 2.25rem 0 0;
-}
-
-/* One site per screen: its name, a headline, what it is, how to go in, a framed preview, a few facts */
-.site {
-  padding: clamp(4rem, 2rem + 7vw, 8.5rem) var(--gutter);
-  scroll-margin-top: var(--nav);
-  /* the preview that slides in from the window's edge must not widen the page (sideways scrolling on a computer) */
-  overflow-x: clip;
-}
-.site.band {
-  background: var(--alt);
-}
-/* The dark plate: the same tokens, set light on near-black (in both themes) */
-.site.plate {
-  --bg: var(--plate);
-  --alt: var(--plate);
-  --screen: #18191c;
-  --ink: #ededee;
-  --soft: #a3a5ab;
-  --line: #2b2d31;
-  --edge: #6b6d73;
-  --link: #8fb3ff;
-  --on-link: #121315;
-  color-scheme: dark;
-  background: var(--plate);
-  color: var(--ink);
-}
-/* One left edge for every block of a section (the page's width, centred in the window) */
-.site {
-  padding-inline: max(var(--gutter), (100% - var(--wide)) / 2);
-}
-/* The site's name over its headline, in the site's own colour */
-.name {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0;
-  margin-bottom: 0;
-  font-size: clamp(2.25rem, 1.1rem + 4vw, 4.25rem);
-  font-weight: 800;
-  line-height: 1.06;
-  letter-spacing: -0.03em;
-}
 .icon {
   display: inline-grid;
   place-items: center;
@@ -646,32 +501,6 @@ h1 {
   border-radius: var(--r);
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--soft);
-}
-.headline {
-  margin-top: 0.6rem;
-  margin-bottom: 0;
-  font-size: clamp(2.1rem, 1.1rem + 4vw, 4.25rem);
-  font-weight: 800;
-  line-height: 1.12;
-  letter-spacing: -0.02em;
-}
-.site .desc {
-  max-width: 36rem;
-  margin-top: 1.25rem;
-  margin-bottom: 0;
-  font-size: clamp(1.05rem, 0.95rem + 0.4vw, 1.2rem);
-  line-height: 1.75;
-}
-.tags {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 1.25rem;
-  margin-top: 0.8rem;
-  margin-bottom: 0;
-  padding: 0;
-  font-size: 0.875rem;
   color: var(--soft);
 }
 /* How to go in: the site itself (a filled button), then its most used pages as "›" links */
@@ -723,25 +552,6 @@ h1 {
 .more:hover span {
   transform: translateX(0.2em);
 }
-
-/* The preview: a framed screen of the site, with its own search in the top bar and what it has now */
-.screen {
-  margin-top: clamp(2.5rem, 1rem + 4vw, 4rem);
-  border: 1px solid var(--line);
-  background: var(--screen);
-  text-align: left;
-}
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem 1rem;
-  padding: 0.65rem 0.9rem;
-  border-bottom: 1px solid var(--line);
-}
-.bar:last-child {
-  border-bottom: 0;
-}
 .who {
   display: flex;
   flex-wrap: wrap;
@@ -753,205 +563,6 @@ h1 {
 .who b {
   font-size: 1rem;
 }
-.sub {
-  font-size: 0.9rem;
-  color: var(--soft);
-}
-.status {
-  font-size: 0.875rem;
-  color: var(--soft);
-}
-.bar .find {
-  flex: 1 1 16rem;
-  max-width: 22rem;
-  margin-left: auto;
-}
-.bar .find :is(input, button) {
-  min-height: 2.5rem;
-  font-size: 0.9rem;
-}
-.now-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 1rem;
-  margin: 0;
-  padding: 0.9rem 1.1rem 0.4rem;
-  font-size: 0.875rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--soft);
-}
-.now-head span {
-  font-weight: 400;
-  letter-spacing: 0;
-}
-.now ol {
-  margin: 0;
-  padding: 0 0 0.3rem;
-  list-style: none;
-  counter-reset: item;
-}
-.now li + li {
-  border-top: 1px solid var(--line);
-}
-.now a {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 0.5rem;
-  padding: 0.8rem 1.1rem;
-  color: var(--ink);
-  font-size: 1.02rem;
-  text-decoration: none;
-  transition: background-color var(--t) var(--ease);
-}
-.now a::after {
-  content: "›";
-  color: var(--soft);
-  transition:
-    color var(--t) var(--ease),
-    transform var(--t) var(--ease);
-}
-.now a:hover {
-  background: var(--alt);
-}
-.plate .now a:hover {
-  background: #202125;
-}
-.now a:hover::after {
-  color: var(--link);
-  transform: translateX(0.2em);
-}
-/* No preview: the site's most used pages as a grid of tiles, joined by hairlines */
-.links ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-  margin: 0 0 -1px;
-  padding: 0;
-  list-style: none;
-}
-.links li {
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  margin-right: -1px;
-}
-.links a {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  height: 100%;
-  padding: 1.1rem 1.15rem;
-  color: var(--ink);
-  font-size: 1.02rem;
-  text-decoration: none;
-  transition: background-color var(--t) var(--ease);
-}
-.links a b::after {
-  content: " ›";
-  color: var(--soft);
-}
-.links a:hover {
-  background: var(--alt);
-}
-.links code {
-  font: 0.8rem var(--mono);
-  color: var(--soft);
-}
-.screen .links {
-  overflow: hidden;
-}
-
-/* A few facts in big type, side by side with a hairline before each */
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: 1.5rem 0;
-  margin-top: clamp(2.5rem, 1rem + 3vw, 3.5rem);
-  margin-bottom: 0;
-  padding: 0;
-  list-style: none;
-  text-align: left;
-}
-.facts li {
-  display: flex;
-  flex-direction: column;
-  padding: 0 1.5rem;
-  border-left: 1px solid var(--line);
-  container-type: inline-size;
-}
-/* Never wider than its column: "languages" in big type would otherwise break in the middle (16cqi: about a word
-   of nine letters across the column) */
-.facts b {
-  font-size: clamp(2rem, 1.4rem + 2vw, 3rem);
-  font-size: min(clamp(2rem, 1.4rem + 2vw, 3rem), 16cqi);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  font-feature-settings: "palt";
-}
-.facts span {
-  margin-top: 0.35rem;
-  font-size: 1rem;
-  color: var(--soft);
-}
-
-/* The site's newest release-notes line, quiet, under everything else; the way to all of its lines after it */
-.last {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.75rem;
-  max-width: 44rem;
-  margin: 2rem 0 0;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
-  font-size: 0.875rem;
-  color: var(--soft);
-}
-.last-head {
-  font-weight: 700;
-  color: var(--ink);
-}
-.last time {
-  font-variant-numeric: tabular-nums;
-}
-.last-text {
-  flex-basis: 100%;
-  color: var(--ink);
-  line-height: 1.65;
-}
-.last a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  font-weight: 600;
-}
-
-/* Even sections on a computer: the words on the left, the preview beside them running off the right edge of the
-   window (odd ones keep the preview under the words, so the page does not repeat one shape) */
-@media (min-width: 64rem) {
-  .site.side {
-    display: grid;
-    grid-template-columns:
-      [full-start] minmax(var(--gutter), 1fr) [text-start] minmax(0, 29rem) [text-end] minmax(2.5rem, 5rem)
-      [visual-start] minmax(0, 36rem) [visual-end] minmax(var(--gutter), 1fr) [full-end];
-    grid-template-rows: repeat(3, auto) 1fr;
-    align-items: start;
-    padding-inline: 0;
-  }
-  .site.side > * {
-    grid-column: text;
-    max-width: none;
-    margin-inline: 0;
-  }
-  .site.side > .screen {
-    grid-column: visual-start / full-end;
-    grid-row: 1 / -1;
-    margin-top: 0;
-    border-right: 0;
-  }
-}
 
 /* The page's end: what the sites are, how many, and (for the owner only) how the server is doing */
 .foot {
@@ -961,7 +572,6 @@ h1 {
 }
 .foot > * {
   max-width: var(--wide);
-  margin-inline: auto;
 }
 .foot p {
   margin-top: 0.25rem;
@@ -1075,7 +685,7 @@ h1 {
 /* 404 and the owner's login: one centred column, a big headline, the way back */
 .missing main {
   max-width: 38rem;
-  margin: 16vh auto 3rem;
+  margin: 12vh 0 3rem;
   padding: 0 var(--gutter);
 }
 .missing .date {
@@ -1178,7 +788,6 @@ button.open {
 }
 .notes main {
   max-width: calc(var(--wide) + 2 * var(--gutter));
-  margin-inline: auto;
   padding: 0 var(--gutter);
 }
 .notes main,
@@ -1187,7 +796,7 @@ button.open {
   overflow-wrap: anywhere;
 }
 .notes-head {
-  padding: clamp(3rem, 1.5rem + 6vw, 7rem) 0 clamp(2rem, 1rem + 3vw, 3.5rem);
+  padding: clamp(1.75rem, 1rem + 3vw, 3.75rem) 0 clamp(1.75rem, 1rem + 2vw, 2.75rem);
 }
 .notes-head > * {
   max-width: 40rem;
@@ -1429,7 +1038,6 @@ button.open {
 .app-hero,
 .app-in {
   max-width: calc(var(--wide) + 2 * var(--gutter));
-  margin-inline: auto;
   padding: 0 var(--gutter);
 }
 .app-hero {
@@ -1833,7 +1441,7 @@ button.open {
   margin: 1rem 0 0;
   font-weight: 600;
 }
-/* Phones: only the last 30 days fit as bars; the opening's recent changes stop at three (the link has all) */
+/* Phones: only the last 30 days fit as bars */
 @media (max-width: 40rem) {
   .bars .d:nth-child(-n + 60) {
     display: none;
@@ -1844,22 +1452,10 @@ button.open {
   .bars-scale .near {
     display: inline;
   }
-  .hero .log li:nth-child(n + 4) {
-    display: none;
-  }
-  /* The whole line is on /changes: here two rows each, so that the first site is not a screen further down */
-  .hero .log li p {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   /* The opening: the name, the words, the points and the search arrive one after another, then what changed lately */
-  .hero-in > *,
-  .hero > .log,
   .notes-head > * {
     animation: arrive 1s var(--settle) both;
   }
@@ -1869,82 +1465,11 @@ button.open {
   .notes-head > :nth-child(n + 3) {
     animation-delay: 0.24s;
   }
-  .hero-in > :nth-child(2) {
-    animation-delay: 0.12s;
-  }
-  .hero-in > :nth-child(3) {
-    animation-delay: 0.24s;
-  }
-  .hero-in > :nth-child(n + 4) {
-    animation-delay: 0.34s;
-  }
-  .hero > .log {
-    animation-delay: 0.46s;
-  }
   .app-hero > .app-shot {
     animation: arrive 1s var(--settle) 0.34s both;
   }
 
   @supports (animation-timeline: view()) {
-    /* ...and as the page moves on, the opening steps back and fades */
-    .hero {
-      view-timeline: --hero block;
-    }
-    .hero-in,
-    .hero > .log {
-      animation: step-back linear both;
-      animation-timeline: --hero;
-      animation-range: exit 0% exit 85%;
-    }
-    /* A site's name is uncovered from below like a mask lifting (not the same fade-up as everything else); its
-       words and links follow, only fading in, a little after */
-    .site > :is(.name, .headline) {
-      animation: uncover var(--follow) both;
-      animation-timeline: view();
-      animation-range: entry 5% cover 25%;
-    }
-    .site > :is(.desc, .tags, .go, .last) {
-      animation: fade linear both;
-      animation-timeline: view();
-      animation-range: entry 15% cover 32%;
-    }
-    /* The preview grows to its full size, rising a little slower than the page */
-    .site > .screen {
-      animation: grow var(--follow) both;
-      animation-timeline: view();
-      animation-range: entry 0% cover 45%;
-    }
-    /* What it has now slides in row by row; the most used pages assemble tile by tile, from both sides */
-    .now li {
-      animation: slide-in var(--follow) both;
-      animation-timeline: view();
-      animation-range: entry 0% cover 22%;
-    }
-    .links li {
-      animation: assemble var(--follow) both;
-      animation-timeline: view();
-      animation-range: entry 0% cover 22%;
-    }
-    .links li:nth-child(even) {
-      animation-name: assemble-down;
-    }
-    :is(.now, .links) li:nth-child(2) {
-      animation-range: entry 0% cover 26%;
-    }
-    :is(.now, .links) li:nth-child(3) {
-      animation-range: entry 0% cover 30%;
-    }
-    :is(.now, .links) li:nth-child(n + 4) {
-      animation-range: entry 0% cover 34%;
-    }
-    .facts li {
-      animation: rise var(--follow) both;
-      animation-timeline: view();
-      animation-range: entry 0% cover 24%;
-    }
-    .facts li:nth-child(n + 2) {
-      animation-range: entry 0% cover 32%;
-    }
     /* The download page: the app's window tips up flat as the page moves; each site's window grows in, its name is
        uncovered and its words fade in */
     .app-hero .app-window {
@@ -1978,36 +1503,12 @@ button.open {
       animation-timeline: view();
       animation-range: entry 0% cover 24%;
     }
-
-    @media (min-width: 64rem) {
-      /* Beside its words, the preview comes in from the right edge of the window and settles */
-      .site.side {
-        view-timeline: --side block;
-      }
-      .site.side > .screen {
-        animation: from-edge var(--follow) both;
-        animation-timeline: --side;
-        animation-range: entry 0% entry 75%;
-      }
-    }
   }
 }
 @keyframes arrive {
   from {
     opacity: 0;
     transform: translateY(1.25rem);
-  }
-}
-@keyframes step-back {
-  to {
-    opacity: 0;
-    transform: translateY(-3rem) scale(0.94);
-  }
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(2.25rem);
   }
 }
 @keyframes uncover {
@@ -2036,28 +1537,10 @@ button.open {
     transform: translateX(-1.75rem);
   }
 }
-@keyframes assemble {
-  from {
-    opacity: 0;
-    transform: translateY(1.5rem) scale(0.94);
-  }
-}
-@keyframes assemble-down {
-  from {
-    opacity: 0;
-    transform: translateY(-1.5rem) scale(0.94);
-  }
-}
 @keyframes unfold {
   from {
     opacity: 0.6;
     transform: perspective(100rem) rotateX(16deg) scale(0.92);
-  }
-}
-@keyframes from-edge {
-  from {
-    opacity: 0.3;
-    transform: translateX(10rem);
   }
 }
 
@@ -2070,30 +1553,8 @@ button.open {
   }
 }
 
-/* Phones: facts one under another, a hairline above each instead of before it; the hero's site menu on its own row */
+/* Phones: the button is as wide as the page */
 @media (max-width: 30rem) {
-  .hero .find {
-    flex-wrap: wrap;
-  }
-  .hero .find select {
-    flex: 1 1 100%;
-    max-width: none;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    border-radius: var(--r) var(--r) 0 0;
-  }
-  .hero .find button {
-    border-radius: 0 0 var(--r) 0;
-  }
-  .facts {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-  .facts li {
-    padding: 0.9rem 0;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
   .open {
     flex: 1 1 100%;
     justify-content: center;
@@ -2121,25 +1582,47 @@ button.open {
   font-weight: 600;
 }
 
-/* 診断のまとめ（/survey）と、一覧ページの下の入口（homepage/survey.py） */
-.survey-entry {
-  padding: clamp(4rem, 2rem + 7vw, 8.5rem) max(var(--gutter), (100% - var(--wide)) / 2);
-  background: var(--alt);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+/* 診断のまとめ（/survey）: ここだけ方眼紙に紺のインク。一覧の「診断」の区画（floor.css .chart）と同じ色 */
+:root:has(.survey) {
+  --bg: #e9ecf4;
+  --alt: #dbe0ed;
+  --screen: #ffffff;
+  --ink: #16213f;
+  --soft: #45506e;
+  --line: #a9b4cf;
+  --edge: #5b6788;
+  --link: #16213f;
+  --on-link: #ffffff;
+  --sv-now: #ffe38f;
+  --sv-aim: #d3201f;
 }
-.survey-entry h2 {
-  margin: 0;
-  font-size: clamp(2.25rem, 1.1rem + 4vw, 4.25rem);
-  font-weight: 800;
-  line-height: 1.06;
-  letter-spacing: -0.03em;
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):has(.survey) {
+    --bg: #141a2b;
+    --alt: #1b2338;
+    --screen: #1b2338;
+    --ink: #dfe5f5;
+    --soft: #a7b2cd;
+    --line: #3d4a6b;
+    --edge: #7685ad;
+    --link: #a9bbea;
+    --on-link: #141a2b;
+    --sv-now: #3b3413;
+    --sv-aim: #ff6b63;
+  }
 }
-.survey-entry .lead {
-  max-width: 40rem;
-}
-.survey-entry .survey-sites {
-  margin: 2.5rem 0 2rem;
+:root[data-theme="dark"]:has(.survey) {
+  --bg: #141a2b;
+  --alt: #1b2338;
+  --screen: #1b2338;
+  --ink: #dfe5f5;
+  --soft: #a7b2cd;
+  --line: #3d4a6b;
+  --edge: #7685ad;
+  --link: #a9bbea;
+  --on-link: #141a2b;
+  --sv-now: #3b3413;
+  --sv-aim: #ff6b63;
 }
 .survey-sites {
   display: grid;
@@ -2148,9 +1631,6 @@ button.open {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.survey-entry .survey-sites {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
 }
 .survey-sites li {
   padding: 1.25rem 0;

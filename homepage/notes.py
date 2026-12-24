@@ -152,7 +152,7 @@ def page(environ, sources: list[Source], title: str) -> str:
         f'<p class="notes-feed"><a href="{e(feed)}">{say("フィード（Atom）")}</a>{code}</p></div>'
         f'<div class="notes-days">{days}</div>'
     )
-    return shell(lang, home, e(page_title), main, brand=title, head=head)
+    return shell(lang, home, e(page_title), main, brand=title, head=head, here="changes")
 
 
 def _day(day: date, found: list[dict], lang: str, home: str, show_site: bool) -> str:

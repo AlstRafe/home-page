@@ -789,7 +789,9 @@
       const result = score(def, entry.answers, measured()); // 設問や文を直したあとも、いまの文で出す
       const target = targetOf(def);
       const was = entry.was && entry.was.axes;
-      const box = make("div", "sv-report");
+      const all = make("div", "sv-report"); // 広い画面では、結果と課題（box）の右に、その根拠（side）が並ぶ
+      const box = make("div", "sv-lead");
+      const side = make("div", "sv-side");
       const head = make("h2", "sv-type", pick(result.type.name, lang0));
       box.append(make("p", "sv-count", `${w("result")} · ${w("at", { day: day(entry.at, lang0) })}`), head);
       const body = make("p", "sv-body", pick(result.type.body, lang0));
@@ -800,7 +802,7 @@
       const part = (title, ...nodes) => {
         const section = make("section", "sv-part");
         section.append(make("h3", "", title), ...nodes);
-        box.append(section);
+        side.append(section);
         return section;
       };
       const weak = needs(def, result);
@@ -883,8 +885,8 @@
         }),
         said,
       );
-      box.append(foot, make("p", "sv-hint", w("privacy")));
-      show(box);
+      all.append(box, side, foot, make("p", "sv-hint", w("privacy")));
+      show(all);
       return head;
     }
 

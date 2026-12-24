@@ -20,7 +20,7 @@ homepage/health.py    稼働状況（/status・/status.json）: VM の見張り�
 homepage/status.py    動いている版（各リポジトリの .git を直接読む）と、VM の負荷・メモリ・ディスク
 homepage/owner.py     持ち主のログイン（/owner）: パスワード、署名つきクッキー、試行回数の制限
 homepage/i18n.py      言語（日本語・한국어・English・中文）: 訪問者の選択、ブラウザの言語、言語メニュー、ページの文言
-homepage/page.html    一覧ページのひな形 / portal.css 見た目 / icons/*.svg アイコン / favicon.svg
+homepage/page.html    一覧ページのひな形 / portal.css 全ページの見た目 / floor.css・floor.js 一覧ページだけの見た目と「今日の課題」 / fonts/ 名前の書体 / favicon.svg
 homepage/og.png       リンクを貼ったときのプレビュー画像（1200×630）/ apple-touch-icon.png ホーム画面のアイコン（180×180）
 homepage/icon-*.png   ホーム画面に追加したときのアプリのアイコン（192・512・maskable。favicon.svg から作った）
 homepage/__main__.py  python -m homepage --demo: 一覧の見た目だけを試す小さなサーバー
@@ -81,12 +81,12 @@ name = "Memo"
 - 「← サイト一覧」へ戻るリンクは、サイトが自前で持っていなければポータルが各 HTML の左下に自動で付ける（自前で持つなら `home_link = "own"`）
 - HTML の `og:image`・`og:url` は相対で書いてよい（`content="og.png"`）。リンクのプレビューには完全なアドレスが要るので、ポータルが訪問者の使ったアドレスで補う（CoreLab の og.png）
 - `search = "/search?q={q}"` で区画の画面の見本に検索欄が付く（ページ最初の検索欄からも選べる）。入れた言葉を `{q}` に入れて、サイト内のそのアドレスへ送る（ポータルの `/search?site=/val&q=…` が転送するので、CoreLab の `/#/ref?q={q}` のような `#` の中も可）。薄い文字は `search_hint`
-- `links = [["ランキング", "/leaderboard"], ...]` で区画に「よく使うページ」が並ぶ（中身があれば入口ボタンの横に「›」で、なければ画面の見本の中にタイルで）。ほかの言語は `[site.ko]` などに `links = ["리더보드", ...]`（文だけを同じ順に）
+- `links = [["ランキング", "/leaderboard"], ...]` で区画に「よく使うページ」が並ぶ（中身があれば検索欄の下に、なければ区画の行として）。ほかの言語は `[site.ko]` などに `links = ["리더보드", ...]`（文だけを同じ順に）
 - `public = false` でテスト公開（Funnel）の名前からは隠す。このPC・LAN からは見えるので、公開前の確認に使える
 - 書き間違いや読み込めなかったサイトは、このPCから一覧を開いたときだけページ下の「このPCの持ち主向け」欄に理由が出る
 - Python の Web アプリは `python = "フォルダ"` と `entry = "モジュール:関数"` で足す。関数は `site(mount=..., host={...})` で `{"app": WSGIアプリ, "name", "subtitle", "preview", "disallow", "legacy", "version"}` を返す（homepage/server.py の説明、News Site の newsreader/hosting.py が実例）
 
-デザイン（page.html・portal.css・icons）の変更は再読み込みで反映される。見た目だけ試すなら:
+デザイン（page.html・portal.css・floor.css）の変更は再読み込みで反映される。見た目だけ試すなら:
 
 ```bash
 python -m homepage --demo
@@ -136,5 +136,5 @@ python -m homepage --demo
 
 ## 今後の候補
 
-- サイトを足したら og.png（一覧のプレビュー画像。いまは大きな見出しの下に NewsBridge・CoreLab・VAL Tracker・Y2 Converter の 4 列）も作り直す
-- 区画の大きな見出しは `headline`、数字の事実は `facts`、黒い面は `dark = true`（どれも 4 言語。決まりは docs/CONVENTIONS.md の「デザインの共通トークン」）
+- サイトを足したら og.png（一覧のプレビュー画像。いまは大きな名前の下に 4 サイトの区画）も作り直す
+- 区画の顔は `bay`（決まりは docs/CONVENTIONS.md の「デザイン」）

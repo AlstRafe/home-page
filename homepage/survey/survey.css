@@ -234,7 +234,7 @@
   stroke: var(--ink, #1a1a1c);
 }
 .sv .sv-bars .sv-aim {
-  stroke: var(--ink, #1a1a1c);
+  stroke: var(--sv-aim, var(--ink, #1a1a1c));
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
@@ -349,6 +349,39 @@
 }
 .sv .sv-foot {
   margin-top: 2.5rem;
+}
+/* 結果: 幅があれば、左に結論と 7 日間の課題、右にその根拠（棒・傾向・次にすること） */
+.sv:has(.sv-report) {
+  max-width: none;
+  container-type: inline-size;
+}
+.sv .sv-lead,
+.sv .sv-side {
+  max-width: 46rem;
+}
+@container (min-width: 58rem) {
+  .sv .sv-report {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 0 clamp(2rem, 5cqi, 4.5rem);
+  }
+  .sv .sv-report > :not(.sv-lead, .sv-side) {
+    grid-column: 1 / -1;
+  }
+  .sv .sv-side .sv-bars li {
+    grid-template-columns: minmax(6rem, 9rem) minmax(4rem, 1fr) 2.5rem;
+  }
+  .sv .sv-side .sv-lean {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.15rem 0.85rem;
+  }
+  .sv .sv-side .sv-line {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .sv .sv-side .sv-end:last-child {
+    text-align: right;
+  }
 }
 @media (max-width: 30rem) {
   .sv .sv-lean {

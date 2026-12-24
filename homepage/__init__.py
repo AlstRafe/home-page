@@ -1,7 +1,7 @@
 """Home Page: the front page of this PC's sites. "/" lists them; each site lives under its own path.
 
 What the page lists comes from ``sites.toml`` in the Home Page folder. Edits to it, and to the
-page's HTML, CSS and icons, show on the next request, without restarting the server.
+page's HTML and CSS, show on the next request, without restarting the server.
 
 A site is either a folder of static files (``folder = ...`` in sites.toml, served by
 ``homepage.static.StaticFiles``) or a Python web app (``python = ...``, ``entry = ...``) that the
@@ -35,7 +35,7 @@ from urllib.parse import parse_qsl, quote
 
 from homepage import appbuild, crawlers, health, i18n, notes, ops, status, survey, web
 from homepage import changes as release
-from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, send, theme_button
+from homepage.pages import THEME_HASH, THEME_SCRIPT, not_found, owner_page, page_links, send, theme_button
 from homepage.phrases import mark
 from homepage.static import StaticFiles
 from homepage.status import JST
@@ -61,17 +61,22 @@ __all__ = [
 HOME = PACKAGE.parent
 CONFIG = HOME / "sites.toml"
 MOUNT = re.compile(r"/[a-z0-9][a-z0-9-]*")
-WORD = re.compile(r"[a-z0-9-]+")
 #: A card's search address in its site (``search = "/search?q={q}"``): printable ASCII, the words go in {q}.
 SEARCH = re.compile(r"/[!#$%&'()*+,\-./0-9:;=?@A-Z\[\]_a-z{}~]*")
-ACCENTS = ("red", "orange", "blue", "teal", "green", "amber", "purple", "gray")
 #: What a language table may say (sites.toml ``[ko]`` and so on, and ``[site.ko]`` under a site).
-PAGE_TEXTS = ("title", "headline", "lead", "points", "about")
-SITE_TEXTS = ("name", "subtitle", "headline", "description", "facts", "tags", "open", "search_hint", "links")
+PAGE_TEXTS = ("title", "headline", "lead", "about")
+SITE_TEXTS = ("name", "subtitle", "description", "open", "search_hint", "links")
+#: What a site's bay on the list looks like (sites.toml ``bay``, floor.css): a front page, a terminal, a match
+#: broadcast, a tape label, or plain.
+BAYS = ("plain", "paper", "console", "arena", "label")
 #: Files of this package served as they are: address -> (file, type).
 FILES = {
     # The index asks for it at its version (?v=); sent gzipped to browsers that take it.
     "/portal.css": ("portal.css", "text/css; charset=utf-8"),
+    # The list's own: the bays, the name in stencil letters (Big Shoulders Stencil, OFL) and today's tasks
+    "/floor.css": ("floor.css", "text/css; charset=utf-8"),
+    "/floor.js": ("floor.js", "text/javascript; charset=utf-8"),
+    "/fonts/stencil.woff2": ("fonts/stencil.woff2", "font/woff2"),
     "/favicon.svg": ("favicon.svg", "image/svg+xml"),
     # The icon a phone puts on its home screen (iPhones also ask for it at this address by themselves).
     "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
@@ -126,11 +131,11 @@ PREVIEW_SECONDS = 60.0
 #: The words a card's search box sends at most.
 SEARCH_CHARACTERS = 200
 #: How many lines of the sites' release notes (changes.json, homepage/notes.py) the opening shows
-CHANGES_SHOWN = 6
+CHANGES_SHOWN = 4
 #: ...and at most this many of them from one site, so that one busy site does not fill the box.
-CHANGES_PER_SITE = 2
+CHANGES_PER_SITE = 1
 #: The page colour (portal.css --paper), for the phone's bar and the app's splash screen.
-PAPER = "#fbfbfa"
+PAPER = "#b9beba"
 
 
 @dataclass
@@ -169,14 +174,8 @@ class Site:
     app: Callable
     subtitle: str = ""
     description: str = ""
-    icon: str = ""
-    accent: str = "gray"
-    #: The big line of its section (what the site does, in a few words) and its facts: (big words, caption).
-    headline: str = ""
-    facts: tuple = ()
-    #: Its section is the page's dark plate (light type on near-black, in both themes).
-    dark: bool = False
-    tags: tuple = ()
+    #: What its bay on the list looks like (BAYS).
+    bay: str = "plain"
     open_label: str = ""
     listed: bool = True
     public: bool = True
@@ -202,10 +201,7 @@ class Site:
         default = {
             "name": self.name,
             "subtitle": self.subtitle,
-            "headline": self.headline,
             "description": self.description,
-            "facts": self.facts,
-            "tags": self.tags,
             "open": self.open_label,
             "search_hint": self.search_hint,
         }[key]
@@ -384,41 +380,25 @@ class Portal:
             for key in (
                 "name",
                 "subtitle",
-                "headline",
                 "description",
-                "icon",
                 "open",
                 "preview",
                 "search",
                 "search_hint",
             )
         }
-        accent = _text(entry, "accent") or "gray"
-        if accent not in ACCENTS:
-            raise ValueError(f"accent は {' / '.join(ACCENTS)} のどれかです。")
-        if text["icon"] and not WORD.fullmatch(text["icon"]):
-            raise ValueError("icon は icons フォルダのファイル名（拡張子なし）です。")
-        tags = entry.get("tags", [])
-        if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
-            raise ValueError('tags は文字列の並び（["…", "…"]）です。')
+        bay = _text(entry, "bay") or "plain"
+        if bay not in BAYS:
+            raise ValueError(f"bay は {' / '.join(BAYS)} のどれかです。")
         if text["search"] and (not SEARCH.fullmatch(text["search"]) or text["search"].count("{q}") != 1):
             raise ValueError('search はサイトの中のアドレスで、言葉の入る {q} を 1 つ含みます（例: "/search?q={q}"）。')
         links = _links(entry.get("links", []))
-        facts = _facts(entry.get("facts", []))
         texts = _translations(entry, SITE_TEXTS)
         for lang, said in texts.items():
             if "links" in said and len(said["links"]) != len(links):
                 raise ValueError(f"[{lang}] の links は、links と同じ数の名前を同じ順に並べます（{len(links)} 個）。")
-        dark = entry.get("dark", False)
-        if not isinstance(dark, bool):
-            raise ValueError("dark は true か false です。")
         common = {
-            "icon": text["icon"],
-            "accent": accent,
-            "headline": text["headline"],
-            "facts": facts,
-            "dark": dark,
-            "tags": tuple(tags),
+            "bay": bay,
             "open_label": text["open"],
             "listed": _flag(entry, "listed"),
             "public": _flag(entry, "public"),
@@ -726,7 +706,16 @@ class Portal:
             body = json.dumps(self.manifest(environ), ensure_ascii=False).encode()
             return send(start_response, "application/manifest+json", body, "no-cache", vary=True, environ=environ)
         body = self.index(environ, visitor).encode("utf-8")
-        return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ, form=True)
+        return send(
+            start_response,
+            "text/html; charset=utf-8",
+            body,
+            "no-cache",
+            vary=True,
+            environ=environ,
+            form=True,
+            scripts=True,
+        )
 
     def _site_ops(self, environ, start_response, mount: str):
         """``/_ops?site=/val``: the answer of that site's process, or 404 for a site in this process."""
@@ -854,8 +843,6 @@ class Portal:
         title = _setting(settings, "title", i18n.text(lang, "サイト一覧"))
         headline = _setting(settings, "headline", "") or title
         lead = _setting(settings, "lead", "")
-        points = settings.get("points", [])
-        points = [p for p in points if isinstance(p, str)] if isinstance(points, list) else []
         about = _setting(settings, "about", "")
         scheme = environ.get("wsgi.url_scheme", "http")
         host = environ.get("HTTP_HOST", "") or environ.get("SERVER_NAME", "")
@@ -864,18 +851,8 @@ class Portal:
         e = html.escape
         say = _sayer(lang)
         sources = self._sources(visitor)
-        latest: dict = {}
-        for line in notes.gather(sources):  # each site's newest line, for its own section
-            latest.setdefault(line["source"].mount, line)
         uptime = health.read()
         downs = {row.mount: health.down_note(row, uptime, lang, home) for row in self._health_rows(environ, visitor)}
-        jump = ""
-        if len(shown) > 1:
-            jump = (
-                f'<nav class="jump" aria-label="{say("サイトへ移動")}"><ul>'
-                + "".join(f'<li><a href="#{_anchor(site)}">{e(site.say(lang, "name"))}</a></li>' for site in shown)
-                + "</ul></nav>"
-            )
         values = {
             "lang": lang,
             "locale": i18n.LOCALES[lang],
@@ -883,28 +860,28 @@ class Portal:
             "theme": theme_button(lang),
             "theme_script": THEME_SCRIPT,
             "title": e(title),
-            "headline": _words(headline, lang),
+            "wordmark": _wordmark(headline, lang),
+            "brand": e(headline),
             "description": e(lead or title),
             "url": e(f"{origin}{web.url_path(home)}") if host else "",
             "image": e(f"{origin}{web.url_path(home)}og.png?v={web.version(PACKAGE / 'og.png')}") if host else "",
             "image_alt": e(f"{title}: " + " · ".join(site.say(lang, "name") for site in shown)),
             "css": e(web.asset("portal.css", home)),
             "css_integrity": web.integrity("portal.css"),
+            "floor_css": e(web.asset("floor.css", home)),
+            "floor_integrity": web.integrity("floor.css"),
+            "floor_js": e(web.asset("floor.js", home)),
+            "nav": page_links(lang, home),
+            "to_floor": say("サイトへ移動"),
             "icon": e(f"{home}favicon.svg"),
             "touch_icon": e(web.asset("apple-touch-icon.png", home)),
             "manifest": e(f"{home}portal.webmanifest"),
-            "jump": jump,
             "lead": f'<p class="lead">{mark(lead, lang)}</p>' if lead else "",
-            "points": ('<ul class="points">' + "".join(f"<li>{mark(p, lang)}</li>" for p in points) + "</ul>")
-            if points
-            else "",
-            "find": self._find_all(shown, lang, home),
             "log": self._log(shown, lang, visitor, home),
             "sites": "\n".join(
-                self._section(site, n, visitor, lang, home, latest.get(site.mount), downs.get(site.mount, ""))
-                for n, site in enumerate(shown, 1)
+                self._bay(site, n, visitor, lang, home, downs.get(site.mount, "")) for n, site in enumerate(shown, 1)
             ),
-            "survey": survey.entry(survey.surveyed(shown, visitor), lang, home),
+            "survey": survey.entry(survey.surveyed(shown, visitor), lang, home, len(shown) + 1),
             "footnav": self._foot_nav(sources, lang, home),
             "feed": e(f"{home}changes.atom"),
             "feed_title": e(notes.changes.TITLE[lang]),
@@ -985,124 +962,62 @@ class Portal:
             f'<ol>{"".join(rows)}</ol><p class="log-all"><a href="{e(home)}changes">{_sayer(lang)("すべての変更")}</a></p></aside>'
         )
 
-    @staticmethod
-    def _find_all(shown: list[Site], lang: str, home: str) -> str:
-        """The opening screen's search: pick a site (the first one with a search box is chosen), type, and
-        go on to that site's own search, as its section's box does."""
-        e = html.escape
-        say = _sayer(lang)
-        searchable = [site for site in shown if site.search]
-        if not searchable:
-            return ""
-        if len(searchable) == 1:
-            where = f'<input type="hidden" name="site" value="{e(searchable[0].mount)}">'
-            hint = _hint(searchable[0], lang)
-        else:
-            where = (
-                f'<select name="site" aria-label="{say("検索するサイト")}">'
-                + "".join(
-                    f'<option value="{e(site.mount)}">{e(site.say(lang, "name"))}</option>' for site in searchable
-                )
-                + "</select>"
-            )
-            hint = i18n.text(lang, "サイトを選んで検索")
-        return _search_form(home, where, hint, i18n.text(lang, "検索する言葉"), lang)
-
-    def _section(
-        self, site: Site, number: int, visitor: bool, lang: str = i18n.DEFAULT, home: str = "/", latest=None, down=""
+    def _bay(
+        self, site: Site, number: int, visitor: bool, lang: str = i18n.DEFAULT, home: str = "/", down: str = ""
     ) -> str:
-        """One site's screen: its name, the headline, what it is, how to go in, a framed preview
-        (its own search, what it has now or its most used pages), its facts and what changed in it last
-        (``latest``: its newest release-notes line)."""
+        """One site's bay on the floor, in the site's own look (``bay``): its name and number, what it is in a line,
+        what it has right now (or its most used pages) and its own search, so that it can be used from here."""
         e = html.escape
         say = _sayer(lang)
-        href = e(site.mount + "/")
         anchor = _anchor(site)
         name, subtitle, description = site.say(lang, "name"), site.say(lang, "subtitle"), site.say(lang, "description")
-        headline = site.say(lang, "headline")
         private = "" if site.public or visitor else f'<span class="private">{say("非公開（持ち主だけ）")}</span>'
-        intro = (
-            f'<h2 class="name" id="{anchor}-name">{self._icon(site)}<span>{e(name)}</span>{private}</h2>\n'
-            + (f'<p class="headline">{mark(headline, lang)}</p>\n' if headline else "")
-            + (f'<p class="desc">{mark(description or subtitle, lang)}</p>\n' if description or subtitle else "")
-            + down  # いま答えていない（health.down_note）
-        )
         now = site.now(lang)
-        items = "".join(
-            f'<li><a href="{e(site.mount + path)}">{mark(text, lang)}</a></li>' for text, path in now.get("items", [])
-        )
         note = now.get("note", "")
         updated = site.updated()
         if not note and updated:
             note = i18n.updated(lang, updated)
-        shortcuts = site.shortcuts(lang)
-        label = site.say(lang, "open") or i18n.text(lang, "{name} を開く", name=name)
-        more = "".join(
-            f'<a class="more" href="{e(site.mount + path)}">{e(text)}<span aria-hidden="true">›</span></a>'
-            for text, path in (shortcuts if items else [])
+        rows = "".join(
+            f'<li><a href="{e(site.mount + path)}">'
+            + (f"<small>{e(extra)}</small>" if extra else "")
+            + f"<span>{mark(text, lang)}</span></a></li>"
+            for text, path, extra in now.get("items", [])
         )
-        go = f'<p class="go"><a class="open" href="{href}">{e(label)}</a>{more}</p>\n'
-        body = ""
-        if items:
+        shortcuts = site.shortcuts(lang)
+        links = "".join(
+            f'<li><a href="{e(site.mount + path)}"><span>{mark(text, lang)}</span></a></li>' for text, path in shortcuts
+        )
+        if links:  # with nothing of its own to show now, the pages take that place as rows
+            links = (
+                f'<nav class="{"links" if rows else "now links-now"}" aria-label="{e(name)}: {say("よく使うページ")}">'
+                f"<ul>{links}</ul></nav>"
+            )
+        body, links = ("", links) if rows else (links, "")
+        if rows:
             heading = now.get("title") or i18n.text(lang, "新着")
             body = (
                 f'<div class="now"><p class="now-head">{mark(heading, lang)}'
-                f"{f'<span>{e(note)}</span>' if note else ''}</p><ol>{items}</ol></div>"
+                f"{f'<span>{e(note)}</span>' if note else ''}</p><ol>{rows}</ol></div>"
             )
-        elif shortcuts:
-            body = (
-                f'<nav class="links" aria-label="{e(name)}: {say("よく使うページ")}"><ul>'
-                + "".join(
-                    f'<li><a href="{e(site.mount + path)}"><b>{e(text)}</b><code>{e(site.mount + path)}</code></a></li>'
-                    for text, path in shortcuts
-                )
-                + "</ul></nav>"
-            )
+        picture = now.get("image", "")
+        if picture:
+            body = f'<img class="art" src="{e(site.mount + picture)}" alt="" decoding="async">{body}'
         find = ""
         if site.search:
             hint = _hint(site, lang)
             find = _search_form(
                 home, f'<input type="hidden" name="site" value="{e(site.mount)}">', hint, f"{name}: {hint}", lang
             )
-        sub = f'<span class="sub">{mark(subtitle, lang)}</span>' if subtitle and subtitle != headline else ""
-        state = f'<span class="status">{e(note)}</span>' if note and not items else ""
-        screen = ""
-        if body or find:
-            screen = (
-                f'<div class="screen"><div class="bar"><p class="who"><b>{e(name)}</b>{sub}{state}</p>{find}</div>'
-                f"{body}</div>\n"
-            )
-        elif state:  # nothing to frame: how fresh it is goes beside the open button
-            go = go.replace("</p>\n", f"{state}</p>\n")
-        facts = site.say(lang, "facts")
-        if facts:
-            rows = "".join(
-                f"<li><b>{mark(big, lang)}</b><span>{mark(caption, lang)}</span></li>" for big, caption in facts
-            )
-            extra = f'<ul class="facts" aria-label="{e(name)}: {say("特徴")}">{rows}</ul>\n'
-        else:
-            tags = site.say(lang, "tags")
-            extra = (
-                f'<ul class="tags" aria-label="{e(name)}: {say("特徴")}">'
-                + "".join(f"<li>{mark(t, lang)}</li>" for t in tags)
-                + "</ul>\n"
-                if tags
-                else ""
-            )
-        # Odd sections on the light grey band, even ones beside their preview (on a computer); one may be the dark plate
-        look = (" plate" if site.dark else " band" if number % 2 else "") + ("" if number % 2 else " side")
-        if latest:
-            day = latest["day"]
-            extra += (
-                f'<p class="last"><span class="last-head">{say("最近の変更")}</span>'
-                f'<time datetime="{day.isoformat()}">{e(i18n.month_day(lang, day))}</time>'
-                f'<span class="last-text">{mark(notes.changes.text(latest, lang), lang)}</span>'
-                f'<a href="{e(home)}changes?site={e(site.mount)}">{say("{name} のリリースノート", name=name)}'
-                '<span aria-hidden="true">›</span></a></p>\n'
-            )
+        label = site.say(lang, "open") or i18n.text(lang, "{name} を開く", name=name)
         return (
-            f'<section class="site accent-{site.accent}{look}" id="{anchor}" aria-labelledby="{anchor}-name">\n'
-            f"{intro}{go}{screen}{extra}</section>"
+            f'<section class="bay {site.bay}" id="{anchor}" aria-labelledby="{anchor}-name">'
+            f'<span class="no" aria-hidden="true">{number}</span>'
+            f'<h2 id="{anchor}-name"><a href="{e(site.mount)}/">{e(name)}</a>{private}</h2>'
+            + (f'<p class="desc">{mark(description or subtitle, lang)}</p>' if description or subtitle else "")
+            + down  # いま答えていない（health.down_note）
+            + body
+            + f'<div class="use">{find}{links}<p class="go"><a class="open" href="{e(site.mount)}/">{e(label)}</a></p></div>'
+            "</section>"
         )
 
     @staticmethod
@@ -1145,12 +1060,6 @@ class Portal:
             else:
                 parts.append(f"<p>{e(line)}</p>")
         return f'<div class="left-note" role="status">{"".join(parts)}</div>'
-
-    @staticmethod
-    def _icon(site: Site) -> str:
-        svg = _icon_svg(site.icon) if site.icon else ""
-        inner = svg or f'<span class="letter">{html.escape(site.name[:1].upper())}</span>'
-        return f'<span class="icon" aria-hidden="true">{inner}</span>'
 
     def _owner_note(self, lang: str = i18n.DEFAULT, signed_in: bool = False) -> str:
         """For the owner only (never a visitor): what in sites.toml is wrong, the deploy scripts' notes,
@@ -1239,8 +1148,9 @@ def _preview_file(file: Path, lang: str = i18n.DEFAULT) -> dict:
 
 
 def _clean_preview(value, say=lambda text: text) -> dict:
-    """A site's preview as the index shows it: ``title`` and ``note`` texts (or ""), and ``items``,
-    pairs of a text and a path in the site (starting with /); ``say`` picks each text's language.
+    """A site's preview as the index shows it: ``title`` and ``note`` texts (or ""), ``image`` (a picture in the
+    site, a path starting with /) and ``items``: a text, a path in the site (starting with /) and, if there is
+    more to say, a few words set before it (a time, an outlet, a number); ``say`` picks each text's language.
     Anything else is left out, so a site that returns something odd still gets its card."""
     if not isinstance(value, dict):
         return {}
@@ -1249,18 +1159,19 @@ def _clean_preview(value, say=lambda text: text) -> dict:
         raw = say(raw)
         return raw if isinstance(raw, str) else ""
 
-    items = value.get("items")
-    pairs = (
-        [item for item in items if isinstance(item, (list, tuple)) and len(item) == 2]
+    items, image = value.get("items"), value.get("image")
+    rows = (
+        [(*item, "")[:3] for item in items if isinstance(item, (list, tuple)) and len(item) in (2, 3)]
         if isinstance(items, (list, tuple))
         else []
     )
     return {
         "title": text(value.get("title")),
         "note": text(value.get("note")),
+        "image": image if isinstance(image, str) and image.startswith("/") else "",
         "items": [
-            (text(words), path)
-            for words, path in pairs
+            (text(words), path, text(extra))
+            for words, path, extra in rows
             if text(words) and isinstance(path, str) and path.startswith("/")
         ],
     }
@@ -1279,20 +1190,6 @@ def _links(value) -> tuple:
     return tuple((text.strip(), path.strip()) for text, path in value)
 
 
-def _facts(value, where: str = "") -> tuple:
-    """sites.toml ``facts``: [["大きな文字", "その説明"], ...] (at most 4) as (big, caption) pairs."""
-    if (
-        not isinstance(value, list)
-        or len(value) > 4
-        or not all(
-            isinstance(item, list) and len(item) == 2 and all(isinstance(part, str) and part.strip() for part in item)
-            for item in value
-        )
-    ):
-        raise ValueError(f'{where}facts は [["大きな文字", "その説明"], …] の並びです（4 つまで）。')
-    return tuple((big.strip(), caption.strip()) for big, caption in value)
-
-
 def _translations(entry: dict, keys: tuple) -> dict:
     """sites.toml's language tables (``[ko]``, ``[site.en-GB]`` ...): lang -> {key: text} with the keys allowed."""
     found = {}
@@ -1307,12 +1204,9 @@ def _translations(entry: dict, keys: tuple) -> dict:
             if key not in table:
                 continue
             value = table[key]
-            if key == "facts":
-                value = _facts(value, f"[{lang}] の ")
-            elif key in ("tags", "points", "links"):
+            if key == "links":
                 if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
                     raise ValueError(f'[{lang}] の {key} は文字列の並び（["…", "…"]）です。')
-                value = tuple(value) if key == "tags" else value
             elif not isinstance(value, str):
                 raise ValueError(f'[{lang}] の {key} は文字列（"…"）です。')
             texts[key] = value
@@ -1320,12 +1214,16 @@ def _translations(entry: dict, keys: tuple) -> dict:
     return found
 
 
-def _words(text: str, lang: str = i18n.DEFAULT) -> str:
-    """The opening headline, each phrase (up to its 。 . , 、) in its own span, so they can come in one after another
-    (and a line breaks between them, or between the smaller phrases inside one: homepage.phrases)."""
-    parts = re.findall(r"(.+?(?:[。．.,、，!！?？]|$))(\s*)", text.strip())
-    spans = [f'<span class="w">{mark(word, lang)}</span>{" " if gap else ""}' for word, gap in parts if word]
-    return "".join(spans).rstrip()
+def _wordmark(text: str, lang: str = i18n.DEFAULT) -> str:
+    """The list's name across the whole page. A short Latin name is drawn in stencil letters stretched to the
+    page's width (an SVG text: any window, no script); any other name is plain big type."""
+    if not re.fullmatch(r"[A-Za-z0-9 .&-]{2,12}", text):
+        return f"<h1>{mark(text, lang)}</h1>"
+    drawn = (
+        '<svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">'
+        f'<text x="0" y="199" textLength="1000" lengthAdjust="spacingAndGlyphs">{html.escape(text.upper())}</text></svg>'
+    )
+    return f'<h1 class="wordmark"><span class="words">{html.escape(text)}</span>{drawn}</h1>'
 
 
 def _anchor(site: Site) -> str:
@@ -1365,11 +1263,6 @@ def _takes_an_argument(function) -> bool:
         )
     except TypeError, ValueError:
         return False
-
-
-def _icon_svg(name: str) -> str:
-    body = web.read(PACKAGE / "icons" / f"{name}.svg").decode("utf-8", "replace").strip()
-    return body if body.startswith("<svg") else ""
 
 
 #: A folder site's alias (sites.toml ``aliases``): an address in the site, and where it goes (a path, maybe with #).

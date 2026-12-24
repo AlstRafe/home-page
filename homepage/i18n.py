@@ -213,12 +213,17 @@ TEXTS = {
         "zh-TW": "診斷總結（喜好、傾向、能力）",
     },
     "診断のまとめを見る": {"ko": "진단 요약 보기", "en-GB": "See all results", "zh-TW": "查看診斷總結"},
-    "自分の傾向を知る": {"ko": "내 경향 알아보기", "en-GB": "Find out how you do things", "zh-TW": "了解自己的傾向"},
-    "好きなニュース、インフラの力、ゲームのプレイスタイルを、サイトごとの短い設問で確かめられます。結果はブラウザの中だけに残り、1 ページにまとまります。": {
-        "ko": "좋아하는 뉴스, 인프라 실력, 게임 플레이 스타일을 사이트별 짧은 문항으로 확인할 수 있습니다. 결과는 브라우저 안에만 남고 한 페이지에 모입니다.",
-        "en-GB": "Short questions on each site show the news you like, your infrastructure skills and how you play. The results stay in your browser and come together on one page.",
-        "zh-TW": "用各網站的簡短問題，確認喜歡的新聞、基礎架構能力與遊戲風格。結果只留在瀏覽器中，並整理成一頁。",
+    "診断": {"ko": "진단", "en-GB": "Quizzes", "zh-TW": "診斷"},
+    "今日の課題": {"ko": "오늘의 과제", "en-GB": "Today's tasks", "zh-TW": "今天的課題"},
+    "{n} 分": {"ko": "{n}분", "en-GB": "{n} min", "zh-TW": "{n} 分鐘"},
+    "開く": {"ko": "열기", "en-GB": "Open", "zh-TW": "開啟"},
+    "数分の設問で弱いところを見つけ、直すための課題を 7 日分組みます。答えはブラウザの外へ出ません。": {
+        "ko": "몇 분이면 끝나는 문항으로 약한 부분을 찾고, 고치기 위한 7일 과제를 짜 줍니다. 답은 브라우저 밖으로 나가지 않습니다.",
+        "en-GB": "A few minutes of questions find your weak spots and set seven days of practice to fix them. Your answers never leave the browser.",
+        "zh-TW": "花幾分鐘作答，找出較弱的地方，並排好 7 天的課題來補強。答案不會離開瀏覽器。",
     },
+    "稼働状況": {"ko": "가동 상태", "en-GB": "Status", "zh-TW": "運作狀態"},
+    "リリースノート": {"ko": "릴리스 노트", "en-GB": "Release notes", "zh-TW": "版本資訊"},
     "各サイトの診断の結果をここに集め、サイトをまたいだ傾向、補うとよいところ、次にすることを出します。答えも結果もこのブラウザにだけ残り、サーバーには送りません。": {
         "ko": "각 사이트의 진단 결과를 여기에 모아 사이트를 아우르는 경향, 보완하면 좋은 점, 다음에 할 일을 보여 줍니다. 답도 결과도 이 브라우저에만 남고 서버로 보내지 않습니다.",
         "en-GB": "Results from every site come together here: how you tend to do things, what to work on and what to do next. Answers and results stay in this browser and are never sent to the server.",
