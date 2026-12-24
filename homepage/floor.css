@@ -291,8 +291,9 @@
 .paper .art {
   width: 100%;
   margin-top: 1rem;
-  aspect-ratio: 3 / 1;
+  aspect-ratio: 5 / 2;
   object-fit: cover;
+  object-position: 50% 20%; /* 人の写真は顔が上のほうにある */
 }
 .paper .now ol li:first-child {
   border-top: 0;
@@ -363,19 +364,28 @@
 }
 .arena .art {
   position: absolute;
-  right: 0;
+  right: -17%;
   bottom: 0;
   width: min(88%, 19rem);
   height: 72%;
   object-fit: cover;
-  object-position: 50% 0;
-  mask-image: linear-gradient(90deg, transparent, #000 45%);
+  /* 左の名前に重ならないよう、絵の中の人を右へ寄せる */
+  object-position: 15% 0;
+  mask-image: linear-gradient(90deg, transparent 18%, #000 62%);
 }
 .arena > :not(.art, .no) {
   position: relative;
 }
-.arena .art ~ .now li a {
-  max-width: 75%;
+@media (min-width: 64rem) and (max-width: 74rem) {
+  .arena .art {
+    object-position: 30% 0;
+  }
+}
+.arena .art ~ .now ol {
+  max-width: 62%; /* 罫線も顔の上を通さない */
+}
+.arena .art ~ .now li span {
+  white-space: nowrap;
 }
 .arena .now small {
   color: var(--act);
