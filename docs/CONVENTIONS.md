@@ -231,7 +231,7 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 - 新しい順。`kind` は `new`（できるようになったこと）・`better`（良くなったこと）・`fix`（直した不具合）。`day` は日本時間でマージした日
 - 1 行は訪問者が気づく変更 1 つを、何がどう変わったかの普通の文で（「〜を足しました」「〜を直しました」）。CI・整形・保守・コードの整理だけの変更は書かない。宣伝文句・「大幅に」などの飾りは書かない（上の「AI っぽく見せない」）
 - 4 言語とも書く。`pr` は PR 番号の並び（GitHub のリンクになる）。VAL Tracker の PC アプリだけの変更は `"app": true`
-- 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`?kind=new|better|fix` で種類、両方とも `/changes.atom` にも効く）とトップの「最近の変更」（1 サイト 2 行まで）・各サイトの区画の最新 1 行、NewsBridge `/news/changes`、CoreLab `#/changes`（`/infra/changes` は sites.toml の `aliases` でそこへ）、VAL Tracker `/val/changes`、Y2 Converter `/y2/changes`。どのサイトも `<mount>/changes` で開ける。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
+- 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`?kind=new|better|fix` で種類、両方とも `/changes.atom` にも効く。1 ページは 25 行ほどで、前の日は `?before=2026-12-01`）とトップの「最近の変更」（1 サイト 2 行まで）・各サイトの区画の最新 1 行、NewsBridge `/news/changes`、CoreLab `#/changes`（`/infra/changes` は sites.toml の `aliases` でそこへ）、VAL Tracker `/val/changes`、Y2 Converter `/y2/changes`。どのサイトも `<mount>/changes` で開ける。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
 - 読み込みと形の検査は Home Page・News Site・VAL Tracker・Y2 Converter で同じ `changes.py`（Home Page は `homepage/changes.py`）、CoreLab は `js/ui/changes.js`。各リポジトリのテストが自分の `changes.json` を検査する（4 言語の抜け・日付の順・`kind`）
 
 ### 全サイト共通の部品（2026-12-17）
@@ -253,7 +253,7 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
 - `survey.js` と `survey.css` は 5 つのリポジトリで同じファイル。元は [`homepage/survey/`](../homepage/survey/)。直すときは 5 つともそろえる
 - 設問・採点の点・結果の文は各サイトの `survey-data.js`（文は `[日本語, 한국어, English, 繁體中文]`、1 行に 1 つの選択肢。Prettier の対象から外す）。`href` はサイトの付け根からの道で、実際にあるページだけ（各リポジトリのテストが開く）
 - 答えと結果はブラウザの localStorage `survey` にだけ残し、サーバーへは送らない。形: `{"/news": {v, at, answers, result}}`。`result` は文を 4 言語とも持つので、まとめは各サイトの設問を知らなくてよい。形を変えるときは `v` を上げる
-- 共通の傾向（`depth`・`plan`・`people`・`check`・`steady`）は `survey.js` の `LEANS`。サイトをまたいで比べるのはこれだけ
+- 共通の傾向（`depth`・`plan`・`people`・`check`・`steady`）は `survey.js` の `LEANS`。サイトをまたいで比べるのはこれだけ（まとめの「サイトごとの違い」は、2 つ以上のサイトに答えがあると出る）
 - 新しいサイトに診断を足すときは `homepage/survey.py` の `SURVEYS` にも足す
 - 性格や能力を決めつけない。「補うとよいところ」には、すぐできること 1 つとそのページを必ず付ける
 

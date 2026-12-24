@@ -17,7 +17,10 @@ from homepage.pages import shell
 from homepage.phrases import mark
 
 #: How many lines the feed carries.
-FEED_LINES = 40
+FEED_LINES = 25
+#: How many lines a page shows at least (whole days; the feed's links are all on the first page), the
+#: rest behind ``?before=<day>``: every line on one page was 40,000 px on a phone (2026-12-24).
+PAGE_LINES = FEED_LINES
 
 
 class Source:
@@ -53,10 +56,32 @@ def chosen_kind(environ) -> str:
     return asked if asked in changes.KINDS else ""
 
 
-def _query(site: Source | None, kind: str) -> str:
-    """``?site=…&kind=…`` for the filters given ("" without any)."""
+def chosen_before(environ) -> date | None:
+    """The day ``?before=2026-12-01`` names: that page shows the days before it."""
+    asked = dict(parse_qsl(web.wsgi_text(environ.get("QUERY_STRING", "")))).get("before", "")
+    try:
+        return date.fromisoformat(asked)
+    except ValueError:
+        return None
+
+
+def paged(days: list[tuple[date, list[dict]]], before: date | None) -> tuple[list[tuple[date, list[dict]]], int]:
+    """The days of one page (whole days, PAGE_LINES lines or a little more) and how many lines are older still."""
+    left = [(day, found) for day, found in days if before is None or day < before]
+    shown, count = [], 0
+    for day, found in left:
+        if count >= PAGE_LINES:
+            break
+        shown.append((day, found))
+        count += len(found)
+    return shown, sum(len(found) for _, found in left[len(shown) :])
+
+
+def _query(site: Source | None, kind: str, before: date | None = None) -> str:
+    """``?site=…&kind=…&before=…`` for what is given ("" without any)."""
     pairs = [("site", site.mount)] if site else []
     pairs += [("kind", kind)] if kind else []
+    pairs += [("before", before.isoformat())] if before else []
     return ("?" + urlencode(pairs, safe="/")) if pairs else ""
 
 
@@ -101,10 +126,20 @@ def page(environ, sources: list[Source], title: str) -> str:
     if only and only.repository:
         code = f' · <a href="{e(only.repository)}">{say("{name} のソースコード（GitHub）", name=only.name(lang))}</a>'
 
-    days = "".join(_day(day, found, lang, home, show_site=only is None) for day, found in changes.by_day(lines))
-    if not days:
+    before = chosen_before(environ)
+    shown_days, older = paged(list(changes.by_day(lines)), before)
+    days = "".join(_day(day, found, lang, home, show_site=only is None) for day, found in shown_days)
+    turn = []
+    if before:
+        turn.append(f'<a href="{e(home)}changes{e(_query(only, kind))}">{say("いちばん新しい変更へ")}</a>')
+    if older:
+        address = f"{home}changes{_query(only, kind, shown_days[-1][0])}"
+        turn.append(f'<a class="older" href="{e(address)}">{say("これより前の変更（{n} 件）", n=older)}</a>')
+    if turn:
+        days += f'<nav class="notes-turn" aria-label="{say("前後の変更")}">{"".join(turn)}</nav>'
+    if not shown_days:
         empty = "この条件の変更はありません。" if every else "まだ何も載っていません。"
-        days = f'<p class="lead">{say(empty)}</p>'
+        days = f'<p class="lead">{say(empty)}</p>{days}'
     feed = f"{home}changes.atom{_query(only, kind)}"
     page_title = f"{heading} · {only.name(lang)}" if only else f"{heading} · {title}"
     head = f'<meta name="description" content="{e(lead)}">' + (

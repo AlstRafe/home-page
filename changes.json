@@ -2,6 +2,43 @@
   "changes": [
     {
       "day": "2026-12-24",
+      "kind": "better",
+      "pr": [81],
+      "ja": "「診断のまとめ」で、サイトごとの傾向の違いを同じ目盛りの棒で見比べられるようにしました。差が大きいものから並びます。",
+      "ko": "‘진단 요약’에서 사이트별 경향의 차이를 같은 눈금의 막대로 비교할 수 있습니다. 차이가 큰 것부터 나옵니다.",
+      "en-GB": "The summary of your quiz results now compares the sites: one bar per site on the same scale, biggest differences first.",
+      "zh-TW": "「診斷總結」現在可以用相同刻度的橫條比較各網站的傾向差異，從差異最大的開始排列。"
+    },
+    {
+      "day": "2026-12-24",
+      "kind": "better",
+      "pr": [81],
+      "app": true,
+      "ja": "PC アプリの設定で、ほしいスキンがストアに出たときの通知（VAL Tracker）をオン・オフできます。",
+      "ko": "PC 앱 설정에서 위시리스트의 스킨이 상점에 나왔을 때의 알림(VAL Tracker)을 켜고 끌 수 있습니다.",
+      "en-GB": "The PC app's settings can turn the notification for a wishlist skin in your store (VAL Tracker) on or off.",
+      "zh-TW": "PC 應用程式的設定可以開關「願望清單中的造型出現在商店」的通知（VAL Tracker）。"
+    },
+    {
+      "day": "2026-12-24",
+      "kind": "better",
+      "pr": [81],
+      "ja": "リリースノートを新しいものから区切って出し、前の変更は下のリンクから読めるようにしました。",
+      "ko": "릴리스 노트를 최신 내용부터 나누어 보여 주고, 이전 변경 사항은 아래 링크에서 볼 수 있습니다.",
+      "en-GB": "The release notes come in pages now, newest first, with a link to the earlier ones at the bottom.",
+      "zh-TW": "版本資訊改為從最新的開始分頁顯示，更早的更動可由下方連結查看。"
+    },
+    {
+      "day": "2026-12-24",
+      "kind": "fix",
+      "pr": [81],
+      "ja": "複数のサイトを同時に更新した直後、VAL Tracker の診断の名前と説明がどの言語でも日本語のまま出ていたのを直しました。",
+      "ko": "여러 사이트를 동시에 업데이트한 직후 VAL Tracker 진단의 이름과 설명이 모든 언어에서 일본어로 나오던 문제를 고쳤습니다.",
+      "en-GB": "Fixed: after several sites were updated at once, the name and description of VAL Tracker's quiz stayed in Japanese in every language.",
+      "zh-TW": "修正同時更新多個網站後，VAL Tracker 診斷的名稱與說明在所有語言都顯示為日文的問題。"
+    },
+    {
+      "day": "2026-12-24",
       "kind": "new",
       "pr": [80],
       "ja": "「診断のまとめ」を加えました。NewsBridge・CoreLab・VAL Tracker・Y2 Converter の診断の結果を 1 ページに集め、サイトをまたいだ傾向、補うとよいところ、次にすることを出します。答えも結果もブラウザの外へ出ません。",

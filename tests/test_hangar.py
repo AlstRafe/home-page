@@ -91,6 +91,13 @@ class HangarTests(unittest.TestCase):
         self.assertFalse(self.app.store.allowed("y2"))
         self.assertTrue(self.app.store.allowed("match"))
         self.assertTrue(self.app.store.allowed("unknown"))
+        # VAL Tracker のほしいスキンの通知（kind="shop"）: ほかと同じに、ページの印で止められる
+        page = ask(self.app, "/", HTTP_COOKIE="lang=en-GB")[2].decode()
+        for kind in hangar.KINDS:
+            self.assertIn(f'data-pref="notify_{kind}"', page)
+        self.assertTrue(self.app.store.allowed("shop"))
+        ask(self.app, "/api/prefs", "POST", {"notify_shop": False})
+        self.assertFalse(self.app.store.allowed("shop"))
         state = json.loads(ask(self.app, "/api/autostart", "POST", {"on": True})[2])
         self.assertEqual(state["autostart"], {"possible": True, "on": True})
         self.assertEqual(ask(self.app, "/api/autostart", "POST", {"on": "yes"})[0], 400)

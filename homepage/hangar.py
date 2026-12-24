@@ -26,8 +26,8 @@ from urllib.parse import parse_qs
 from homepage import i18n
 
 #: 通知の種類（valtracker.desktop.notify の kind）と、持ち主が選ぶまでの値。
-KINDS = ("match", "y2", "update")
-PREFS = {"notify_match": True, "notify_y2": True, "notify_update": True}
+KINDS = ("match", "shop", "y2", "update")
+PREFS = {f"notify_{kind}": True for kind in KINDS}
 #: ブックマークの数の上限。
 BOOKMARKS_MAX = 100
 #: バックアップに入るもの（データフォルダーからのパス）。どれも小さな JSON。ログ・キャッシュ・ウィンドウの中身は入れない。
@@ -86,6 +86,11 @@ WORDS = {
         "ko": "경기를 찾았을 때(VAL Tracker)",
         "en-GB": "When a match is found (VAL Tracker)",
         "zh-TW": "找到比賽時（VAL Tracker）",
+    },
+    "ほしいスキンがストアに出たとき（VAL Tracker）": {
+        "ko": "위시리스트의 스킨이 상점에 나왔을 때(VAL Tracker)",
+        "en-GB": "When a skin on your wishlist is in the store (VAL Tracker)",
+        "zh-TW": "願望清單中的造型出現在商店時（VAL Tracker）",
     },
     "変換が終わったとき（Y2 Converter）": {
         "ko": "변환이 끝났을 때(Y2 Converter)",
@@ -775,7 +780,7 @@ class Hangar:
 <p class="hint" id="startup"></p></section>
 <section id="notify"><h2>{t("通知")}</h2>
 <p class="hint">{t("ほかのアプリにいる間だけ出ます。ゲームが前面の間は出ません。")}</p>
-<ul class="list">{check("notify_match", "試合が見つかったとき（VAL Tracker）")}{check("notify_y2", "変換が終わったとき（Y2 Converter）")}{check("notify_update", "新しいバージョンが出たとき")}</ul></section>
+<ul class="list">{check("notify_match", "試合が見つかったとき（VAL Tracker）")}{check("notify_shop", "ほしいスキンがストアに出たとき（VAL Tracker）")}{check("notify_y2", "変換が終わったとき（Y2 Converter）")}{check("notify_update", "新しいバージョンが出たとき")}</ul></section>
 <section id="windows"><h2>{t("ウィンドウ")}</h2>
 <p class="buttons"><button type="button" class="button" data-do="window">{t("新しいウィンドウ")} <kbd>Ctrl+N</kbd></button>
 <button type="button" class="button" data-do="mini">{t("ミニウィンドウ")} <kbd>Ctrl+Shift+M</kbd></button></p>

@@ -1343,7 +1343,7 @@ def _search_form(home: str, where: str, hint: str, label: str, lang: str) -> str
     e = html.escape
     say = _sayer(lang)
     return (
-        f'<form class="find" action="{e(home)}search" method="get" role="search">{where}'
+        f'<form class="find" action="{e(home)}search" method="get" role="search" aria-label="{e(label)}">{where}'
         f'<input type="search" name="q" placeholder="{e(hint)}" aria-label="{e(label)}" '
         f'maxlength="{SEARCH_CHARACTERS}" required autocapitalize="off" spellcheck="false" enterkeyhint="search">'
         f'<button type="submit" title="{say("検索")}"><svg viewBox="0 0 24 24" aria-hidden="true">'
