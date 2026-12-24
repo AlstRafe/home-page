@@ -54,7 +54,7 @@ def headers(
         ("Cache-Control", cache),
         (
             "Content-Security-Policy",
-            f"default-src 'none'; script-src {own}{THEME_HASH}; style-src 'self'; img-src 'self'; "
+            f"default-src 'none'; script-src {own}{THEME_HASH}; style-src 'self'; img-src 'self'; font-src 'self'; "
             f"manifest-src 'self'; base-uri 'none'; form-action {action}; frame-ancestors 'none'",
         ),
         *web.SECURITY_HEADERS,
@@ -108,6 +108,17 @@ def theme_button(lang: str) -> str:
     return f'<button type="button" class="theme" id="theme" title="{title}">{spans}</button>'
 
 
+def page_links(lang: str, home: str, here: str = "") -> str:
+    """The bar's links: the portal's own pages, the one shown now (``here``) marked."""
+    links = (("changes", "リリースノート"), ("survey", "診断"), ("app", "PC アプリ"), ("status", "稼働状況"))
+    rows = "".join(
+        f'<li><a href="{html.escape(home)}{path}"{' aria-current="page"' if path == here else ""}>'
+        f"{html.escape(i18n.text(lang, words))}</a></li>"
+        for path, words in links
+    )
+    return f'<nav class="pages" aria-label="Hangar"><ul>{rows}</ul></nav>'
+
+
 def shell(
     lang: str,
     home: str,
@@ -118,10 +129,12 @@ def shell(
     body: str = "notes",
     head: str = "",
     foot: bool = True,
+    here: str = "",
 ) -> str:
     """Every portal page besides the index (release notes, status, 404, 500, the owner's login) in one frame: the
     bar with the list's name, the theme and the language; the main part; the way back at the foot. ``title``,
     ``main`` and ``head`` (more of ``<head>``) are HTML already; ``brand`` is the list's name (else 「サイト一覧」);
+    ``here`` is the page's own address among the bar's links (page_links);
     ``foot``: False for pages whose main part ends with the way back already (404, 500, login)."""
     e = html.escape
     back = e(i18n.text(lang, "サイト一覧"))
@@ -131,7 +144,7 @@ def shell(
         f'<meta name="color-scheme" content="light dark"><script>{THEME_SCRIPT}</script><title>{title}</title>{head}'
         f'<link rel="icon" href="{e(home)}favicon.svg" type="image/svg+xml">'
         f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}" integrity="{web.integrity("portal.css")}"></head>'
-        f'<body class="{body}"><header class="ln"><a class="brand" href="{e(home)}">{e(brand) or back}</a>'
+        f'<body class="{body}"><header class="ln"><a class="brand" href="{e(home)}">{e(brand) or back}</a>{page_links(lang, home, here)}'
         f'<div class="tools">{theme_button(lang)}{i18n.menu(lang)}</div></header><main>{main}</main>'
         + (
             f'<footer class="foot"><div><p><a class="back" href="{e(home)}"><span class="arrow-back" aria-hidden="true">'

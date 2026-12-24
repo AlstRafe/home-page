@@ -2,6 +2,24 @@
   "changes": [
     {
       "day": "2026-12-24",
+      "kind": "new",
+      "pr": [82],
+      "ja": "トップページを作り直しました。サイトごとの区画に、いまの中身と検索欄を出し、開いてすぐ使えます。",
+      "ko": "첫 페이지를 새로 만들었습니다. 사이트별 구역에 지금의 내용과 검색창이 있어 열자마자 쓸 수 있습니다.",
+      "en-GB": "The front page has been rebuilt. Each site has its own bay with what it has right now and its search box, ready to use.",
+      "zh-TW": "首頁重新製作。每個網站都有自己的區塊，直接顯示目前內容與搜尋欄，打開就能用。"
+    },
+    {
+      "day": "2026-12-24",
+      "kind": "new",
+      "pr": [82],
+      "ja": "「ふだんの使い方」の診断の結果に、7 日間の課題が付きます。1 日 1 つ、かかる分と終わりの基準つきで、カレンダーにも入れられます。今日の分はトップページにも出ます。",
+      "ko": "‘평소 사용 방식’ 진단 결과에 7일 과제가 붙습니다. 하루에 하나씩, 걸리는 시간과 끝내는 기준이 있고 캘린더에도 넣을 수 있습니다. 오늘 과제는 첫 페이지에도 나옵니다.",
+      "en-GB": "The quiz on how you spend your time now ends in a seven-day plan: one task a day with the minutes it takes and how to tell it is done. It can go into your calendar, and today's task shows on the front page.",
+      "zh-TW": "「平常的使用方式」診斷結果會附上 7 天的課題：一天一個，標明所需分鐘與完成標準，也能加入行事曆。今天的課題也會顯示在首頁。"
+    },
+    {
+      "day": "2026-12-24",
       "kind": "better",
       "pr": [81],
       "ja": "「診断のまとめ」で、サイトごとの傾向の違いを同じ目盛りの棒で見比べられるようにしました。差が大きいものから並びます。",

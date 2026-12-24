@@ -9,6 +9,7 @@ localStorage "survey" にだけ残す。全サイトが同じオリジンなの�
 from __future__ import annotations
 
 import html
+import json
 
 from homepage import i18n, web
 from homepage.phrases import mark
@@ -44,17 +45,27 @@ def links(sites, lang: str, home: str) -> str:
     return "".join(items)
 
 
-def entry(sites, lang: str, home: str) -> str:
-    """一覧ページの下に置く入口。"""
+def entry(sites, lang: str, home: str, number: int) -> str:
+    """一覧ページの 1 区画。このブラウザに 7 日間の課題があれば、floor.js が説明を今日の課題に替える。"""
     if not sites:
         return ""
     say = lambda ja: mark(i18n.text(lang, ja), lang)  # noqa: E731
+    e = html.escape
+    rows = "".join(
+        f'<li><a href="{e(home.rstrip("/") + site.mount + SURVEYS[site.mount][0])}"><span>{say(SURVEYS[site.mount][1])}</span></a></li>'
+        for site in sites
+    )
+    words = {
+        key: i18n.text(lang, ja, n="{n}") for key, ja in (("min", "{n} 分"), ("open", "開く"), ("today", "今日の課題"))
+    }
     return (
-        '<section class="survey-entry" aria-labelledby="survey-head"><div>'
-        f'<h2 id="survey-head">{say("自分の傾向を知る")}</h2>'
-        f'<p class="lead">{say("好きなニュース、インフラの力、ゲームのプレイスタイルを、サイトごとの短い設問で確かめられます。結果はブラウザの中だけに残り、1 ページにまとまります。")}</p>'
-        f'<ul class="survey-sites">{links(sites, lang, home)}</ul>'
-        f'<p class="go"><a class="open" href="{html.escape(home)}survey">{say("診断のまとめを見る")}</a></p></div></section>'
+        '<section class="bay chart" id="survey" aria-labelledby="survey-name">'
+        f'<span class="no" aria-hidden="true">{number}</span>'
+        f'<h2 id="survey-name"><a href="{e(home)}survey">{say("診断")}</a></h2>'
+        f'<div id="tasks" data-words="{e(json.dumps(words, ensure_ascii=False))}">'
+        f'<p class="desc">{say("数分の設問で弱いところを見つけ、直すための課題を 7 日分組みます。答えはブラウザの外へ出ません。")}</p></div>'
+        f'<nav class="now links-now" aria-label="{say("サイトごとの診断")}"><ul>{rows}</ul></nav>'
+        f'<div class="use"><p class="go"><a class="open" href="{e(home)}survey">{say("診断のまとめを見る")}</a></p></div></section>'
     )
 
 
@@ -87,4 +98,4 @@ def page(portal, environ, visitor: bool, title: str) -> str:
         )
     )
     page_title = f"{e(i18n.text(lang, '診断のまとめ'))} · {e(title)}"
-    return shell(lang, home, page_title, main, brand=title, body="notes survey", head=head)
+    return shell(lang, home, page_title, main, brand=title, body="notes survey", head=head, here="survey")

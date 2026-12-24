@@ -120,8 +120,6 @@ subtitle = "インフラ運用トレーニングゲーム"
 headline = "壊れたサーバーを直す"
 description = "ブラウザの中のターミナルで直すゲームです。"
 facts = [["28", "ミッション"], ["無料", "インストール不要"]]
-icon = "terminal"
-accent = "orange"
 preview = "portal.json"
 search = "/#/ref?q={q}"
 search_hint = "コマンドを検索"

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="format-detection" content="telephone=no">
-<meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#b9beba" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191c1b" media="(prefers-color-scheme: dark)">
 <script>{{ theme_script }}</script>
 <title>{{ title }}</title>
 <meta name="description" content="{{ description }}">
@@ -25,25 +25,26 @@
 <link rel="manifest" href="{{ manifest }}">
 <link rel="alternate" type="application/atom+xml" title="{{ feed_title }}" href="{{ feed }}">
 <link rel="stylesheet" href="{{ css }}" integrity="{{ css_integrity }}">
+<link rel="stylesheet" href="{{ floor_css }}" integrity="{{ floor_integrity }}">
+<script src="{{ floor_js }}" defer></script>
 </head>
-<body>
+<body class="floor">
+<a class="skip" href="#floor">{{ to_floor }}</a>
 <header class="ln">
-<a class="brand" href="#top">{{ title }}</a>
-{{ jump }}
+<a class="brand" href="#top">{{ brand }}</a>
+{{ nav }}
 <div class="tools">{{ theme }}{{ menu }}</div>
 </header>
-<main>
-<section class="hero" id="top">
-<div class="hero-in">
-<h1>{{ headline }}</h1>
+<main id="top">
+<div class="door">
+{{ wordmark }}
 {{ lead }}
-{{ points }}
-{{ find }}
 </div>
-{{ log }}
-</section>
+<div class="bays" id="floor">
 {{ sites }}
 {{ survey }}
+{{ log }}
+</div>
 </main>
 <footer class="foot">
 <div>

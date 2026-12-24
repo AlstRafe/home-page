@@ -88,22 +88,17 @@ class HomePageTests(unittest.TestCase):
         self.write("""
 title = "サイト一覧"
 lead = "小さなサイトの入口です。"
-points = ["登録不要", "無料"]
 
 [[site]]
 app = "news"
 description = "ニュースを読み比べる。"
-icon = "news"
-accent = "red"
-tags = ["毎時更新"]
+bay = "paper"
 
 [[site]]
 mount = "/infra"
 folder = "Infra Game"
 name = "CoreLab"
 subtitle = "インフラ運用トレーニングゲーム"
-icon = "terminal"
-accent = "teal"
 home_link = "own"
 """)
         self.portal = homepage.build(
@@ -128,21 +123,16 @@ home_link = "own"
     def test_the_index_lists_the_sites_in_order_with_what_they_have_now(self):
         status, headers, page = call(self.portal, "/")
         self.assertEqual(status, 200)
-        self.assertIn('<section class="site accent-red band" id="news" aria-labelledby="news-name">', page)
-        self.assertIn("<span>NewsBridge</span></h2>", page)
-        self.assertIn("<span>CoreLab</span></h2>", page)
+        self.assertIn('<section class="bay paper" id="news" aria-labelledby="news-name">', page)
+        self.assertIn('<a href="/news/">NewsBridge</a></h2>', page)
+        self.assertIn('<a href="/infra/">CoreLab</a></h2>', page)
         self.assertLess(page.index("/news/"), page.index("/infra/"))
-        # no headline unless sites.toml writes one: the name is the heading, the description says what it does
-        self.assertNotIn('class="headline"', page)
-        self.assertIn('<span class="sub">翻訳して<wbr>読み<wbr>比べる<wbr>ニュース</span>', page)  # in the preview bar
-        self.assertIn('<li><a href="#news">NewsBridge</a></li><li><a href="#infra">CoreLab</a></li>', page)  # the nav
-        self.assertIn('href="/news/stories/a">台風が<wbr>接近</a>', page)
+        self.assertIn('<p class="desc">ニュースを<wbr>読み<wbr>比べる。</p>', page)
+        self.assertIn('<li><a href="/survey">診断</a></li><li><a href="/app">PC アプリ</a></li>', page)  # the nav
+        self.assertIn('href="/news/stories/a"><span>台風が<wbr>接近</span></a>', page)
         self.assertIn("取得 5分前", page)
         self.assertIn('<a class="open" href="/infra/">CoreLab を開く', page)
-        self.assertIn("<li>登録不要</li>", page)
-        self.assertIn('class="site accent-teal side"', page)
-        self.assertIn("<svg", page)  # the icon, inline
-        self.assertIn("更新 ", page)  # the folder site's last change
+        self.assertIn('<section class="bay plain" id="infra"', page)
         self.assertNotIn("{{", page)
         self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
         self.assertIn('content="http://localhost/"', page)  # og:url
@@ -385,15 +375,15 @@ name = "Memo"
         )
         page = call(self.portal, "/")[2]
         self.assertIn('<p class="now-head">すぐ<wbr>遊べる<wbr>ミッション<span>更新 ', page)
-        self.assertIn('<a href="/infra/#/play/basics-01">初日の<wbr>当番</a>', page)
-        self.assertIn('<a href="/infra/#/play/docker-01">はじめての<wbr>コンテナ</a>', page)
+        self.assertIn('<a href="/infra/#/play/basics-01"><span>初日の<wbr>当番</span></a>', page)
+        self.assertIn('<a href="/infra/#/play/docker-01"><span>はじめての<wbr>コンテナ</span></a>', page)
         self.assertNotIn("example.com", page)  # only paths of the site itself
         (self.game / "portal.json").write_text("{broken", encoding="utf-8")
         later = time.time() + 5
         os.utime(self.game / "portal.json", (later, later))
         status, _, page = call(self.portal, "/")
         self.assertEqual(status, 200)
-        self.assertIn("<span>CoreLab</span></h2>", page)
+        self.assertIn('<a href="/infra/">CoreLab</a></h2>', page)
         self.assertNotIn("初日の当番", page)
         self.write(self.config.read_text(encoding="utf-8").replace('"portal.json"', '"../secret.js"'))
         self.assertIn("preview はそのフォルダの中の .json", call(self.portal, "/")[2])
@@ -406,7 +396,7 @@ name = "Memo"
 mount = "/memo"
 folder = "Memo"
 name = "Memo"
-accent = "pink"
+bay = "neon"
 
 [[site]]
 mount = "/gone"
@@ -416,7 +406,7 @@ name = "Gone"
         )
         page = call(self.portal, "/")[2]
         self.assertNotIn("/memo/", page)
-        self.assertIn("3 番目のサイト: accent は", page)
+        self.assertIn("3 番目のサイト: bay は", page)
         self.assertIn("4 番目のサイト:", page)
         self.assertNotIn("/gone/", page)
         self.assertIn("<h2>持ち主向け</h2>", page)
@@ -453,7 +443,7 @@ name = "Gone"
         self.assertIn("非公開", owner)
         visitor = call(self.portal, "/", host=PUBLIC)[2]
         self.assertNotIn("/infra/", visitor)
-        self.assertEqual(visitor.count('<section class="site '), 1)
+        self.assertEqual(visitor.count('<section class="bay ') - 1, 1)
         self.assertEqual(call(self.portal, "/infra/", host=PUBLIC)[0], 404)
         self.assertEqual(call(self.portal, "/infra/")[0], 200)
 
@@ -495,14 +485,14 @@ name = "Gone"
     def test_an_app_missing_from_sites_toml_is_still_served_and_one_not_provided_is_left_out(self):
         self.write('[[site]]\nmount = "/infra"\nfolder = "Infra Game"\nname = "CoreLab"\n')
         page = call(self.portal, "/")[2]
-        self.assertIn("<span>NewsBridge</span></h2>", page)
+        self.assertIn('<a href="/news/">NewsBridge</a></h2>', page)
         self.assertLess(page.index("/infra/"), page.index("/news/"))
         alone = homepage.build([], config=self.config)  # Home Page on its own: no News Site
         self.write('[[site]]\napp = "news"\n\n[[site]]\nmount = "/infra"\nfolder = "Infra Game"\nname = "CoreLab"\n')
         alone._checked = 0.0
         page = call(alone, "/")[2]
         self.assertNotIn("/news/", page)
-        self.assertEqual(page.count('<section class="site '), 1)
+        self.assertEqual(page.count('<section class="bay ') - 1, 1)
         self.assertEqual(call(alone, "/a/7")[0], 404)
 
     def test_mounts_that_would_clash_are_refused(self):
@@ -516,7 +506,7 @@ name = "Gone"
         page = call(self.portal, "/")[2]
         for number in (1, 2, 3, 5):
             self.assertIn(f"{number} 番目のサイト", page)
-        self.assertIn("<span>Memo</span></h2>", page)
+        self.assertIn('<a href="/memo/">Memo</a></h2>', page)
         self.assertEqual(call(self.portal, "/news/x")[2], "news /news /x GET")
 
     def test_a_failing_preview_never_breaks_the_index(self):
@@ -524,18 +514,24 @@ name = "Gone"
         portal = homepage.build([broken], config=self.config)
         status, _, page = call(portal, "/")
         self.assertEqual(status, 200)
-        self.assertIn("<span>NewsBridge</span></h2>", page)
+        self.assertIn('<a href="/news/">NewsBridge</a></h2>', page)
         self.assertNotIn('class="now"', page)
 
     def test_an_odd_preview_shows_what_it_can_and_never_breaks_the_index(self):
-        odd = {"title": 3, "note": None, "items": [("a", "/a", "extra"), ("b",), "c", (None, "/d"), ("e", "/e")]}
+        odd = {
+            "title": 3,
+            "note": None,
+            "items": [("a", "/a", "12:30"), ("b",), "c", (None, "/d"), ("e", "/e"), ("f", "/f", "x", "y")],
+        }
         portal = homepage.build(
             [homepage.App("news", "/news", news, "NewsBridge", preview=lambda: odd)], config=self.config
         )
         status, _, page = call(portal, "/")
         self.assertEqual(status, 200)
-        self.assertIn('<li><a href="/news/e">e</a></li>', page)  # the one well-formed item
-        self.assertNotIn('href="/news/a"', page)
+        # the two well-formed items, one with a few words before it
+        self.assertIn('<li><a href="/news/a"><small>12:30</small><span>a</span></a></li>', page)
+        self.assertIn('<li><a href="/news/e"><span>e</span></a></li>', page)
+        self.assertNotIn('href="/news/f"', page)
         self.assertIn('<p class="now-head">新着</p>', page)  # no title of its own: the usual heading
         portal = homepage.build(
             [homepage.App("news", "/news", news, "NewsBridge", preview=lambda: [1])], config=self.config
@@ -563,32 +559,26 @@ name = "Gone"
         self.write(
             self.config.read_text(encoding="utf-8").replace(
                 'home_link = "own"',
-                'home_link = "own"\n\n[site.ko]\nsubtitle = "인프라 운영 트레이닝 게임"\ntags = ["설치 불필요"]',
+                'home_link = "own"\n\n[site.ko]\nsubtitle = "인프라 운영 트레이닝 게임"',
             )
-            + '\n[ko]\ntitle = "사이트 목록"\npoints = ["무료"]\n'
+            + '\n[ko]\ntitle = "사이트 목록"\n'
         )
         status, headers, page = call(self.portal, "/", HTTP_COOKIE="lang=ko")
         self.assertIn('<html lang="ko">', page)
-        self.assertIn('<h1><span class="w">사이트 목록</span></h1>', page)
-        self.assertIn("<li>무료</li>", page)
+        self.assertIn("<h1>사이트 목록</h1>", page)
         self.assertIn("小さなサイトの入口です。", page)  # a text without a translation stays Japanese
         self.assertIn('<p class="desc">인프라 운영 트레이닝 게임</p>', page)  # no description: the subtitle
-        self.assertIn("<li>설치 불필요</li>", page)
         self.assertIn("CoreLab 열기", page)
         self.assertIn('<li><a href="/changes">릴리스 노트</a></li>', page)  # the way to the release notes, below
         self.assertIn('<a href="?lang=ko" lang="ko" hreflang="ko" aria-current="true">한국어</a>', page)
         self.assertIn('<a href="?lang=en-GB" lang="en-GB" hreflang="en-GB">English</a>', page)
         self.assertIn("Cookie", headers["Vary"])
-        self.assertIn(
-            '<span class="sub">翻訳して<wbr>読み<wbr>比べる<wbr>ニュース</span>', page
-        )  # no [site.ko] for News: its own
+        self.assertIn("ニュースを", page)  # no [site.ko] for News: its own
         english = call(self.portal, "/", HTTP_ACCEPT_LANGUAGE="en-US,en;q=0.9,ja;q=0.5")[2]
         self.assertIn('<html lang="en-GB">', english)
         self.assertIn("Open CoreLab", english)
         self.assertIn('<li><a href="/changes">Release notes</a></li>', english)
         self.assertIn('<html lang="ja">', call(self.portal, "/", HTTP_COOKIE="lang=ja", HTTP_ACCEPT_LANGUAGE="ko")[2])
-        self.write(self.config.read_text(encoding="utf-8") + '\n[en-GB]\npoints = "Free"\n')
-        self.assertIn("[en-GB] の points は文字列の並び", call(self.portal, "/")[2])
 
     def test_the_browsers_languages_decide_until_the_visitor_chooses(self):
         from homepage import i18n
@@ -636,7 +626,7 @@ name = "Gone"
             call(self.portal, "/", HTTP_COOKIE="lang=en-GB")[2],
         )
         korean = call(self.portal, "/", HTTP_COOKIE="lang=ko")[2]
-        self.assertIn(">첫날 당번</a>", korean)
+        self.assertIn(">첫날 당번</span></a>", korean)
         self.assertIn('<p class="now-head">すぐ<wbr>遊べる<wbr>ミッション<span>업데이트 ', korean)
         self.write(
             self.config.read_text(encoding="utf-8") + '\n[[site]]\nmount = "/memo"\nfolder = "Memo"\nname = "Memo"\n'
@@ -654,9 +644,9 @@ name = "Gone"
             self.assertIn(f'<span class="words">{words}</span>', page)
         # the script that applies and saves the choice (localStorage "theme", as News Site and CoreLab) runs
         # in <head>, before the page is painted, and the CSP allows exactly it
-        self.assertLess(page.index(f"<script>{homepage.THEME_SCRIPT}</script>"), page.index("<body>"))
+        self.assertLess(page.index(f"<script>{homepage.THEME_SCRIPT}</script>"), page.index("<body"))
         self.assertIn('localStorage.getItem("theme")', homepage.THEME_SCRIPT)
-        self.assertIn(f"script-src {homepage.THEME_HASH};", headers["Content-Security-Policy"])
+        self.assertIn(f"script-src 'self' {homepage.THEME_HASH};", headers["Content-Security-Policy"])
         korean = call(self.portal, "/", HTTP_COOKIE="lang=ko")[2]
         self.assertIn('title="다크 모드: 자동 → 끔 → 켬"', korean)
         self.assertIn('<span class="words">다크 모드 켬</span>', korean)
@@ -791,27 +781,26 @@ public = false
     def test_a_cards_shortcuts_in_the_visitors_language(self):
         self.search_and_links()
         page = call(self.portal, "/")[2]
-        more = '<a class="more" href="/news/{}">{}<span aria-hidden="true">›</span></a>'
-        # With a preview, the shortcuts are "›" links beside the open button
+        row = '<li><a href="{}"><span>{}</span></a></li>'
+        # With something of its own to show now, the shortcuts are one line of links under the search box
+        links = '<nav class="links" aria-label="NewsBridge: よく使うページ"><ul>'
         self.assertIn(
-            '<a class="open" href="/news/">NewsBridge を開く</a>'
-            + more.format("digest", "今日のまとめ")
-            + more.format("stories", "読み比べ一覧"),
+            links + row.format("/news/digest", "今日の<wbr>まとめ") + row.format("/news/stories", "読み<wbr>比べ一覧"),
             page,
         )
         korean = call(self.portal, "/", HTTP_COOKIE="lang=ko")[2]
-        self.assertIn(more.format("digest", "오늘의 요약"), korean)
-        self.assertIn(more.format("stories", "목록"), korean)
-        self.assertIn(more.format("digest", "今日のまとめ"), call(self.portal, "/", HTTP_COOKIE="lang=en-GB")[2])
-        # Without one, they fill the preview's screen as tiles, with their addresses
+        self.assertIn(row.format("/news/digest", "오늘의 요약"), korean)
+        self.assertIn(row.format("/news/stories", "목록"), korean)
+        self.assertIn("/news/digest", call(self.portal, "/", HTTP_COOKIE="lang=en-GB")[2])
+        # Without, they are the bay's rows
         self.write(
             self.config.read_text(encoding="utf-8").replace(
                 'app = "news"', 'mount = "/memo"\nfolder = "Memo"\nname = "Memo"'
             )
         )
         page = call(self.portal, "/")[2]
-        self.assertIn('<nav class="links" aria-label="Memo: よく使うページ"><ul>', page)
-        self.assertIn('<li><a href="/memo/digest"><b>今日のまとめ</b><code>/memo/digest</code></a></li>', page)
+        self.assertIn('<nav class="now links-now" aria-label="Memo: よく使うページ"><ul>', page)
+        self.assertIn(row.format("/memo/digest", "今日の<wbr>まとめ"), page)
 
     def notes(self, entries) -> None:
         """CoreLab's changes.json in the test's folder site, and its GitHub remote."""
@@ -872,13 +861,13 @@ public = false
         self.notes([{"day": f"2099-01-0{n}", "kind": "fix", "ja": f"直した {n}。"} for n in range(9, 0, -1)])
         page = call(self.portal, "/")[2]
         log = page[page.index('<aside class="log"') : page.index("</aside>")]
-        # CoreLab's lines are newer than all of the portal's own, yet the portal keeps its share (its own lines
-        # also say whose they are); with only two sources the rest of the box is CoreLab's again
+        # CoreLab's lines are newer than all of the portal's own, yet the portal keeps its share; with only two
+        # sources the rest is CoreLab's again
         self.assertEqual(log.count('<a href="/changes?site=/">'), homepage.CHANGES_PER_SITE)
         self.assertEqual(log.count('<a href="/infra/">CoreLab</a>'), homepage.CHANGES_SHOWN - homepage.CHANGES_PER_SITE)
-        self.assertLess(log.index("2099-01-09"), log.index("2099-01-06"))  # still newest first
+        self.assertLess(log.index("2099-01-09"), log.index("2099-01-07"))  # still newest first
 
-    def test_each_site_shows_its_newest_change_and_the_way_to_all_of_them(self):
+    def test_the_index_ends_with_what_changed_lately(self):
         self.notes(
             [
                 {"day": "2099-01-02", "kind": "new", "ja": "新しいミッション。", "ko": "새 미션."},
@@ -886,12 +875,10 @@ public = false
             ]
         )
         page = call(self.portal, "/")[2]
-        section = page[page.index('id="infra"') :]
-        section = section[: section.index("</section>")]
-        self.assertIn('<time datetime="2099-01-02">1月2日</time>', section)
-        self.assertIn("新しい<wbr>ミッション。", section)
-        self.assertNotIn("古い", section)
-        self.assertIn('<a href="/changes?site=/infra">CoreLab のリリースノート', section)
+        log = page[page.index('<aside class="log"') : page.index("</aside>")]
+        self.assertIn('<time datetime="2099-01-02">1月2日</time><a href="/infra/">CoreLab</a>', log)
+        self.assertIn("新しい<wbr>ミッション。", log)
+        self.assertIn('<a href="/changes">', log)
         self.assertIn("새 미션.", call(self.portal, "/", HTTP_COOKIE="lang=ko")[2])
 
     def test_the_page_end_has_the_release_notes_the_feed_and_the_code(self):
@@ -960,63 +947,26 @@ public = false
             ],
         )
 
-    def test_a_sites_section_has_a_headline_facts_and_may_be_the_dark_plate(self):
+    def test_the_name_is_drawn_across_the_page_and_each_site_has_a_look(self):
         self.write(
             self.config.read_text(encoding="utf-8")
-            .replace('title = "サイト一覧"', 'title = "サイト一覧"\nheadline = "読む。学ぶ。"')
-            .replace(
-                'home_link = "own"',
-                'home_link = "own"\nheadline = "障害対応を練習。"\ndark = true\n'
-                'facts = [["25", "ミッション"], ["無料", "インストール不要"]]\n'
-                'search = "/#/ref?q={q}"\n\n[site.en-GB]\nheadline = "Practise."\nfacts = [["25", "missions"]]',
-            )
+            .replace('title = "サイト一覧"', 'title = "サイト一覧"\nheadline = "Hangar"')
+            .replace('home_link = "own"', 'home_link = "own"\nbay = "console"\nsearch = "/#/ref?q={q}"')
         )
         page = call(self.portal, "/")[2]
-        self.assertIn('<h1><span class="w">読む。</span><span class="w">学ぶ。</span></h1>', page)
-        self.assertIn('<a class="brand" href="#top">サイト一覧</a>', page)
-        # the second section stands beside its preview on a computer
-        self.assertIn('<section class="site accent-teal plate side" id="infra" aria-labelledby="infra-name">', page)
-        self.assertIn('<p class="headline">障害対応を<wbr>練習。</p>', page)
-        # the subtitle moves to the screen's bar
-        self.assertIn('<span class="sub">インフラ運用トレーニングゲーム</span>', page)
-        self.assertIn(
-            '<ul class="facts" aria-label="CoreLab: 特徴"><li><b>25</b><span>ミッション</span></li>'
-            "<li><b>無料</b><span>インストール不要</span></li></ul>",
-            page,
-        )
-        self.assertIn('<ul class="tags" aria-label="NewsBridge: 特徴"><li>毎時更新</li></ul>', page)  # no facts: tags
-        # One site with a search box: the opening screen's box searches it, no menu
+        self.assertIn('<h1 class="wordmark"><span class="words">Hangar</span><svg ', page)
+        self.assertIn(">HANGAR</text></svg></h1>", page)
+        self.assertIn('<a class="brand" href="#top">Hangar</a>', page)
+        self.assertIn('<section class="bay paper" id="news" aria-labelledby="news-name">', page)
+        self.assertIn('<section class="bay console" id="infra" aria-labelledby="infra-name">', page)
         self.assertIn(
             '<input type="hidden" name="site" value="/infra"><input type="search" name="q" placeholder="CoreLab の中を検索"',
             page,
         )
-        self.assertNotIn("<select", page)
-        english = call(self.portal, "/", HTTP_COOKIE="lang=en-GB")[2]
-        self.assertIn('<p class="headline">Practise.</p>', english)
-        self.assertEqual(
-            homepage._words("Read. Learn. Look it up."),
-            '<span class="w">Read.</span> <span class="w">Learn.</span> <span class="w">Look it up.</span>',
-        )
-        self.assertIn("<li><b>25</b><span>missions</span></li></ul>", english)
-        # Two: a menu of the sites
-        self.write(self.config.read_text(encoding="utf-8").replace('app = "news"', 'app = "news"\nsearch = "/?q={q}"'))
-        page = call(self.portal, "/")[2]
-        self.assertIn(
-            '<select name="site" aria-label="検索するサイト"><option value="/news">NewsBridge</option>'
-            '<option value="/infra">CoreLab</option></select><input type="search" name="q" placeholder="サイトを選んで検索"',
-            page,
-        )
-        for wrong in (
-            'facts = [["25"]]',
-            'facts = "25"',
-            'facts = [["1", "a"], ["2", "b"], ["3", "c"], ["4", "d"], ["5", "e"]]',
-        ):
-            self.write(f'[[site]]\nmount = "/infra"\nfolder = "Infra Game"\nname = "CoreLab"\n{wrong}\n')
-            self.assertIn("facts は [[", call(self.portal, "/")[2], wrong)
-        self.write('[[site]]\nmount = "/infra"\nfolder = "Infra Game"\nname = "CoreLab"\ndark = "yes"\n')
-        self.assertIn("dark は true か false です。", call(self.portal, "/")[2])
-        self.write('[[site]]\nmount = "/infra"\nfolder = "Infra Game"\nname = "CoreLab"\n[site.ko]\nfacts = [["1"]]\n')
-        self.assertIn("[ko] の facts は [[", call(self.portal, "/")[2])
+        self.write(self.config.read_text(encoding="utf-8").replace('"Hangar"', '"読む場所"'))
+        self.assertIn("<h1>読む場所</h1>", call(self.portal, "/")[2])  # not in the stencil's letters: big type
+        self.write('[[site]]\nmount = "/infra"\nfolder = "Infra Game"\nname = "CoreLab"\nbay = "neon"\n')
+        self.assertIn("bay は plain / paper / console / arena / label のどれかです。", call(self.portal, "/")[2])
 
     def test_mistakes_in_search_and_shortcuts_are_explained_to_the_owner(self):
         self.search_and_links(links_ko='["하나"]')
