@@ -161,7 +161,7 @@ links = ["排行榜", "特務", "更新說明", "電競", "工具"]
 mount = "/y2"
 python = "../y2-converter"
 entry = "y2conv.hosting:site" # 名前と副題は Y2 Converter 側が返す
-description = "YouTube を MP3 か MP4 に。変換は PC アプリで行います。自分の動画か、許可された動画だけに使ってください。"
+description = "手元の動画や音声を、ブラウザの中だけで MP3・WAV・MP4 に変換します。YouTube のリンクは PC アプリで変換します。"
 bay = "label"
 home_link = "own"
 search = "/?url={q}" # 欄に貼ったリンクを開いてすぐ読み込む
@@ -169,19 +169,19 @@ search_hint = "YouTube のリンクを貼る"
 links = [["使いみちから形式を選ぶ", "/survey"], ["リリースノート", "/changes"]]
 
 [site.ko]
-subtitle = "YouTube를 MP3·MP4로"
-description = "YouTube를 MP3나 MP4로. 변환은 PC 앱에서 합니다. 본인의 동영상이나 허락받은 동영상에만 사용해 주세요."
+subtitle = "동영상과 음성을 MP3·WAV·MP4로"
+description = "내 동영상과 음성을 브라우저 안에서만 MP3·WAV·MP4로 변환합니다. YouTube 링크는 PC 앱에서 변환합니다."
 search_hint = "YouTube 링크 붙여 넣기"
 links = ["용도로 형식 고르기", "릴리스 노트"]
 
 [site.en-GB]
-subtitle = "YouTube to MP3 and MP4"
-description = "YouTube to MP3 or MP4, converted by the PC app. Use it only for your own videos or ones you have permission to download."
+subtitle = "Video and audio to MP3, WAV and MP4"
+description = "Convert your own video and audio to MP3, WAV or MP4 without leaving the browser. The PC app converts YouTube links."
 search_hint = "Paste a YouTube link"
 links = ["Pick a format by what it is for", "Release notes"]
 
 [site.zh-TW]
-subtitle = "YouTube 轉 MP3、MP4"
-description = "把 YouTube 轉成 MP3 或 MP4。由 PC 應用程式轉檔。請只用於自己的影片或已獲許可的影片。"
+subtitle = "把影片與音訊轉成 MP3、WAV、MP4"
+description = "自己的影片與音訊，直接在瀏覽器裡轉成 MP3、WAV、MP4。YouTube 連結則由 PC 應用程式轉檔。"
 search_hint = "貼上 YouTube 連結"
 links = ["依用途選格式", "版本資訊"]

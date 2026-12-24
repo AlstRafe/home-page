@@ -27,7 +27,7 @@ const SHOTS = [
     async (page) => {
       await page.fill("#url", "https://www.youtube.com/watch?v=aaaaaaaaaaa");
       await page.press("#url", "Enter");
-      await page.waitForSelector("#thumb:not([hidden])");
+      await page.waitForSelector("#art:not([hidden])");
       await page.locator("#url").blur();
     },
   ],
@@ -46,11 +46,15 @@ const SHOTS = [
     "news",
     "/news/",
     async (page) => {
-      await page.evaluate(() => {
-        // the first day of the article list, with its pictures
-        const day = document.querySelector(".day-sep");
-        if (day) scrollTo(0, day.getBoundingClientRect().top + scrollY - 72);
-      });
+      // the front page's pictures (loading="lazy") are in before the picture is taken
+      await page.waitForFunction(
+        () =>
+          [...document.images].every(
+            (image) => image.getBoundingClientRect().top > innerHeight || (image.complete && image.naturalWidth),
+          ),
+        null,
+        { timeout: 15000 },
+      );
     },
   ],
 ];

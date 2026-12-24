@@ -164,7 +164,7 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 | NewsBridge   | 新聞の一面。白地に黒、赤 1 色、見出しは明朝    | Semafor、日経、Ground News     | 一面の記事と、だれがいつ報じたか     | `paper`             |
 | CoreLab      | 当番の端末。黒に橙の警報                       | SadServers、iximiuz、KodeKloud | 鳴っている障害と、そのまま打てる端末 | `console`           |
 | VAL Tracker  | 試合の中継。紺に赤、エージェントの絵           | Blitz、VLR.gg、OP.GG           | Riot ID の検索と、いま強い構成       | `arena`             |
-| Y2 Converter | テープのラベル。黄に黒                         | cobalt、teenage engineering    | リンク欄と形式                       | `label`             |
+| Y2 Converter | テープのラベル。黄に黒                         | cobalt、teenage engineering    | ファイルを入れる所と、使いみち       | `label`             |
 | 診断         | 方眼紙に紺のインク                             | 16Personalities、Truity        | 結論、目標の線、7 日間の課題         | -                   |
 
 どのサイトでも守ること:
