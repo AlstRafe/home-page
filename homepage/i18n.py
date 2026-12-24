@@ -168,6 +168,17 @@ TEXTS = {
         "zh-TW": "目前還沒有內容。",
     },
     "種類で絞り込む": {"ko": "종류별로 보기", "en-GB": "Show one kind", "zh-TW": "依類型篩選"},
+    "いちばん新しい変更へ": {
+        "ko": "가장 최근 변경 사항으로",
+        "en-GB": "Back to the newest changes",
+        "zh-TW": "回到最新的更動",
+    },
+    "これより前の変更（{n} 件）": {
+        "ko": "이전 변경 사항({n}건)",
+        "en-GB": "Earlier changes ({n})",
+        "zh-TW": "更早的更動（{n} 筆）",
+    },
+    "前後の変更": {"ko": "이전·이후 변경 사항", "en-GB": "Newer and older changes", "zh-TW": "前後的更動"},
     "この条件の変更はありません。": {
         "ko": "이 조건에 맞는 변경 사항이 없습니다.",
         "en-GB": "No changes match.",

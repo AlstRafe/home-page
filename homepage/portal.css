@@ -1166,8 +1166,13 @@ button.open {
    scrolling back up plays them backwards; nothing moves by itself except the opening's entrance, once. */
 /* Release notes (/changes, homepage/notes.py): the name, a line on what it is, the sites to pick from, then one
    block per day. On a computer the day stays beside its lines while they pass. */
+.log-all a,
+.notes-feed a {
+  display: inline-block;
+  padding: 0.6rem 0;
+}
 .log-all {
-  margin: 0.75rem 0 0;
+  margin: 0.25rem 0 0;
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -1246,7 +1251,20 @@ button.open {
 .notes-kinds .n {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
+}
+/* Older days are on pages of their own (?before=) */
+.notes-turn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.notes-turn a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
 }
 .notes-feed {
   margin: 1rem 0 0;
@@ -1829,6 +1847,13 @@ button.open {
   .hero .log li:nth-child(n + 4) {
     display: none;
   }
+  /* The whole line is on /changes: here two rows each, so that the first site is not a screen further down */
+  .hero .log li p {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -2160,6 +2185,71 @@ button.open {
   max-width: 40rem;
   margin: 0 0 1rem;
   color: var(--soft);
+}
+/* サイトごとの違い: 1 つの傾向に、全体と各サイトの棒を同じ目盛りで並べる（中央から左右へ） */
+.survey-leans {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 2rem 3rem;
+  margin-top: 1rem;
+}
+.survey-lean .ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 0.35rem;
+  font-weight: 700;
+}
+.survey-lean .ends span:last-child {
+  text-align: right;
+}
+.survey-lean ul {
+  display: block;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.survey-lean li {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) 2rem;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 1.9rem;
+  color: var(--soft);
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.survey-lean .whole {
+  color: var(--ink);
+  font-weight: 700;
+}
+.survey-lean .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.survey-lean .track {
+  position: relative;
+  align-self: stretch;
+  background: linear-gradient(var(--line), var(--line)) 50% 0 / 1px 100% no-repeat;
+}
+.survey-lean .track::before {
+  position: absolute;
+  top: calc(50% - 0.2rem);
+  left: 50%;
+  width: max(2px, var(--long));
+  height: 0.4rem;
+  background: var(--soft);
+  content: "";
+}
+.survey-lean .track.left::before {
+  right: 50%;
+  left: auto;
+}
+.survey-lean .whole .track::before {
+  top: calc(50% - 0.35rem);
+  height: 0.7rem;
+  background: var(--link);
 }
 .survey-tops {
   display: grid;

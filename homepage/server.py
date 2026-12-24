@@ -53,6 +53,7 @@ from homepage import (
     pages,
     push,
     split,
+    status,
 )
 from homepage import owner as owner_history
 from homepage.owner import Owner, without_cookie
@@ -459,6 +460,19 @@ def _factory(target: str):
     return getattr(importlib.import_module(module_name), name)
 
 
+def site_heads(entries: list, base: Path) -> dict[str, str]:
+    """The commit checked out for each Python site (its mount -> commit, "" when it is no git clone)."""
+    return {
+        str(entry.get("mount", "")): status.git_head((base / str(entry.get("python", ""))).resolve())[0]
+        for entry in entries
+    }
+
+
+def moved(entries: list, base: Path, heads: dict[str, str]) -> list[str]:
+    """The sites whose checked-out commit is no longer the one in ``heads``."""
+    return sorted(mount for mount, head in site_heads(entries, base).items() if head != heads[mount])
+
+
 def _version(app: App) -> str:
     try:
         return str(app.version() or "") if app.version else ""
@@ -634,7 +648,13 @@ def main(argv: list[str] | None = None) -> int:
         for entry in settings.python_sites
         if (str(entry.get("mount", "")) == only if only else str(entry.get("mount", "")) not in separate)
     ]
+    # Read before the sites are imported: a deploy that lands while they are (one push of several repositories
+    # restarts this process for the first while update.sh is still at the next) leaves some modules old and
+    # some new, and a version read only afterwards would call that mix the newest one.
+    heads = site_heads(local, config.parent)
     apps, notes = load_python_sites(local, config.parent, host)
+    mixed = moved(local, config.parent, heads)
+    missing = [entry for entry in local if str(entry.get("mount", "")) not in {app.mount for app in apps}]
     secret = split.key() if only or separate else ""
     if only:
         for app in apps:
@@ -659,6 +679,11 @@ def main(argv: list[str] | None = None) -> int:
         stamp = settings_stamp(config)
         if not (args.port or args.local) and stamp is not None and stamp != started["settings"]:
             return "sites.toml のサーバー設定か Python サイトの指定が変わりました"
+        if mixed:
+            return f"読み込みの途中で {'・'.join(mixed)} が更新されました"
+        again = moved(missing, config.parent, heads)  # a site that did not load: another try with its next commit
+        if again:
+            return f"読み込めなかった {'・'.join(again)} が更新されました"
         for app in apps:
             now = _version(app)
             if now and now != started[app.mount]:
@@ -669,7 +694,13 @@ def main(argv: list[str] | None = None) -> int:
 
     portal.restart_pending = lambda: changed() is not None
 
+    last = [started["code"]]
+
     def reason(rounds: int) -> str | None:
+        code = code_stamp()
+        if code != started["code"] and code != last[0]:
+            last[0] = code  # files are still being written: restart once a round has seen them unchanged
+            return None
         why = changed()
         if why:
             return why

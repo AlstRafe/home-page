@@ -762,7 +762,7 @@ public = false
     def test_a_cards_search_box_goes_on_to_the_sites_own_search(self):
         self.search_and_links()
         status, headers, page = call(self.portal, "/")
-        self.assertIn('<form class="find" action="/search" method="get" role="search">', page)
+        self.assertIn('<form class="find" action="/search" method="get" role="search" aria-label="', page)
         self.assertIn('<input type="hidden" name="site" value="/news">', page)
         self.assertIn('placeholder="記事を検索"', page)
         self.assertIn('placeholder="CoreLab の中を検索"', page)  # no hint: the site's name
@@ -927,6 +927,25 @@ public = false
         self.assertNotIn("CoreLab: 新機能", call(self.portal, "/changes.atom?site=/infra&kind=fix")[2])
         self.assertIn("この条件の変更はありません。", call(self.portal, "/changes?site=/infra&kind=better")[2])
         self.assertIn("足しました。", call(self.portal, "/changes?site=/infra&kind=nonsense")[2])  # unknown: all
+
+    def test_the_release_notes_come_in_pages_of_whole_days(self):
+        days = [f"2099-01-{day:02}" for day in range(28, 0, -1)]
+        self.notes([{"day": day, "kind": kind, "ja": f"{day}{kind}"} for day in days for kind in ("new", "fix")])
+        first = call(self.portal, "/changes?site=/infra")[2]
+        self.assertIn("2099-01-16fix", first)  # 13 days of 2 lines: 25 lines or a little more
+        self.assertNotIn("2099-01-15new", first)
+        self.assertIn('href="/changes?site=/infra&amp;before=2099-01-16">これより前の変更（30 件）</a>', first)
+        self.assertNotIn("いちばん新しい変更へ", first)
+        self.assertIn('すべて<span class="n">56</span>', first)
+        last = call(self.portal, "/changes?site=/infra&before=2099-01-03")[2]
+        self.assertIn("2099-01-02new", last)
+        self.assertNotIn("2099-01-03", last.partition('class="notes-days"')[2])
+        self.assertIn('<a href="/changes?site=/infra">いちばん新しい変更へ</a>', last)
+        self.assertNotIn("これより前の変更", last)
+        self.assertIn("2099-01-28new", call(self.portal, "/changes?site=/infra&before=x")[2])  # no day: the first page
+        for page in ("/changes.atom?site=/infra",):  # what the feed links to is on the first page
+            for day in set(re.findall(r"#d(2099-01-\d\d)", call(self.portal, page)[2])):
+                self.assertIn(f'id="d{day}"', first)
 
     def test_this_repositorys_release_notes_are_well_formed(self):
         from homepage import changes

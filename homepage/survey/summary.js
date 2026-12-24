@@ -29,11 +29,20 @@
       "沒有明顯偏向哪一邊，會依情況調整。",
     ],
     differ: [
-      "{a}では「{x}」、{b}では「{y}」と、場面で変わります。",
+      "{a} では「{x}」、{b} では「{y}」と、場面で変わります。",
       "{a}에서는 ‘{x}’, {b}에서는 ‘{y}’로 상황에 따라 달라집니다.",
       "It changes with the setting: {x} on {a}, {y} on {b}.",
       "會依場合改變：在 {a} 是「{x}」，在 {b} 則是「{y}」。",
     ],
+    each: ["サイトごとの違い", "사이트별 차이", "Where the sites differ", "各網站的差異"],
+    order: [
+      "サイトによる差が大きい順です。棒が長いほど、その側に寄っています。",
+      "사이트별 차이가 큰 순서입니다. 막대가 길수록 그쪽으로 치우친 것입니다.",
+      "Biggest differences between sites first. The longer the bar, the stronger the lean.",
+      "依網站間的差異由大到小排列。橫條越長，表示越偏向那一邊。",
+    ],
+    whole: ["全体", "전체", "Overall", "整體"],
+    middle: ["どちらとも言えない", "어느 쪽도 아님", "In between", "介於兩者之間"],
     gaps: ["補うとよいところ", "보완하면 좋은 점", "Worth working on", "可以加強的地方"],
     next: ["次にすること", "다음에 할 일", "What to do next", "接下來可以做的事"],
     more: [
@@ -120,6 +129,28 @@
       .filter((lean) => lean.from.length);
   }
   const end = (id, n) => pick(LEANS[id][n < 0 ? 0 : 1], lang);
+  const spread = ({ from }) => Math.max(...from.map((f) => f.n)) - Math.min(...from.map((f) => f.n));
+
+  /** 1 つの傾向を、全体と各サイトで 1 本ずつ、同じ目盛りに並べる。棒は中央からどちらかの端へ伸びる。 */
+  function compare({ id, n, from }) {
+    const el = make("div", "survey-lean");
+    const ends = make("p", "ends");
+    ends.append(...LEANS[id].map((side) => make("span", "", pick(side, lang))));
+    const list = make("ul");
+    for (const [name, value, kind] of [[w("whole"), n, "whole"], ...from.map((f) => [f.name, f.n, ""])]) {
+      const li = make("li", kind);
+      const track = make("span", value < 0 ? "track left" : "track");
+      track.style.setProperty("--long", `${Math.min(100, Math.abs(value)) / 2}%`);
+      track.setAttribute("role", "img");
+      track.setAttribute("aria-label", Math.abs(value) < 15 ? w("middle") : `${end(id, value)} ${Math.abs(value)}`);
+      const number = make("span", "n", String(Math.abs(value)));
+      number.setAttribute("aria-hidden", "true");
+      li.append(make("span", "who", String(name)), track, number);
+      list.append(li);
+    }
+    el.append(ends, list);
+    return el;
+  }
 
   function drawTotal(results) {
     const known = [{ site: "/", name: w("home"), href: "" }, ...rows];
@@ -158,12 +189,21 @@
     const left = rows.filter((row) => !results[row.site]).length;
     if (left) says.push(w("more", { n: left }));
     const all = part(total, w("all"), ...says.slice(0, 4).map((text) => make("p", "sv-body", text)));
-    all.append(...leans.map((l) => Survey.leanRow(l.id, l.n, lang)));
+    if (answered.length < 2) all.append(...leans.map((l) => Survey.leanRow(l.id, l.n, lang)));
     all.append(make("p", "sv-hint", w("from", { names: join(answered.map((a) => a.name)) })));
+    if (answered.length > 1 && leans.length) {
+      const grid = make("div", "survey-leans");
+      grid.append(...[...leans].sort((a, b) => spread(b) - spread(a)).map(compare));
+      part(total, w("each"), make("p", "sv-hint", w("order")), grid);
+    }
+    const side = (id, n) => (Math.abs(n) < 15 ? w("middle") : `${end(id, n)} ${Math.abs(n)}`);
     lines.push(
       w("all"),
       ...says,
-      ...leans.map((l) => `- ${pick(LEANS[l.id][0], lang)} / ${pick(LEANS[l.id][1], lang)}: ${l.n}`),
+      ...leans.map((l) => {
+        const each = l.from.length > 1 ? ` (${l.from.map((f) => `${f.name}: ${side(l.id, f.n)}`).join(", ")})` : "";
+        return `- ${LEANS[l.id].map((name) => pick(name, lang)).join(" / ")}: ${side(l.id, l.n)}${each}`;
+      }),
     );
 
     lines.push("", ...answered.map((a) => `- ${a.name}: ${pick(a.result.type.name, lang)}`));

@@ -106,6 +106,49 @@ entry = "nothing:site"
         (package / "__init__.py").write_text(FACTORY + "\n# changed\n", encoding="utf-8")
         self.assertNotEqual(server.code_stamp(package), before)
 
+    def reasons(self, change, rounds: int = 2) -> list:
+        """What a started server says about restarting, one round after another (``change()`` runs first)."""
+        said = []
+
+        def serve(app, hosts, port, supervised, reason):
+            change()
+            said.extend(reason(number) for number in range(1, rounds + 1))
+            return 0
+
+        with (
+            mock.patch.object(server, "serve", serve),
+            mock.patch.object(server.push, "watch"),
+            mock.patch.object(server, "code_stamp", lambda: tuple(self.code)),
+        ):
+            self.assertEqual(server.main(["--config", str(self.config)]), 0)
+        return said
+
+    def test_a_deploy_that_lands_while_a_site_is_loading_restarts_the_server(self):
+        # 2026-12-24: VAL Tracker ran with its new pages and its old translations until the next deploy
+        self.code = ["a"]
+        git = self.tmp / "Shop" / ".git"
+        git.mkdir()
+        head = git / "HEAD"
+        head.write_text("1" * 40, encoding="utf-8")
+        self.assertEqual(self.reasons(lambda: None), [None, None])
+        sys.modules.pop("shopsite")
+        module = self.tmp / "Shop" / "shopsite" / "__init__.py"
+        module.write_text(
+            FACTORY + f"\n__import__('pathlib').Path({str(head)!r}).write_text('2' * 40)\n", encoding="utf-8"
+        )
+        self.assertIn("/shop", self.reasons(lambda: None, 1)[0])
+        # one that did not load is tried again with its next commit
+        module.write_text("raise ImportError('half of it')", encoding="utf-8")
+        sys.modules.pop("shopsite")
+        self.assertEqual(self.reasons(lambda: None), [None, None])
+        self.assertIn("/shop", self.reasons(lambda: head.write_text("3" * 40), 1)[0])
+
+    def test_new_code_restarts_the_server_once_it_is_all_there(self):
+        self.code = ["a"]
+        self.assertEqual(self.reasons(lambda: self.code.append("b"), 3)[0], None)  # still being written
+        self.code = ["a"]
+        self.assertIn("Home Page", self.reasons(lambda: self.code.append("b"), 2)[1])
+
     def test_python_sites_are_loaded_and_the_failures_explained(self):
         host = {"port": 5099, "addresses": ["127.0.0.1"], "names": ["localhost"], "urls": ["http://127.0.0.1:5099/"]}
         apps, notes = server.load_python_sites(server.read_settings(self.config).python_sites, self.tmp, host)
