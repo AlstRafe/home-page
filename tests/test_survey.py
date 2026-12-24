@@ -30,6 +30,13 @@ text(def.title, "title");
 for (const kind of ["groups", "axes", "types", "gaps", "advice"])
   for (const [n, one] of (def[kind] || []).entries())
     for (const key of ["name", "body", "text", "label", "gap"]) if (one[key]) text(one[key], `${kind}[${n}].${key}`);
+const ids = (def.tasks || []).map((t) => t.id);
+if (new Set(ids).size !== ids.length || ids.some((id) => ["again", "review"].includes(id))) problems.push("task ids clash");
+for (const t of def.tasks || []) {
+  text(t.text, t.id + ".text");
+  text(t.pass, t.id + ".pass");
+  if (!(t.min > 0 && t.min <= 30) || typeof t.href !== "string") problems.push(t.id + ": minutes or address");
+}
 for (const q of def.questions) {
   text(q.text, q.id);
   if (new Set(q.options.map((o) => o.id)).size !== q.options.length) problems.push(q.id + ": the same id twice");
@@ -44,6 +51,11 @@ for (let n = 0; n < 2000; n++) {
   seen.add(made.type.name[0]);
   if (made.axes.some((a) => !(a.n >= 0 && a.n <= 100)) || made.leans.some((l) => !(Math.abs(l.n) <= 100))) problems.push("out of range");
   if (!made.next.length) problems.push("nothing to do next");
+  if (def.tasks) {
+    const items = window.Survey.planOf(def, made, [def.tasks[n % def.tasks.length].id]).items;
+    if (items.length !== 7) problems.push("a plan of " + items.length + " days");
+    if (new Set(items.map((i) => i.id)).size !== items.length) problems.push("the same task twice");
+  }
 }
 if (seen.size !== def.types.length) problems.push("types never reached: " + [...seen]);
 console.log(JSON.stringify([...new Set(problems)]));
@@ -69,9 +81,57 @@ def call(portal, path, **environ):
     return seen["status"], seen["headers"], body.decode("utf-8")
 
 
+#: 7 日間の課題: 弱い軸から組む、終えたものは出さない、今日の課題、カレンダー。
+PLAN = r"""
+const fs = require("fs");
+const window = (globalThis.window = {});
+globalThis.document = { documentElement: { lang: "ja" } };
+globalThis.location = { href: "https://sites.example/survey" };
+const kept = {};
+globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v), removeItem: (k) => delete kept[k] };
+(0, eval)(fs.readFileSync(process.argv[1] + "/survey.js", "utf8"));
+const S = window.Survey;
+const t = (s) => [s, s, s, s];
+const task = (id, axis) => ({ id, axis, min: 5, text: t(id + ", 1; 2"), pass: t("p"), href: "/x" });
+const def = {
+  key: "/a", title: t("a"), groups: [{ id: "g", name: t("g"), gaps: true }], self: "/survey",
+  axes: [{ id: "x", group: "g", name: t("x"), gap: t("") }, { id: "y", group: "g", name: t("y"), gap: t("") }],
+  questions: [
+    { id: "q", text: t("q"), options: [{ id: "r", text: t("r"), right: true, add: { x: 1 } }, { id: "w", text: t("w") }] },
+    { id: "p", text: t("p"), options: [{ id: "r", text: t("r"), right: true, add: { y: 1 } }, { id: "w", text: t("w") }] },
+  ],
+  types: [{ axis: "x", name: t("n"), body: t("b") }], advice: [],
+  tasks: ["x1", "x2", "x3", "x4"].map((i) => task(i, "x")).concat(["y1", "y2", "y3"].map((i) => task(i, "y"))),
+};
+const made = S.score(def, { q: ["w"], p: ["r"] });
+const plan = S.planOf(def, made);
+const out = { ids: plan.items.map((i) => i.id), again: S.planOf(def, made, ["x1", "x2"]).items.map((i) => i.id) };
+out.now = S.score(def, { q: ["w"], p: ["r"] }, { x: { n: 100 } }).axes.find((a) => a.id === "x").now;
+localStorage.setItem("survey", JSON.stringify({ "/a": { v: 1, at: 1, answers: {}, result: made, plan } }));
+S.mark("/a", "x1", true);
+out.today = S.todays(S.saved()["/a"]).item.id;
+out.ics = S.calendar(def, plan, 0, "/a");
+console.log(JSON.stringify(out));
+"""
+
+
 class SurveyTests(unittest.TestCase):
     def setUp(self):
         self.portal = homepage.build([], allowed_hosts=lambda host: True)
+
+    @unittest.skipUnless(shutil.which("node"), "node がない")
+    def test_the_seven_days_start_from_the_weakest_area(self):
+        run = subprocess.run(["node", "-e", PLAN, str(FOLDER)], capture_output=True, encoding="utf-8", timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        out = json.loads(run.stdout)
+        self.assertEqual(out["ids"], ["x1", "x2", "y1", "review", "x3", "x4", "again"])
+        self.assertEqual(out["again"][:2], ["x3", "x4"])  # 終えたものより、まだのもの
+        self.assertEqual(out["now"], 40)  # 設問 0 点・記録 100 点を 6:4 で
+        self.assertEqual(out["today"], "x2")
+        self.assertEqual(out["ics"].count("BEGIN:VEVENT"), 7)
+        self.assertIn("SUMMARY:x1\\, 1\\; 2\r\n", out["ics"])
+        self.assertIn("URL:https://sites.example/a/x\r\n", out["ics"])
+        self.assertTrue(all(len(line.encode()) <= 75 for line in out["ics"].split("\r\n")))
 
     def test_the_page_and_its_files(self):
         status, headers, page = call(self.portal, "/survey")

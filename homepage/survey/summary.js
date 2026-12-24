@@ -13,6 +13,23 @@
 
   // [日本語, 한국어, English, 繁體中文]
   const WORDS = {
+    today: ["今日の課題", "오늘의 과제", "Today's tasks", "今天的課題"],
+    week: [
+      "7 日のうち {done} 日分が終わり",
+      "7일 중 {done}일치 완료",
+      "{done} of {all} days done",
+      "{all} 天中已完成 {done} 天",
+    ],
+    late: ["{day} の残り", "{day} 남은 과제", "Left from {day}", "{day} 剩下的"],
+    soon: ["{day} の予定", "{day} 예정", "Set for {day}", "預定於 {day}"],
+    mins: ["{n} 分", "{n}분", "{n} min", "{n} 分鐘"],
+    over: [
+      "この 7 日分はすべて終わりました。結果のページで解き直すと、次の 7 日が組まれます。",
+      "이번 7일치를 모두 마쳤습니다. 결과 페이지에서 다시 풀면 다음 7일이 짜입니다.",
+      "All seven days are done. Retake it on the result page to plan the next seven.",
+      "這 7 天都完成了。到結果頁重新作答，就會排好接下來的 7 天。",
+    ],
+    open: ["開く", "열기", "Open", "開啟"],
     all: ["全体の傾向", "전체 경향", "Across every site", "整體傾向"],
     from: ["{names} の答えから", "{names}의 답에서", "From {names}", "根據 {names} 的回答"],
     home: ["ふだんの使い方", "평소 사용 방식", "How you spend your time", "平常的使用方式"],
@@ -152,6 +169,63 @@
     return el;
   }
 
+  /** 各サイトの計画から、今日することを 1 つずつ。印は各サイトの結果と同じ所に残る。 */
+  function drawToday(results) {
+    const known = [
+      ...rows.map(({ site, name, href }) => ({ site, name, href })),
+      { site: "/", name: w("home"), href: "" },
+    ];
+    const items = [];
+    for (const { site, name, href } of known) {
+      const entry = results[site];
+      if (!entry || !entry.plan || !Array.isArray(entry.plan.items)) continue;
+      const done = entry.plan.items.filter((i) => (entry.plan.done || {})[i.id]).length;
+      const all = entry.plan.items.length;
+      const next = Survey.todays(entry);
+      const li = make("li", next ? "" : "over");
+      const who = make("p", "who", `${name} · ${w("week", { done, all })}`);
+      if (!next) {
+        const see = make("a", "", w("see"));
+        see.href = href || "#survey-own";
+        const more = make("p");
+        more.append(see);
+        li.append(who, make("p", "", w("over")), more);
+        items.push(li);
+        continue;
+      }
+      const { item } = next;
+      const label = make("label", "sv-task");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.addEventListener("change", () => {
+        Survey.mark(site, item.id, true);
+        ownPart();
+        draw();
+      });
+      label.append(box, make("b", "", pick(item.text, lang)));
+      const day = new Date(`${next.day}T00:00:00`).toLocaleDateString(Survey.LANGS[lang], {
+        month: "numeric",
+        day: "numeric",
+        weekday: "short",
+      });
+      const when = [w("mins", { n: item.min })];
+      if (!next.today) when.push(w(next.late ? "late" : "soon", { day }));
+      li.append(who, label, make("p", "", pick(item.pass, lang)));
+      const foot = make("p", "when", when.join(" · "));
+      if (item.href != null) {
+        const go = make("a", "", w("open"));
+        go.href = item.href;
+        foot.append(" ", go);
+      }
+      li.append(foot);
+      items.push(li);
+    }
+    if (!items.length) return null;
+    const list = make("ul", "survey-today");
+    list.append(...items);
+    return list;
+  }
+
   function drawTotal(results) {
     const known = [{ site: "/", name: w("home"), href: "" }, ...rows];
     const answered = known.filter((k) => results[k.site]).map((k) => ({ ...k, result: results[k.site].result }));
@@ -168,6 +242,9 @@
       place.append(section);
       return body;
     };
+
+    const todo = drawToday(results);
+    if (todo) part(total, w("today"), todo);
 
     const leans = leansOf(answered);
     const says = [];
