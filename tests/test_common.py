@@ -95,6 +95,16 @@ class LayerTests(unittest.TestCase):
             )
             self.assertNotIn(b"/_common/", got[2])
 
+    def test_a_missing_page_gets_the_parts_and_a_mark(self):
+        status, headers, body = page(common.Layer(site(status="404 NOT FOUND")), path="/val/nope")
+        text = body.decode()
+        self.assertEqual(status, 404)
+        self.assertIn('<meta name="common-error" content="404">', text)  # not kept in "recently viewed"
+        self.assertEqual(text.count("/_common/common.js"), 1)
+        self.assertIn("script-src 'self' 'sha256-abc'", headers["Content-Security-Policy"])
+        self.assertIn('content="/val/static/og.png"', text)  # no card of a page that is not there
+        self.assertNotIn("common-error", page(common.Layer(site()))[2].decode())
+
     def test_compresses_when_the_browser_takes_it(self):
         big = PAGE.replace("中身", "中身" * 2000)
         _, headers, body = page(common.Layer(site(big)), HTTP_ACCEPT_ENCODING="gzip")
@@ -146,6 +156,18 @@ class CardTests(unittest.TestCase):
         self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(call(layer, target.replace("k=", "k=0"), host=PUBLIC)[0], 404)  # a signature that fails
         self.assertEqual(call(layer, target, host="evil.example")[0], 404)  # another name on the picture
+
+    def test_each_site_has_its_own_face(self):
+        self.assertEqual(
+            [ogcard.face_of(path) for path in ("/news/a/1", "/val/agents", "/survey", "/changes", "/newsy/x", "/")],
+            ["/news", "/val", "/survey", "", "", ""],
+        )
+        drawn = {face: ogcard.render("リリースノート", "NewsBridge", "example.com", face) for face in ogcard.FACES}
+        self.assertEqual(len(set(drawn.values())), len(ogcard.FACES))
+        signature = ogcard.sign("a", "b", "h", "/news")
+        self.assertIsNotNone(ogcard.card("a", "b", "h", signature, "/news"))
+        self.assertIsNone(ogcard.card("a", "b", "h", signature, "/val"))  # the face is signed as well
+        self.assertIsNone(ogcard.card("a", "b", "h", ogcard.sign("a", "b", "h", "/x"), "/x"))
 
     def test_a_site_top_keeps_its_own_picture(self):
         _, _, body = page(common.Layer(site()), path="/val/")

@@ -238,8 +238,8 @@ class Relayed:
         page = (
             f'<!doctype html><html lang="{lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
             f"<title>{title}</title><style>body{{font:16px/1.7 system-ui,sans-serif;max-width:36rem;margin:12vh auto;"
-            f"padding:0 1.5rem;color:#1c1c1e;background:#fbfbfa}}@media(prefers-color-scheme:dark){{body{{color:#ececec;"
-            f"background:#0f0f10}}a{{color:#9ec1ff}}}}</style><h1>{title}</h1><p>{words}</p>"
+            f"padding:0 1.5rem;color:#141614;background:#b9beba}}a{{color:inherit}}@media(prefers-color-scheme:dark){{"
+            f"body{{color:#dfe3df;background:#191c1b}}}}</style><h1>{title}</h1><p>{words}</p>"
             f'<p><a href="{here}">{again}</a> · <a href="/">{home}</a></p></html>'
         ).encode()
         start_response(

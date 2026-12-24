@@ -1,6 +1,13 @@
 // Hangar の設定ページ（/hangar/）とミニウィンドウ（/hangar/mini）。API は homepage/hangar.py。
 (function () {
   "use strict";
+  try {
+    // ダークモードのボタン（どのサイトでも同じ localStorage "theme"）で選んだもの
+    var theme = localStorage.getItem("theme");
+    if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+  } catch (e) {
+    // 選んでいないのと同じ
+  }
   var words = JSON.parse(document.getElementById("hangar-words").textContent);
   var $ = function (id) {
     return document.getElementById(id);

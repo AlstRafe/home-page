@@ -200,7 +200,7 @@ a {
 }
 .pages ul {
   display: flex;
-  gap: clamp(1rem, 0.6rem + 1.4vw, 1.5rem);
+  gap: clamp(0.7rem, 3.6vw, 1.5rem);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -219,6 +219,25 @@ a {
 .pages [aria-current] {
   text-decoration: underline;
   text-decoration-thickness: 3px;
+}
+/* The narrowest phones, and a phone with the largest text: the four links and the bar's tools still fit on their
+   lines (the language is a globe alone, as on the other sites) */
+@media (max-width: 24rem) {
+  .pages ul {
+    gap: 0.65rem;
+    justify-content: space-between;
+  }
+  .pages a {
+    font-size: clamp(0.78rem, 3.9vw, 0.875rem);
+  }
+  .lang summary span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 @media (min-width: 48rem) {
   .pages {
@@ -351,9 +370,15 @@ a {
 .lang a[aria-current]::after {
   content: "✓";
 }
+/* cqi: a page's name keeps its words whole in the narrowest column too (「リリースノート」 on a 320 px phone, or on any
+   phone with the text enlarged, where vw still means the window) */
+.notes-head,
+.app-in {
+  container-type: inline-size;
+}
 h1 {
   margin: 0;
-  font-size: clamp(2.75rem, 1.2rem + 5.5vw, 5.5rem);
+  font-size: clamp(2rem, min(13cqi, max(2.75rem, 1.2rem + 5.5vw)), 5.5rem);
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.035em;
@@ -429,6 +454,7 @@ h1 {
   flex: 1;
   min-width: 0;
   padding: 0 0.85rem;
+  text-overflow: ellipsis;
 }
 .find input::placeholder {
   color: var(--soft);
@@ -941,14 +967,14 @@ button.open {
 }
 .choice input:checked + span,
 .choices > a[aria-current] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--bg);
+  border-color: var(--link);
+  background: var(--link);
+  color: var(--on-link);
 }
 .choice input[type="checkbox"]:checked + span::before {
-  border-color: var(--bg);
-  background: var(--bg);
-  box-shadow: inset 0 0 0 2px var(--ink);
+  border-color: var(--on-link);
+  background: var(--on-link);
+  box-shadow: inset 0 0 0 2px var(--link);
 }
 .choice input:focus-visible + span,
 .choices > a:focus-visible,
@@ -1020,9 +1046,7 @@ button.open {
 }
 .settings-recent a {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 0.2rem 0;
 }
 .settings-recent .common-when,
 .settings-recent .common-empty {
@@ -1296,6 +1320,69 @@ button.open {
     top: calc(var(--nav) + 1.5rem);
     align-self: start;
   }
+}
+
+/* The search over every site (/search, homepage/find.py): the field, then one block per site with what it has */
+.search .notes-head {
+  padding-bottom: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+}
+.search h1 {
+  font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2.4rem);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.find-all {
+  max-width: 40rem;
+}
+.search .find-all,
+.missing .find-all {
+  margin-top: 1.1rem;
+}
+.find-all button {
+  width: auto;
+  padding: 0 1.4rem;
+  font-weight: 700;
+}
+.found .notes-day {
+  padding: 1.5rem 0;
+}
+.found .go {
+  margin-top: 0;
+}
+.found .hits {
+  display: grid;
+  gap: 0;
+  max-width: 48rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hits li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1.25rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.hits a {
+  flex: 1 1 16rem;
+  padding: 0.35rem 0;
+  font-weight: 600;
+  line-height: 1.55;
+  text-decoration: none;
+}
+.hits a:hover {
+  text-decoration: underline;
+}
+.hits small {
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+.found .more {
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
 }
 
 /* Status (/status, homepage/health.py): the overall line, then one block per site with its 90 days as thin bars */
@@ -1667,6 +1754,34 @@ button.open {
   color: var(--soft);
 }
 /* サイトごとの違い: 1 つの傾向に、全体と各サイトの棒を同じ目盛りで並べる（中央から左右へ） */
+/* Today's tasks: one from each site's plan, with its tick, how to tell it is done, and the way there */
+.survey-today {
+  display: grid;
+  gap: 1.5rem;
+}
+.survey-today .who {
+  margin-bottom: 0.5rem;
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+.survey-today li > p:not(.who) {
+  margin: 0.15rem 0 0 2.05rem;
+  line-height: 1.65;
+}
+.survey-today .over p {
+  margin-left: 0;
+}
+.survey-today .when {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+.survey-today a {
+  display: inline-block;
+  padding: 0.35rem 0.25rem;
+  color: var(--link);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
 .survey-leans {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));

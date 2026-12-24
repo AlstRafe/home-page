@@ -51,9 +51,47 @@ TEXTS = {
     "{name} の中を検索": {"ko": "{name}에서 검색", "en-GB": "Search {name}", "zh-TW": "在 {name} 中搜尋"},
     "よく使うページ": {"ko": "자주 쓰는 페이지", "en-GB": "Popular pages", "zh-TW": "常用頁面"},
     "サイトへ移動": {"ko": "사이트로 이동", "en-GB": "Go to a site", "zh-TW": "前往網站"},
-    "検索するサイト": {"ko": "검색할 사이트", "en-GB": "Site to search", "zh-TW": "要搜尋的網站"},
-    "サイトを選んで検索": {"ko": "사이트를 골라 검색", "en-GB": "Pick a site, then search", "zh-TW": "選擇網站後搜尋"},
-    "検索する言葉": {"ko": "검색어", "en-GB": "Search words", "zh-TW": "搜尋字詞"},
+    # 初めての案内（homepage/common/common.js の tour。文は /_common/sites.json で渡す）
+    "言語とダークモード": {
+        "ko": "언어와 다크 모드",
+        "en-GB": "Language and dark mode",
+        "zh-TW": "語言與深色模式",
+    },
+    "右上で日本語・한국어・English・中文と、ダークモードを切り替えられます。選んだものは全サイトで同じです。": {
+        "ko": "오른쪽 위에서 日本語·한국어·English·中文과 다크 모드를 바꿀 수 있습니다. 고른 설정은 모든 사이트에 같이 적용됩니다.",
+        "en-GB": "Switch between 日本語, 한국어, English and 中文, and turn dark mode on or off, at the top right. Your choice applies on every site.",
+        "zh-TW": "在右上角可以切換日本語、한국어、English、中文，以及深色模式。選好的設定在所有網站都相同。",
+    },
+    "虫眼鏡か Ctrl+K で、全サイトの記事・コマンド・ページをまとめて探せます。最近見たものにも戻れます。文字の大きさや通知は設定ページで変えられます。": {
+        "ko": "돋보기나 Ctrl+K로 모든 사이트의 기사, 명령어, 페이지를 한 번에 찾을 수 있습니다. 최근 본 항목으로도 돌아갈 수 있습니다. 글자 크기와 알림은 설정 페이지에서 바꿀 수 있습니다.",
+        "en-GB": "The magnifier, or Ctrl+K, searches the articles, commands and pages of every site at once, and takes you back to what you viewed recently. Text size and notifications are on the settings page.",
+        "zh-TW": "按放大鏡或 Ctrl+K，就能一次搜尋所有網站的文章、指令和頁面，也能回到最近看過的內容。文字大小和通知可以在設定頁面調整。",
+    },
+    # 全サイト横断の検索（homepage/find.py）
+    "全サイトを検索": {"ko": "모든 사이트 검색", "en-GB": "Search all sites", "zh-TW": "搜尋所有網站"},
+    "記事・コマンド・Riot ID など": {
+        "ko": "기사, 명령어, Riot ID 등",
+        "en-GB": "Articles, commands, Riot IDs",
+        "zh-TW": "文章、指令、Riot ID 等",
+    },
+    "「{q}」の検索結果": {
+        "ko": "\u201c{q}\u201d 검색 결과",
+        "en-GB": "Results for \u2018{q}\u2019",
+        "zh-TW": "「{q}」的搜尋結果",
+    },
+    "{site} で開く": {"ko": "{site}에서 열기", "en-GB": "Open in {site}", "zh-TW": "在 {site} 開啟"},
+    "{site} でもっと探す": {"ko": "{site}에서 더 찾기", "en-GB": "More in {site}", "zh-TW": "在 {site} 找更多"},
+    "{site} で検索": {"ko": "{site}에서 검색", "en-GB": "Search {site}", "zh-TW": "在 {site} 搜尋"},
+    "ページ": {"ko": "페이지", "en-GB": "Pages", "zh-TW": "頁面"},
+    "見つかりません": {"ko": "찾지 못했습니다", "en-GB": "Nothing found", "zh-TW": "找不到結果"},
+    "別の言葉か、短い言葉でも試してください。": {
+        "ko": "다른 말이나 더 짧은 말로도 찾아보세요.",
+        "en-GB": "Try another word, or a shorter one.",
+        "zh-TW": "請試試其他字詞或較短的字詞。",
+    },
+    "ほかのサイト": {"ko": "다른 사이트", "en-GB": "Other sites", "zh-TW": "其他網站"},
+    "サイトごとに検索": {"ko": "사이트별로 검색", "en-GB": "Search one site", "zh-TW": "在各網站搜尋"},
+    "入れられるもの": {"ko": "넣을 수 있는 것", "en-GB": "What you can enter", "zh-TW": "可以輸入的內容"},
     "エラー {status}": {"ko": "오류 {status}", "en-GB": "Error {status}", "zh-TW": "錯誤 {status}"},
     "問題が起きました": {"ko": "문제가 생겼습니다", "en-GB": "Something went wrong", "zh-TW": "發生問題"},
     "このページを表示する途中で、サーバー側に問題が起きました。少し待ってから、もう一度開いてください。": {

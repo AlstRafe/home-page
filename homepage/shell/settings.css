@@ -1,24 +1,25 @@
-/* Hangar の設定ページとミニウィンドウ（homepage/hangar.py）。サイトと同じ地の色・文字・青いリンク。 */
+/* Hangar の設定ページとミニウィンドウ（homepage/hangar.py）。色と角は一覧のページ（homepage/portal.css）と同じ。 */
 :root {
-  color-scheme: light dark;
-  --ink: #1c1c1e;
-  --soft: #5f6368;
-  --paper: #fbfbfa;
-  --alt: #f1f1ef;
-  --line: #dcdcd8;
-  --link: #1f5fd1;
-  --ok: #1d7a3a;
-  --warn: #9a6200;
-  --bad: #b3261e;
+  color-scheme: light;
+  --ink: #141614;
+  --soft: #373c39;
+  --paper: #b9beba;
+  --line: #8f9691;
+  --link: #141614;
+  --on-link: #f3f4f2;
+  --ok: #0c4a20;
+  --warn: #5c3a00;
+  --bad: #8c1510;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #ececec;
-    --soft: #a8abb0;
-    --paper: #0f0f10;
-    --alt: #1a1a1c;
-    --line: #2e2e31;
-    --link: #8fb6ff;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ink: #dfe3df;
+    --soft: #a9b0ab;
+    --paper: #191c1b;
+    --line: #434a46;
+    --link: #b7c2bb;
+    --on-link: #191c1b;
     --ok: #6fd08c;
     --warn: #f0b25a;
     --bad: #ff8a80;
@@ -26,9 +27,19 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --ink: #dfe3df;
+  --soft: #a9b0ab;
+  --paper: #191c1b;
+  --line: #434a46;
+  --link: #b7c2bb;
+  --on-link: #191c1b;
+  --ok: #6fd08c;
+  --warn: #f0b25a;
+  --bad: #ff8a80;
 }
 body {
   margin: 0;
+  accent-color: var(--link);
   background: var(--paper);
   color: var(--ink);
   font:
@@ -58,8 +69,10 @@ a,
 }
 h1 {
   margin: 2rem 0 1rem;
-  font-size: 1.9rem;
-  line-height: 1.3;
+  font-size: 2.2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 section {
   padding: 1.25rem 0;
@@ -119,10 +132,11 @@ p {
   display: inline-block;
   padding: 0.45rem 0.9rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--link);
-  color: var(--paper);
+  color: var(--on-link);
   font: inherit;
+  font-weight: 700;
   text-decoration: none;
   cursor: pointer;
 }

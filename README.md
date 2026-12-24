@@ -12,7 +12,8 @@ sites.toml            サーバー設定（[server]）と、一覧に並べる�
 launcher.py           起動役: 仮想環境の準備、ログオン時の自動起動、サーバーの見張りと再起動
 start.bat             launcher.py をダブルクリックで動かす
 homepage/server.py    サーバー本体（waitress）: 待ち受け、ホスト名の確認、テスト公開の https/noindex、自動再起動
-homepage/__init__.py  ポータル（WSGI）: 振り分け、sites.toml、一覧ページ、区画の検索（/search）、/version.json、/portal.webmanifest
+homepage/__init__.py  ポータル（WSGI）: 振り分け、sites.toml、一覧ページ、区画の検索（/search?site=…）、/version.json、/portal.webmanifest
+homepage/find.py      全サイトの検索（/search?q=…、Ctrl+K の中身 /_common/find.json、404 の欄）
 homepage/static.py    フォルダのサイトの配信（ETag・gzip・?v= の版・戻るリンク・og:image の補完）
 homepage/pages.py     ポータル自身の小さなページ（404・持ち主のログイン）と、ダーク/ライト（THEME_SCRIPT。localStorage "theme" は全サイト共通）
 homepage/web.py       答え方の共通部品（セキュリティヘッダ、転送、アドレス、パッケージのファイル）
@@ -81,10 +82,11 @@ name = "Memo"
 - 「← サイト一覧」へ戻るリンクは、サイトが自前で持っていなければポータルが各 HTML の左下に自動で付ける（自前で持つなら `home_link = "own"`）
 - HTML の `og:image`・`og:url` は相対で書いてよい（`content="og.png"`）。リンクのプレビューには完全なアドレスが要るので、ポータルが訪問者の使ったアドレスで補う（CoreLab の og.png）
 - `search = "/search?q={q}"` で区画の画面の見本に検索欄が付く（ページ最初の検索欄からも選べる）。入れた言葉を `{q}` に入れて、サイト内のそのアドレスへ送る（ポータルの `/search?site=/val&q=…` が転送するので、CoreLab の `/#/ref?q={q}` のような `#` の中も可）。薄い文字は `search_hint`
+- `find = "find.json"` で、そのフォルダの一覧（題名・道・ひとこと・ほかの言葉、4 言語）を全サイトの検索に出す。`takes = '正規表現'` は、その形の言葉（Riot ID、YouTube のリンク）をそのサイトがそのまま受け取る印（検索の先頭に出る）。形は homepage/find.py
 - `links = [["ランキング", "/leaderboard"], ...]` で区画に「よく使うページ」が並ぶ（中身があれば検索欄の下に、なければ区画の行として）。ほかの言語は `[site.ko]` などに `links = ["리더보드", ...]`（文だけを同じ順に）
 - `public = false` でテスト公開（Funnel）の名前からは隠す。このPC・LAN からは見えるので、公開前の確認に使える
 - 書き間違いや読み込めなかったサイトは、このPCから一覧を開いたときだけページ下の「このPCの持ち主向け」欄に理由が出る
-- Python の Web アプリは `python = "フォルダ"` と `entry = "モジュール:関数"` で足す。関数は `site(mount=..., host={...})` で `{"app": WSGIアプリ, "name", "subtitle", "preview", "disallow", "legacy", "version"}` を返す（homepage/server.py の説明、News Site の newsreader/hosting.py が実例）
+- Python の Web アプリは `python = "フォルダ"` と `entry = "モジュール:関数"` で足す。関数は `site(mount=..., host={...})` で `{"app": WSGIアプリ, "name", "subtitle", "preview", "find", "disallow", "legacy", "version"}` を返す（homepage/server.py の説明、News Site の newsreader/hosting.py が実例）
 
 デザイン（page.html・portal.css・floor.css）の変更は再読み込みで反映される。見た目だけ試すなら:
 

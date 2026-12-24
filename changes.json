@@ -3,6 +3,42 @@
     {
       "day": "2026-12-24",
       "kind": "new",
+      "pr": [84],
+      "ja": "全サイトを 1 つの欄で探せるようにしました。どのページでも虫眼鏡か Ctrl+K で、記事・コマンド・ミッション・ページが打つそばから出ます。Riot ID や YouTube のリンクを貼ると、開くサイトが先頭に出ます。",
+      "ko": "모든 사이트를 하나의 검색창에서 찾을 수 있습니다. 어느 페이지에서든 돋보기나 Ctrl+K를 누르면 기사, 명령어, 미션, 페이지가 입력하는 대로 나옵니다. Riot ID나 YouTube 링크를 붙여 넣으면 열 사이트가 맨 위에 나옵니다.",
+      "en-GB": "One search box now covers every site. On any page, the magnifier or Ctrl+K lists articles, commands, missions and pages as you type, and pasting a Riot ID or a YouTube link puts the site that opens it first.",
+      "zh-TW": "現在用一個搜尋欄就能找遍所有網站。在任何頁面按放大鏡或 Ctrl+K，輸入時就會列出文章、指令、任務和頁面。貼上 Riot ID 或 YouTube 連結時，最上方會顯示要開啟的網站。"
+    },
+    {
+      "day": "2026-12-24",
+      "kind": "better",
+      "pr": [84],
+      "ja": "リンクを LINE や X に貼ったときの絵を、サイトごとの色とデザインにしました。",
+      "ko": "링크를 LINE이나 X에 붙였을 때 나오는 그림이 사이트마다 고유한 색과 디자인이 되었습니다.",
+      "en-GB": "The picture shown when you share a link on LINE or X now has each site's own colours and design.",
+      "zh-TW": "把連結貼到 LINE 或 X 時顯示的圖片，現在有各網站自己的配色與設計。"
+    },
+    {
+      "day": "2026-12-24",
+      "kind": "fix",
+      "pr": [84],
+      "ja": "日本語と中国語の行が語の途中で折れていたところ（「6件」「お気に入り」など）を直しました。スマホで名前の「HANGAR」の上が欠けるのも直しました。",
+      "ko": "일본어와 중국어에서 단어 중간에 줄이 바뀌던 곳을 고쳤습니다. 스마트폰에서 ‘HANGAR’ 글자 윗부분이 잘리던 것도 고쳤습니다.",
+      "en-GB": "Japanese and Chinese lines no longer break in the middle of a word, and the top of the HANGAR name is no longer cut off on phones.",
+      "zh-TW": "修正日文與中文在詞語中間換行的問題，也修正手機上「HANGAR」字樣上緣被切掉的問題。"
+    },
+    {
+      "day": "2026-12-24",
+      "kind": "fix",
+      "pr": [84],
+      "ja": "オフラインのときのページで、ダークモードのリンクが読みにくかったのを直しました。つながると自動で読み直します。",
+      "ko": "오프라인일 때 나오는 페이지에서 다크 모드의 링크가 잘 보이지 않던 것을 고쳤습니다. 다시 연결되면 자동으로 새로 읽습니다.",
+      "en-GB": "On the page shown while you are offline, links are now readable in dark mode, and it reloads by itself once you are back online.",
+      "zh-TW": "修正離線頁面在深色模式下連結不易閱讀的問題，恢復連線後會自動重新讀取。"
+    },
+    {
+      "day": "2026-12-24",
+      "kind": "new",
       "pr": [82],
       "ja": "トップページを作り直しました。サイトごとの区画に、いまの中身と検索欄を出し、開いてすぐ使えます。",
       "ko": "첫 페이지를 새로 만들었습니다. 사이트별 구역에 지금의 내용과 검색창이 있어 열자마자 쓸 수 있습니다.",

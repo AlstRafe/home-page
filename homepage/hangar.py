@@ -147,7 +147,7 @@ WORDS = {
     "アプリで開く": {"ko": "앱에서 열기", "en-GB": "Open in the app", "zh-TW": "在應用程式中開啟"},
     "試合中": {"ko": "경기 중", "en-GB": "In a match", "zh-TW": "比賽中"},
     "ゲームの外": {"ko": "게임 밖", "en-GB": "Not in a match", "zh-TW": "不在比賽中"},
-    "サイト一覧": {"ko": "사이트 목록", "en-GB": "Site list", "zh-TW": "網站列表"},
+    "サイト一覧": {"ko": "사이트 목록", "en-GB": "All sites", "zh-TW": "網站列表"},
     # この PC の確認
     "Windows": {"ko": "Windows", "en-GB": "Windows", "zh-TW": "Windows"},
     "ウィンドウの部品（WebView2）": {

@@ -78,7 +78,7 @@
       "This deletes the results of every site from this browser. It can't be undone.",
       "將從這個瀏覽器刪除所有網站的診斷結果，無法復原。",
     ],
-    at: ["{day} に回答", "{day}에 답함", "Answered on {day}", "{day} 作答"],
+    at: ["{day}に回答", "{day}에 답함", "Answered on {day}", "{day} 作答"],
   };
   const w = (key, values) =>
     pick(WORDS[key], lang).replace(/\{(\w+)\}/g, (all, k) => (values && k in values ? values[k] : all));
@@ -267,7 +267,8 @@
     if (left) says.push(w("more", { n: left }));
     const all = part(total, w("all"), ...says.slice(0, 4).map((text) => make("p", "sv-body", text)));
     if (answered.length < 2) all.append(...leans.map((l) => Survey.leanRow(l.id, l.n, lang)));
-    all.append(make("p", "sv-hint", w("from", { names: join(answered.map((a) => a.name)) })));
+    const from = w("from", { names: join(answered.map((a) => a.name)) });
+    all.append(make("p", "sv-hint", from.replace(/([ぁ-んァ-ヶ一-龥]) (?=の)/, "$1"))); // 「ふだんの使い方の答えから」
     if (answered.length > 1 && leans.length) {
       const grid = make("div", "survey-leans");
       grid.append(...[...leans].sort((a, b) => spread(b) - spread(a)).map(compare));

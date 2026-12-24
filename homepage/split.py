@@ -26,7 +26,7 @@ import os
 import secrets
 import time
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote
 
 from homepage import HOME, OWNER_KEY, VISITOR_KEY, App, ops, pages, status
 
@@ -95,6 +95,7 @@ def write_info(app: App, folder: Path = INFO) -> None:
         "disallow": list(app.disallow),
         "legacy": list(app.legacy) if app.legacy is not None else None,
         "preview": app.preview is not None,
+        "find": app.find is not None,
         "commit": commit,
         "changed": changed.isoformat() if changed else None,
     }
@@ -119,7 +120,7 @@ def listing_stamp(mounts, folder: Path = INFO) -> str:
     for mount in sorted(mounts):
         info = read_info(mount, folder)
         picked[mount] = [
-            info.get(name) for name in ("name", "subtitle", "description", "disallow", "legacy", "preview")
+            info.get(name) for name in ("name", "subtitle", "description", "disallow", "legacy", "preview", "find")
         ]
     return json.dumps(picked, sort_keys=True)
 
@@ -142,6 +143,7 @@ class Remote:
             str(info.get("subtitle") or ""),
             str(info.get("description") or ""),
             preview=self.preview if info.get("preview") else None,
+            find=self.find if info.get("find") else None,
             disallow=tuple(str(item) for item in info.get("disallow") or ()),
             legacy=tuple(str(item) for item in legacy) if isinstance(legacy, list) else None,
             folder=self.folder,
@@ -156,6 +158,12 @@ class Remote:
     def preview(self, lang: str) -> dict:
         status_line, _, body = self._ask("GET", f"/_home/preview?lang={quote(lang)}", {}, None, wait=10.0)
         return json.loads(body) if status_line == 200 else {}
+
+    def find(self, words: str, lang: str) -> list:
+        """What the site has for these words (homepage/find.py); a process that is restarting has nothing now."""
+        target = f"/_home/find?lang={quote(lang)}&q={quote(words, safe='')}"
+        status_line, _, body = self._ask("GET", target, {}, None, wait=0.5)
+        return json.loads(body) if status_line == 200 else []
 
     def ops(self, query: str) -> bytes:
         """The site's process on itself (``/_ops?site=...``: memory, profile, requests)."""
@@ -232,7 +240,8 @@ class Remote:
 
 class FromMain:
     """A site's process: requests from the main server (with the key) get the flags it decided, and
-    ``/_home/preview`` (the card's preview); every other request goes through ``public`` as usual."""
+    ``/_home/preview`` (the card's preview) and ``/_home/find`` (the search over every site); every other request
+    goes through ``public`` as usual."""
 
     def __init__(self, public, portal, apps: list[App], secret: str):
         self.public, self.portal, self.secret = public, portal, secret
@@ -245,6 +254,8 @@ class FromMain:
             return self.public(environ, start_response)
         if environ.get("PATH_INFO") == "/_home/preview":
             return self._preview(environ, start_response)
+        if environ.get("PATH_INFO") == "/_home/find":
+            return self._find(environ, start_response)
         if environ.get("PATH_INFO") == "/_home/ops":  # the main server checked the maintenance token
             asked = ops.asked(environ.get("QUERY_STRING", ""))
             body = ops.report(with_memory=asked["memory"], profile_seconds=asked["profile"], with_diag=False)
@@ -271,6 +282,22 @@ class FromMain:
                 except Exception:  # a preview never breaks the list
                     made = {}
                 break
-        body = json.dumps(made, ensure_ascii=False, default=list).encode("utf-8")
+        return self._json(start_response, made)
+
+    def _find(self, environ, start_response):
+        asked = dict(parse_qsl(environ.get("QUERY_STRING", "")))
+        found: list = []
+        for app in self.apps:
+            if app.find is not None:
+                try:
+                    found = list(app.find(asked.get("q", ""), asked.get("lang", "ja")))
+                except Exception:  # one site's search never breaks the page
+                    found = []
+                break
+        return self._json(start_response, found)
+
+    @staticmethod
+    def _json(start_response, value):
+        body = json.dumps(value, ensure_ascii=False, default=list).encode("utf-8")
         start_response("200 OK", [("Content-Type", "application/json"), ("Content-Length", str(len(body)))])
         return [body]
