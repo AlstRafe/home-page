@@ -97,9 +97,13 @@ PASSED = (
     "HTTP_IF_NONE_MATCH",
     "HTTP_IF_MODIFIED_SINCE",
     "HTTP_RANGE",
+    "HTTP_X_CSRF_TOKEN",
+    "HTTP_SEC_FETCH_SITE",
 )
-#: The only cookies NewsBridge reads (the language and a visitor's topics): VAL Tracker's session stays here.
-COOKIES = (i18n.COOKIE, "newsbridge-topics")
+#: The cookies that go to NewsBridge: the language, the reader's time zone, NewsBridge's own session (its scripts' POSTs
+#: need it) and what the reader chose there (``newsbridge-topics``, ``-sections``, ``-mute``). VAL Tracker's session
+#: (``val_session``) stays here.
+COOKIES = re.compile(rf"{i18n.COOKIE}|tz|session|newsbridge-[a-z-]+")
 #: Answer headers that belong to one connection or to the public name, not to the app's window.
 DROPPED = {"connection", "keep-alive", "transfer-encoding", "strict-transport-security", "alt-svc", "set-cookie"}
 OFFLINE = {
@@ -179,7 +183,7 @@ class Relayed:
             jar.load(environ.get("HTTP_COOKIE", ""))
         except Exception:  # a cookie the parser refuses: NewsBridge's own come along without it
             jar = SimpleCookie()
-        kept = "; ".join(f"{name}={jar[name].coded_value}" for name in COOKIES if name in jar)
+        kept = "; ".join(f"{name}={one.coded_value}" for name, one in jar.items() if COOKIES.fullmatch(name))
         if kept:
             headers["Cookie"] = kept
         headers["Host"] = self.host
@@ -225,9 +229,10 @@ class Relayed:
 
     @staticmethod
     def _cookie(value: str) -> str:
-        """A cookie for the public name, for this address instead (no Domain)."""
-        parts = [part for part in value.split(";") if not part.strip().lower().startswith("domain=")]
-        return ";".join(parts)
+        """A cookie for the public name, for this address instead: no Domain, and not only over https."""
+        parts = value.split(";")
+        own = [part for part in parts if part.strip().lower().partition("=")[0] not in ("domain", "secure")]
+        return ";".join(own)
 
     def _offline(self, environ, start_response):
         lang = i18n.chosen(environ)

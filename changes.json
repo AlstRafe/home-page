@@ -3,6 +3,15 @@
     {
       "day": "2026-12-25",
       "kind": "fix",
+      "pr": [89],
+      "ja": "PC アプリ「Hangar」の中の NewsBridge で、各社の数字や言葉の比べ、端末の引き継ぎ、一面に載せる分野、表示しない語・媒体が動かなかったのを直しました。",
+      "ko": "PC 앱 ‘Hangar’ 안의 NewsBridge에서 매체별 숫자·표현 비교, 기기 간 이어보기, 1면에 실을 분야, 표시하지 않을 단어·매체가 동작하지 않던 문제를 고쳤습니다.",
+      "en-GB": "In NewsBridge inside the PC app Hangar, comparing the outlets’ figures and words, moving your lists to another device, the sections of the front page and the words and outlets you hide did not work; now they do.",
+      "zh-TW": "修正 PC 應用程式「Hangar」中的 NewsBridge 裡，各媒體的數字與用詞比較、裝置間的接續、頭版要刊登的領域，以及不顯示的詞與媒體都無法使用的問題。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
       "pr": [87, 88],
       "ja": "サイトを更新した直後に、サイト一覧が 10 秒以上開かないことがあったのを直しました。しばらく誰も開いていなかった後でも、ニュースなどの「いま」は 10 分以内のものが出ます。",
       "ko": "사이트를 업데이트한 직후에 사이트 목록이 10초 넘게 열리지 않던 문제를 고쳤습니다. 한동안 아무도 열지 않았던 뒤에도 뉴스 등은 10분 이내의 내용이 나옵니다.",

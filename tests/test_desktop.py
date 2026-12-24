@@ -82,6 +82,15 @@ class RelayedTests(unittest.TestCase):
                 self.end_headers()
                 self.wfile.write(body)
 
+            def do_POST(self):
+                said = self.rfile.read(int(self.headers["Content-Length"])).decode()
+                body = f"{self.headers.get('X-CSRF-Token')} {self.headers.get('Sec-Fetch-Site')} {said}".encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
             def log_message(self, *args):
                 pass
 
@@ -96,14 +105,31 @@ class RelayedTests(unittest.TestCase):
 
     def test_the_page_comes_through_the_app(self):
         status, headers, body = call(
-            self.site, "/news/article/3?page=2", HTTP_COOKIE="lang=ko; session=owner; newsbridge-topics=x"
+            self.site,
+            "/news/article/3?page=2",
+            HTTP_COOKIE="lang=ko; val_session=owner; newsbridge-topics=x; tz=Asia/Seoul; newsbridge-mute=y; session=n",
         )
         self.assertEqual((status, body), (200, "page /news/article/3?page=2"))
         path, cookie, host = self.seen[-1]
-        self.assertEqual(cookie, "lang=ko; newsbridge-topics=x")  # VAL Tracker's session stays in the app
+        # NewsBridge's own come along (its sections, muted words and session too), VAL Tracker's session stays in the app
+        self.assertEqual(cookie, "lang=ko; newsbridge-topics=x; tz=Asia/Seoul; newsbridge-mute=y; session=n")
         self.assertEqual(host, f"127.0.0.1:{self.server.server_port}")
         self.assertNotIn("Strict-Transport-Security", headers)
-        self.assertNotIn("Domain", headers["Set-Cookie"])
+        self.assertEqual(headers["Set-Cookie"], "newsbridge-topics=a; Path=/")  # for http://127.0.0.1 of the app
+
+    def test_what_a_page_sends_keeps_its_token(self):
+        import io
+
+        status, _, body = call(
+            self.site,
+            "/news/api/sync",
+            REQUEST_METHOD="POST",
+            CONTENT_LENGTH="7",
+            HTTP_X_CSRF_TOKEN="t0ken",
+            HTTP_SEC_FETCH_SITE="same-origin",
+            **{"wsgi.input": io.BytesIO(b'{"a":1}')},
+        )
+        self.assertEqual((status, body), (200, 't0ken same-origin {"a":1}'))
 
     def test_a_packed_page_is_opened_for_the_app(self):
         status, headers, body = call(self.site, "/news/packed")
