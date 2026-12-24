@@ -1206,15 +1206,19 @@ button.open {
   margin: 0;
   color: var(--soft);
 }
-/* Wide: the words beside the window, on alternate sides */
-@media (min-width: 64rem) {
+/* Wide: the words beside the window, on alternate sides (the room there is at the chosen text size, not the screen's
+   width: /settings zooms the page, which @media does not see) */
+.app-parts > .app-in {
+  container: app-parts / inline-size;
+}
+@container app-parts (min-width: 56rem) {
   .app-part {
-    grid-template-columns: minmax(0, 1fr) 42rem;
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 42rem);
     align-items: center;
     gap: 3.5rem;
   }
   .app-part:nth-of-type(even) {
-    grid-template-columns: 42rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, 42rem) minmax(14rem, 1fr);
   }
   .app-part:nth-of-type(even) > .app-words {
     order: 2;

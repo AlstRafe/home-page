@@ -3,6 +3,15 @@
     {
       "day": "2026-12-25",
       "kind": "fix",
+      "pr": [86],
+      "ja": "PC アプリのページで、文字をいちばん大きくすると説明の文がつぶれて読めなくなるのを直しました。サイト一覧に出るニュースの見出しは、長い言葉や人の名前の途中で折れなくなりました。",
+      "ko": "PC 앱 페이지에서 글자를 가장 크게 하면 설명이 눌려 읽을 수 없던 문제를 고쳤습니다. 사이트 목록에 나오는 일본어와 중국어 뉴스 제목이 긴 단어나 사람 이름 중간에서 끊기지 않습니다.",
+      "en-GB": "On the PC app page, the largest text size squeezed the descriptions until they could not be read; that is fixed. News headlines in Japanese and Chinese on the site list no longer break inside a long word or a name.",
+      "zh-TW": "修正在 PC 應用程式頁面把文字調到最大時，說明被擠到無法閱讀的問題。網站列表中的新聞標題，也不會再從長詞或人名中間換行。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
       "pr": [85],
       "ja": "スマホで、サイト一覧の上に並ぶリンクの下側が押せなかったのを直しました。検索では、入れた言葉とぴったり同じもの（「CKA」など）が先に出て、ひらがなで入れてもカタカナの名前が見つかります。",
       "ko": "스마트폰에서 사이트 목록 위쪽 링크의 아랫부분이 눌리지 않던 문제를 고쳤습니다. 검색에서는 입력한 말과 똑같은 것(‘CKA’ 등)이 먼저 나옵니다.",

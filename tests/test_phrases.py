@@ -99,6 +99,25 @@ class PhrasesTest(unittest.TestCase):
         for piece in mark("川普面對晶片出口管制法案陷兩難", "zh-TW").split("<wbr>"):
             self.assertLessEqual(len(piece), 10)
 
+    def test_no_word_of_the_news_headlines_is_cut(self):
+        """サイト一覧に出るニュースの見出し: 長い名前、かっこの中の名前、人の名前、空白のとなりの 1 文字。"""
+        for text, lang, whole in (
+            ("KAI、FA-50・多目的無人機複合飛行試験に成功", "ja", ("多目的無人機<wbr>複合飛行試験に",)),
+            (
+                "カン・デヒョンの再任、イ・スンミョンの起用…「選択と集中」の手綱",
+                "ja",
+                ("カン・デヒョン", "「選択と集中」"),
+            ),
+            ("今年の最大級の科学発見7選――そして独占公開", "ja", ("――",)),
+            ("航空公司擬斥資67億美元增購波音客機", "zh-TW", ("67億美元",)),
+            ("使用先進半導體的人工智慧晶片出口", "zh-TW", ("半導體", "人工智慧")),
+            ("歐洲對美國《Match法案》通過作出反應……ASML", "zh-TW", ("《Match法案》", "反應……<wbr>")),
+            ("日本新年度預算將創高　新發行39.5兆日圓公債", "zh-TW", ("　新發行",)),
+            ("修正在平板寬度的螢幕或放大文字時的問題", "zh-TW", ("修正<wbr>在平板",)),
+        ):
+            for part in whole:
+                self.assertIn(part, mark(text, lang))
+
     def test_no_line_ends_with_an_opening_bracket(self):
         marked = mark("選ぶだけで切り替わります（「表示」を押さなくてよくなりました）。", "ja")
         self.assertNotIn("（<wbr>", marked)
