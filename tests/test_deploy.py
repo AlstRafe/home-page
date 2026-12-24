@@ -7,6 +7,7 @@ import calendar
 import io
 import json
 import re
+import shutil
 import sqlite3
 import sys
 import tarfile
@@ -24,6 +25,12 @@ import keepalive
 import livecheck
 import migrate
 import uptime
+
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+from test_homepage import PUBLIC, call
+
+import homepage
 
 PC_ARTICLES = r"C:\Users\someone\Documents\Claude\News Site\work\app\articles"
 
@@ -225,6 +232,17 @@ class LivecheckTest(unittest.TestCase):
         with self.answers(old, old), mock.patch("sys.stdout", io.StringIO()):
             problems = livecheck.wait_for("https://x", "b" * 40, limit=0, step=0)
         self.assertEqual(problems, ["/: bbbbbbb が 0 分たっても反映されません（いま aaaaaaa）"])
+
+    def test_the_portals_pages_have_what_it_looks_for(self):
+        config = Path(tempfile.mkdtemp()) / "sites.toml"
+        self.addCleanup(shutil.rmtree, config.parent, ignore_errors=True)
+        config.write_text("", encoding="utf-8")
+        mounts = [text.strip("/") for text in livecheck.OWN_PAGES["/"] if text.startswith("/")]
+        sites = [homepage.App(name, f"/{name}", lambda environ, start: [b""], name.title()) for name in mounts]
+        portal = homepage.build(sites, allowed_hosts=lambda host: True, config=config)
+        for path, texts in livecheck.OWN_PAGES.items():
+            status, _, page = call(portal, path, host=PUBLIC, **{homepage.VISITOR_KEY: True})
+            self.assertEqual((status, [text for text in texts if text not in page]), (200, []), path)
 
 
 if __name__ == "__main__":

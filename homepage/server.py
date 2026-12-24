@@ -62,6 +62,9 @@ from homepage.previews import Previews
 
 RESTART_EXIT_CODE = 75
 POLL_SECONDS = 15.0
+#: New code of the Home Page starts every process again: the main server at once, then the sites' own processes this many
+#: polls (half a minute) apart. All four at once kept each of them closed for up to half a minute on the VM's eighth of a CPU.
+TURN_ROUNDS = 2
 #: Every this many polls (about a minute), look for a network address that came up.
 NETWORK_POLL_ROUNDS = 4
 THREADS = 16
@@ -682,9 +685,10 @@ def main(argv: list[str] | None = None) -> int:
     listing = split.listing_stamp(separate)
     started = {"code": code_stamp(), "settings": settings_stamp(config), **{app.mount: _version(app) for app in apps}}
 
-    def changed() -> str | None:
-        """Why the code that runs is not the code there is now, or None."""
-        if code_stamp() != started["code"]:
+    def changed(shared: bool = True) -> str | None:
+        """Why the code that runs is not the code there is now, or None. ``shared=False``: apart from the Home Page's
+        own, which every process runs."""
+        if shared and code_stamp() != started["code"]:
             return "Home Page のコードが変わりました"
         stamp = settings_stamp(config)
         if not (args.port or args.local) and stamp is not None and stamp != started["settings"]:
@@ -704,14 +708,16 @@ def main(argv: list[str] | None = None) -> int:
 
     portal.restart_pending = lambda: changed() is not None
 
-    last = [started["code"]]
+    last = [started["code"], 0]  # the newest code seen, and the round that saw it first
+    mounts = [str(entry.get("mount", "")) for entry in settings.python_sites]
+    turn = 1 + TURN_ROUNDS * (mounts.index(only) + 1 if only in mounts else 0)
 
     def reason(rounds: int) -> str | None:
         code = code_stamp()
         if code != started["code"] and code != last[0]:
-            last[0] = code  # files are still being written: restart once a round has seen them unchanged
+            last[:] = code, rounds  # files are still being written: restart once a round has seen them unchanged
             return None
-        why = changed()
+        why = changed(shared=rounds - last[1] >= turn)
         if why:
             return why
         # a site's own process listens on loopback only: a new address is nothing to it

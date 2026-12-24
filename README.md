@@ -59,7 +59,7 @@ GitHub に push すると Actions（`.github/workflows/ci.yml`）がテスト（
 
 サーバーは次のとき自動で再起動する（処理中の要求を返してから。約15秒以内に気づく）:
 
-- `homepage/*.py` が変わった
+- `homepage/*.py` が変わった（VM では、まず一覧のサーバー、続いて別のプロセスのサイトを 30 秒おきに 1 つずつ）
 - sites.toml の `[server]` か Python サイトの指定（mount・python・entry）が変わった
 - Python サイトの版が変わった（News Site は配備で `VERSION` が書き換わる）。requirements.txt が変わっていればパッケージも入れ直す
 - 起動後に Tailscale や LAN のアドレスが使えるようになった
