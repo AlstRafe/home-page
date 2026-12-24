@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import threading
 import time
 import unicodedata
@@ -36,6 +37,10 @@ KEPT = 400
 #: 言葉の長さ（1 文字では探さない。欄に入るのは CHARACTERS まで）
 SHORTEST = 2
 CHARACTERS = 200
+
+#: ひらがなはカタカナと同じに、「ヴァンダル」は、ふだん書かれる「バンダル」と同じに（VAL Tracker の find.py と同じ）。
+_KANA = {code: code + 0x60 for code in range(0x3041, 0x3097)}
+_VU = {"ヴァ": "バ", "ヴィ": "ビ", "ヴェ": "ベ", "ヴォ": "ボ", "ヴ": "ブ"}
 
 _kept: OrderedDict = OrderedDict()
 _lock = threading.Lock()
@@ -59,14 +64,26 @@ def words(environ) -> str:
 
 
 def folded(text: str) -> str:
-    """見比べるときの形: 全角・半角と大文字・小文字の違いを無くす。"""
-    return unicodedata.normalize("NFKC", text).casefold()
+    """見比べるときの形: 全角・半角、大文字・小文字、ひらがな・カタカナ（変換する前の「じぇっと」）の違いを無くす。"""
+    text = " ".join(unicodedata.normalize("NFKC", text).casefold().split()).translate(_KANA)
+    return re.sub("ヴ[ァィェォ]?", lambda found: _VU[found[0]], text)
 
 
 def rank(title: str, asked: str) -> int:
-    """題名の当てはまり具合: 同じ 3、言葉で始まる 2、含む 1、ほか 0。"""
+    """題名の当てはまり具合: 同じ 4、その言葉で始まる 3（"CKA" と「CKA 対策」）、続きのある始まり 2（"CKAD"）、含む 1、ほか 0。"""
     title, asked = folded(title), folded(asked)
-    return 3 if title == asked else 2 if title.startswith(asked) else 1 if asked in title else 0
+    if title == asked:
+        return 4
+    if title.startswith(asked):
+        return 2 if re.match("[a-z0-9]", title[len(asked) :]) else 3
+    return int(_within(asked, title))
+
+
+def _within(part: str, text: str) -> bool:
+    """``part`` が ``text`` にあるか。英数字は語の頭だけ（"ion" は "Ion" に当たり、"Dimension" には当たらない）。"""
+    if part not in text:
+        return False
+    return not part[:1].isascii() or re.search(rf"(?<![a-z0-9]){re.escape(part)}", text) is not None
 
 
 def clean(found) -> list[tuple[str, str, str]]:
@@ -87,7 +104,7 @@ def in_file(file: Path, asked: str, lang: str) -> list[tuple[str, str, str]]:
     parts = folded(asked).split()
     found = []
     for order, (entry, text) in enumerate(_entries(file, web.stamp(file))):
-        if all(part in text for part in parts):
+        if all(_within(part, text) for part in parts):
             title = _said(entry["t"], lang)
             best = max(rank(one, asked) for one in _all(entry["t"]))
             found.append((-best, order, (title, entry["p"], _said(entry.get("n", ""), lang))))

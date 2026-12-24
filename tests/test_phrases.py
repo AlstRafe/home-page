@@ -48,27 +48,33 @@ class PhrasesTest(unittest.TestCase):
     def test_the_text_decides_the_model(self):
         # a Japanese news title on the English page, Chinese on the Korean one, kanji alone on the Japanese one
         self.assertEqual(
-            mark("Kubernetes 新版、スケジューラを改良", "en-GB"), "Kubernetes\u00a0新版、<wbr>スケジューラを<wbr>改良"
+            mark("Kubernetes 新版、スケジューラを改良", "en-GB"), "Kubernetes\u00a0新版、<wbr>スケジューラを改良"
         )
         self.assertEqual(mark("中央社報導颱風接近台灣", "ko"), "中央社<wbr>報導<wbr>颱風接近<wbr>台灣")
         self.assertEqual(mark("翻訳して読み比べる", "zh-TW"), "翻訳して<wbr>読み比べる")
 
     def test_kanji_words_numbers_and_particles_stay_whole(self):
-        self.assertEqual(mark("インストール不要・架空データ", "ja"), "インストール不要・<wbr>架空データ")  # not 架|空
+        # not 架|空
+        self.assertEqual(mark("インストール不要・架空データ", "ja"), "インストール<wbr>不要・<wbr>架空データ")
         self.assertEqual(mark("要新增網站，請在這裡", "zh-TW").split("<wbr>")[0], "要新增網站，")  # not 網|站
         self.assertIn("（資格\u00a060\u00a0試験）", mark("分野別の学習問題（資格 60 試験）", "ja"))
         self.assertIn("約\u00a01\u00a0分", mark("master に push して約 1 分", "ja"))
         self.assertIn("（Kubernetes）\u2060を", mark("復旧せよ（Kubernetes）を見る", "ja"))
         self.assertIn("[[site]]\u2060를", mark("sites.toml에 [[site]]를 하나", "ko"))
 
+    def test_a_long_name_breaks_at_its_space(self):
+        """長い名前だけ、押さえた空白を 1 つ開ける（カードの幅より長いとはみ出した）。短い組は押さえたまま。"""
+        self.assertEqual(mark("コンペティティブ 10 試合", "ja"), "コンペティティブ 10\u00a0試合")
+        self.assertEqual(mark("資格 60 試験", "ja"), "資格\u00a060\u00a0試験")
+
     def test_a_number_keeps_its_unit(self):
-        self.assertIn("文書6件が", mark("韓国電力の情報流出、軍事機密文書6件が流出", "ja"))
+        self.assertIn("6件が", mark("韓国電力の情報流出、軍事機密文書6件が流出", "ja"))
         self.assertIn("6か月延長、", mark("米中貿易休戦を6か月延長、ベッセント氏が発表", "ja"))
         self.assertIn("33萬人", mark("俄軍猛轟烏克蘭 射近30枚彈道飛彈致逾33萬人斷電", "zh-TW"))
         self.assertIn("同一個", mark("統一了同一個用語在不同地方的譯法", "zh-TW"))
         # ... and a line may break at the space before one where a phrase ends
         self.assertEqual(
-            mark("読み込むファイルを 66 個から 10 個に", "ja"), "読み込むファイルを 66\u00a0個から 10\u00a0個に"
+            mark("読み込むファイルを 66 個から 10 個に", "ja"), "読み込む<wbr>ファイルを 66\u00a0個から 10\u00a0個に"
         )
 
     def test_words_the_models_cut_stay_whole(self):
@@ -101,7 +107,7 @@ class PhrasesTest(unittest.TestCase):
     def test_the_text_is_escaped(self):
         marked = mark("<b>タグ</b>&を含むテキストです", "ja")
         self.assertNotIn("<b>", marked)
-        self.assertTrue(marked.startswith("&lt;b&gt;タグ&lt;/b&gt;&amp;"))
+        self.assertTrue(marked.replace("<wbr>", "").startswith("&lt;b&gt;タグ&lt;/b&gt;&amp;"))
 
     def test_other_languages_and_short_words_stay_as_they_are(self):
         self.assertEqual(mark("인프라 운영 트레이닝 게임", "ko"), "인프라 운영 트레이닝 게임")

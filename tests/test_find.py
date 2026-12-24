@@ -109,6 +109,15 @@ takes = '^https?://(www\\.)?youtube\\.com/\\S+$'
         file.write_text(json.dumps([{"t": "例", "p": "/x"}]), encoding="utf-8")
         self.assertEqual(find.in_file(file, "例", "ja"), [("例", "/x", "")])  # 書き換わったら読み直す
 
+    def test_a_whole_word_comes_first_and_kana_do_not_matter(self):
+        file = self.game / "find.json"
+        rows = ["CKAD 対策", "CKA 対策", "Dimension", "Ion", "バンダル", "ジェット"]
+        file.write_text(json.dumps([{"t": title, "p": "/x"} for title in rows]), encoding="utf-8")
+        titles = lambda words: [row[0] for row in find.in_file(file, words, "ja")]  # noqa: E731
+        self.assertEqual(titles("cka"), ["CKA 対策", "CKAD 対策"])
+        self.assertEqual(titles("ion"), ["Ion"])  # 英数字は語の頭だけ
+        self.assertEqual((titles("じぇっと"), titles("ヴァンダル")), (["ジェット"], ["バンダル"]))
+
     def test_the_list_must_be_inside_the_folder(self):
         text = self.config.read_text(encoding="utf-8")
         self.config.write_text(text.replace('find = "find.json"', 'find = "../secret.json"'), encoding="utf-8")
