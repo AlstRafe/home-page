@@ -157,7 +157,9 @@ class Remote:
 
     def preview(self, lang: str) -> dict:
         status_line, _, body = self._ask("GET", f"/_home/preview?lang={quote(lang)}", {}, None, wait=10.0)
-        return json.loads(body) if status_line == 200 else {}
+        if status_line != 200:  # the list keeps what the site had before
+            raise ValueError(f"HTTP {status_line}")
+        return json.loads(body)
 
     def find(self, words: str, lang: str) -> list:
         """What the site has for these words (homepage/find.py); a process that is restarting has nothing now."""

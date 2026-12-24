@@ -44,6 +44,7 @@ from homepage import (
     MOUNT,
     OWNER_KEY,
     PACKAGE,
+    PREVIEW_ROUND_SECONDS,
     VISITOR_KEY,
     App,
     build,
@@ -57,6 +58,7 @@ from homepage import (
 )
 from homepage import owner as owner_history
 from homepage.owner import Owner, without_cookie
+from homepage.previews import Previews
 
 RESTART_EXIT_CODE = 75
 POLL_SECONDS = 15.0
@@ -667,9 +669,16 @@ def main(argv: list[str] | None = None) -> int:
                 mount, separate[mount], (config.parent / str(entry.get("python", ""))).resolve(), secret
             )
             apps.append(remote.app_entry(str(entry.get("name") or "")))
-    portal = build(apps, allowed_hosts=names.allowed, visitor_hosts=names.visitor, config=config, notes=notes)
+    portal = build(
+        apps,
+        allowed_hosts=names.allowed,
+        visitor_hosts=names.visitor,
+        config=config,
+        notes=notes,
+        previews=None if only else Previews(config.parent / "instance" / "previews.json"),
+    )
     if not only:  # a site's own process: the main server asks for its previews
-        portal.warm()
+        portal.warm(every=PREVIEW_ROUND_SECONDS)
     listing = split.listing_stamp(separate)
     started = {"code": code_stamp(), "settings": settings_stamp(config), **{app.mount: _version(app) for app in apps}}
 
