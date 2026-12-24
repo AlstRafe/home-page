@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import homepage
 from homepage import survey
@@ -152,7 +153,9 @@ class SurveyTests(unittest.TestCase):
             address = site.mount + survey.SURVEYS[site.mount][0]
             self.assertIn(f'href="{address}"', shown)
         self.assertEqual(survey.entry([], "ja", "/", 1), "")
-        bay = survey.entry(sites, "en-GB", "/", 5)
+        # the siblings are not there on CI: a stand-in for the bay itself
+        bay = survey.entry([SimpleNamespace(mount="/val")], "en-GB", "/", 5)
+        self.assertIn('href="/val/survey"', bay)
         self.assertIn('id="survey"', bay)
         self.assertIn('data-words="{', bay)  # what floor.js needs to show today's tasks instead
 
