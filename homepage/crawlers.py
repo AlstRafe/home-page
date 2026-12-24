@@ -19,21 +19,18 @@ PREVIEW = re.compile(
     r"linkedinbot|skypeuripreview|line/|linespider|embedly|mastodon|bluesky|cardyb|redditbot|applebot",
     re.I,
 )
-#: Clients that are programs, not browsers (no crawler word): counted apart, never blocked.
-SCRIPT = re.compile(r"^(curl|wget|python|go-http|java/|okhttp|node|axios|libwww|httpclient)", re.I)
+#: How a browser's name begins. Anything else is a program (curl, the server's own warm-up, the live check): counted
+#: apart, never blocked.
+BROWSER = re.compile(r"(Mozilla|Opera)/", re.I)
 
 
 def kind(agent: str) -> str:
     """``preview``, ``crawler``, ``script`` or ``person`` (an empty User-Agent is a script)."""
-    if not agent.strip():
-        return "script"
     if PREVIEW.search(agent):
         return "preview"
     if CRAWLER.search(agent):
         return "crawler"
-    if SCRIPT.search(agent):
-        return "script"
-    return "person"
+    return "person" if BROWSER.match(agent) else "script"
 
 
 def _pattern(rule: str) -> re.Pattern:

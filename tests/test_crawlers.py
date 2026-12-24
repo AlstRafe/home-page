@@ -27,6 +27,7 @@ class CrawlerTests(unittest.TestCase):
         self.assertEqual(crawlers.kind("facebookexternalhit/1.1"), "preview")
         self.assertEqual(crawlers.kind(CHROME), "person")
         self.assertEqual(crawlers.kind("curl/8.5.0"), "script")
+        self.assertEqual(crawlers.kind("sites-warmup"), "script")  # the server's own, and no visitor who waits
         self.assertEqual(crawlers.kind(""), "script")
         self.assertEqual(crawlers.kind("Mozilla/5.0 (iPhone) Mobile/15E148 Line/14.0"), "preview")
 
