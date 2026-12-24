@@ -128,4 +128,4 @@ systemd/                 homepage.service（サーバー: 一覧と /infra）、
 
 Y2 Converter はこの VM では変換しない（YouTube が VM の Oracle のアドレスも Cloudflare WARP も「bot」として断るため、2026-12-15 から変換は PC アプリ Hangar で）。前に入れた WARP と ffmpeg は `setup.sh` の `retire_converter_tools` が外す。
 
-VM の中の配置は PC と同じ並び（`/srv/sites/Home Page`・`/srv/sites/News Site/work/app`・`/srv/sites/Infra Game`・`/srv/sites/VALORANT-Project`・`/srv/sites/y2-converter`）なので、sites.toml はそのまま使える。Python は uv で入れた最新の CPython（`/srv/sites/python`、版は setup.sh の `PYTHON`。変えて push すると VM が新しい venv を作って切り替え、サーバーが答えなければ自動で元の venv に戻す。結果は /_ops の `versions`）、パッケージは `/srv/sites/venv`（`venv-<版>` へのリンク）、API キーは sites アカウントだけが読めるファイル（keyrings.alt）。
+VM の中の配置は PC と同じ並び（`/srv/sites/Home Page`・`/srv/sites/News Site/work/app`・`/srv/sites/Infra Game`・`/srv/sites/VALORANT-Project`・`/srv/sites/y2-converter`）なので、sites.toml はそのまま使える。Python は uv で入れた最新の CPython（`/srv/sites/python`、版は setup.sh の `PYTHON`。変えて push すると VM が新しい venv を作って切り替え、サーバーが答えなければ自動で元の venv に戻す。結果は /\_ops の `versions`）、パッケージは `/srv/sites/venv`（`venv-<版>` へのリンク）、API キーは sites アカウントだけが読めるファイル（keyrings.alt）。
