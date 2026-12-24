@@ -1,6 +1,15 @@
 {
   "changes": [
     {
+      "day": "2026-12-25",
+      "kind": "fix",
+      "pr": [85],
+      "ja": "スマホで、サイト一覧の上に並ぶリンクの下側が押せなかったのを直しました。検索では、入れた言葉とぴったり同じもの（「CKA」など）が先に出て、ひらがなで入れてもカタカナの名前が見つかります。",
+      "ko": "스마트폰에서 사이트 목록 위쪽 링크의 아랫부분이 눌리지 않던 문제를 고쳤습니다. 검색에서는 입력한 말과 똑같은 것(‘CKA’ 등)이 먼저 나옵니다.",
+      "en-GB": "On phones, the lower part of the links at the top of the site list could not be tapped; now it can. Search puts exact words (such as “CKA”) first.",
+      "zh-TW": "修正手機上網站清單頂端的連結下半部無法點按的問題。搜尋時，完全相同的字詞（例如「CKA」）會排在最前面。"
+    },
+    {
       "day": "2026-12-24",
       "kind": "new",
       "pr": [84],

@@ -64,6 +64,7 @@
   height: clamp(7rem, 17vw, 15.5rem);
   overflow: visible;
   fill: var(--paint);
+  pointer-events: none; /* 文字の箱はヘッダーの上まで届き、リンクの下側を押せなくしていた */
 }
 .wordmark text {
   font:
