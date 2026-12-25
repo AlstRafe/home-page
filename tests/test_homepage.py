@@ -1235,10 +1235,10 @@ public = false
         first state of its animation: the release notes were blank in it (2026-12-26). So what is tied to the scroll
         begins out of its place or smaller, never pale, cut away or behind a shutter."""
         tied = {}
-        for name in ("portal.css", "floor.css"):
-            css = (homepage.PACKAGE / name).read_text(encoding="utf-8")
+        for file in homepage.PACKAGE.rglob("*.css"):
+            css = file.read_text(encoding="utf-8")
             frames = dict(re.findall(r"@keyframes ([\w-]+) \{\n(.*?)\n\}", css, re.S))
-            for rule in re.findall(r"\{([^{}]*animation-timeline:[^{}]*)\}", css):
+            for rule in re.findall(r"\{([^{}]*animation-timeline: (?:view|scroll)\([^{}]*)\}", css):
                 for used in re.findall(r"animation: ([\w-]+)", rule):
                     tied[used] = frames[used]
         self.assertGreater(len(tied), 3)
