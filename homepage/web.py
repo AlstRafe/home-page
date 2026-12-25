@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import time
 from email.utils import formatdate
 from pathlib import Path
 from urllib.parse import quote
@@ -43,6 +44,9 @@ def stamp(path: Path) -> tuple:
 
 
 _files: dict[Path, tuple[tuple, bytes]] = {}
+#: A file that changed this short a time ago is read again the next time, as git does: a second change within one
+#: step of the clock (16 ms on Windows) keeps its time, and the name of a commit is always equally long.
+YOUNG_NS = 1_000_000_000
 
 
 def read(path: Path) -> bytes:
@@ -55,7 +59,8 @@ def read(path: Path) -> bytes:
         body = path.read_bytes()
     except OSError:
         body = b""
-    _files[path] = (now, body)
+    if not now or time.time_ns() - now[0] > YOUNG_NS:
+        _files[path] = (now, body)
     return body
 
 

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from homepage import status
+from homepage import status, web
 
 
 class StatusTests(unittest.TestCase):
@@ -35,6 +38,21 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(status.git_head(self.tmp)[0], "2" * 40)  # where update.sh moves it
         (self.git / "HEAD").write_text("3" * 40 + "\n", encoding="utf-8")
         self.assertEqual(status.git_head(self.tmp)[0], "3" * 40)  # a detached checkout
+
+    def test_two_commits_within_one_step_of_the_clock(self):
+        # Windows gives both files the same time, and a commit's name is always 40 letters.
+        (self.git / "HEAD").write_text("ref: refs/heads/master\n", encoding="utf-8")
+        branch = self.git / "refs" / "heads" / "master"
+        now = time.time_ns()
+        for commit in ("1" * 40, "2" * 40):
+            branch.write_text(commit + "\n", encoding="utf-8")
+            os.utime(branch, ns=(now, now))
+            self.assertEqual(status.git_head(self.tmp)[0], commit)
+        # A file that has been the same for a while is read from the disk once.
+        os.utime(branch, ns=(now - 10**11, now - 10**11))
+        self.assertEqual(web.read(branch), b"2" * 40 + b"\n")
+        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("read again")):
+            self.assertEqual(web.read(branch), b"2" * 40 + b"\n")
 
     def test_a_worktree_and_folders_that_are_no_clone(self):
         (self.git / "HEAD").write_text("4" * 40, encoding="utf-8")
