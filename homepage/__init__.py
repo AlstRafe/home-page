@@ -37,7 +37,7 @@ from urllib.parse import parse_qsl, quote
 
 from homepage import appbuild, crawlers, find, health, i18n, notes, ops, status, survey, web
 from homepage import changes as release
-from homepage.pages import PAPER, THEME_HASH, THEME_SCRIPT, not_found, owner_page, page_links, send, theme_button
+from homepage.pages import PAPER, THEME_HASH, THEME_SCRIPT, not_found, page_links, send, theme_button
 from homepage.phrases import mark
 from homepage.pictures import Pictures
 from homepage.previews import Previews
@@ -59,7 +59,6 @@ __all__ = [
     "Site",
     "StaticFiles",
     "build",
-    "owner_page",
     "site_folder",
 ]
 
@@ -1227,7 +1226,9 @@ class Portal:
         problems = "".join(f"<li>{e(p)}</li>" for p in self.problems)
         problems = f'<ul class="problems" role="status">{problems}</ul>' if problems else ""
         problems += "".join(self._left_note(text) for text in self._left_notes())
-        signed = f'<p><a href="/owner">{say("持ち主としてログイン中です（ログアウト）")}</a></p>' if signed_in else ""
+        signed = (
+            f'<p><a href="/owner">{say("持ち主のページ（操作履歴・通知・ログアウト）")}</a></p>' if signed_in else ""
+        )
         return (
             f'<div class="owner"><h2>{say("持ち主向け")}</h2>{problems}{self._running(lang)}{signed}'
             f"<p>{mark(i18n.text(lang, 'サイトを足すには sites.toml に [[site]] を1つ書き足します（VM へは master に push して約 1 分）。'), lang)} "
@@ -1264,7 +1265,7 @@ class Portal:
             facts.append(say("ディスクの空き {size}", size=status.size(machine["disk"][0])))
         table = f'<table class="running"><caption>{say("動いている版")}</caption>{lines}</table>' if lines else ""
         # each fact on one line ("16 GB" never splits), a line may break between them
-        return f'{table}<p class="machine">{" · ".join(f"<span>{fact}</span>" for fact in facts)}</p>'
+        return f'{table}<p class="machine">{" ".join(f"<span>{fact}</span>" for fact in facts)}</p>'
 
 
 def _spread(lines: list[dict]) -> list[dict]:

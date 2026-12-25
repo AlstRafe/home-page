@@ -11,7 +11,8 @@ visitors' only, as before.
 
 Wrong passwords are limited for everyone together (``LIMITS``), so a password cannot be found by
 trying, however many addresses the tries come from, and only one try is checked at a time (scrypt
-is made to be slow), so tries cannot keep the small server busy either.
+is made to be slow), so tries cannot keep the small server busy either: a few wait for their turn (a login
+button pressed twice), more are refused.
 """
 
 from __future__ import annotations
@@ -22,25 +23,31 @@ import getpass
 import hashlib
 import hmac
 import json
+import math
 import os
 import secrets
 import sys
 import threading
 import time
 from collections import deque
+from itertools import islice
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parents[2] / "state" / "owner.json"
-#: 持ち主の操作履歴 (ログイン・失敗・ログアウト・保守用の合言葉): one JSON line each, the newest HISTORY_KEPT
-#: kept. Shown on /owner to the signed-in owner, so a sign-in the owner did not make is seen.
+#: 持ち主の操作履歴 (ログイン・失敗・ログアウト・保守用の合言葉・死活通知): one JSON line each, the newest HISTORY_KEPT
+#: kept. /owner shows the newest HISTORY_SHOWN to the signed-in owner, so a sign-in the owner did not make is seen.
 HISTORY = FILE.with_name("owner-history.jsonl")
-HISTORY_KEPT = 200
+HISTORY_KEPT, HISTORY_SHOWN = 200, 20
+#: Operations that count up in one line while they repeat, and what has to be the same for it.
+REFUSED, SAME = ("wrong", "busy"), ("do", "from", "device")
 COOKIE = "__Host-owner"
 #: How long a device stays signed in (the longest browsers keep a cookie).
 SECONDS = 400 * 24 * 3600
 #: At most this many wrong passwords in so many seconds, for all comers together.
 LIMITS = ((60, 5), (3600, 20))
 SHORTEST = 10
+#: So many tries wait for the one being checked, and so long (seconds).
+WAITING, PATIENCE = 2, 10.0
 SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 
 
@@ -83,6 +90,7 @@ class Owner:
         self._failures: deque[float] = deque()
         self._lock = threading.Lock()
         self._trying = threading.Lock()
+        self._queue = threading.BoundedSemaphore(1 + WAITING)
 
     def _read(self) -> dict | None:
         try:
@@ -114,23 +122,38 @@ class Owner:
         """Whether a password is set (else there is no login)."""
         return self._read() is not None
 
-    def login(self, password: str, now: float | None = None) -> str:
-        """The result of a try: "ok", "wrong", "busy" (too many wrong lately, or another being checked), "off"."""
-        data = self._read()
-        if data is None:
-            return "off"
+    def wait(self, now: float | None = None) -> int:
+        """Seconds until a password is looked at again after too many wrong ones, 0: right now."""
         now = time.time() if now is None else now
         with self._lock:
             while self._failures and now - self._failures[0] >= LIMITS[-1][0]:
                 self._failures.popleft()
-            if any(sum(1 for at in self._failures if now - at < span) >= most for span, most in LIMITS):
-                return "busy"
-        if not self._trying.acquire(blocking=False):
+            waits = [0]
+            for span, most in LIMITS:
+                lately = [at for at in self._failures if now - at < span]
+                if len(lately) >= most:  # until so many of them are old that one more fits
+                    waits.append(math.ceil(lately[len(lately) - most] + span - now))
+        return max(waits)
+
+    def login(self, password: str, now: float | None = None) -> str:
+        """The result of a try: "ok", "wrong", "busy" (too many wrong lately, or several being checked), "off"."""
+        data = self._read()
+        if data is None:
+            return "off"
+        now = time.time() if now is None else now
+        if self.wait(now):
+            return "busy"
+        if not self._queue.acquire(blocking=False):
             return "busy"
         try:
-            right = hmac.compare_digest(_hash(password[:1024], data["salt"], **data["cost"]), data["hash"])
+            if not self._trying.acquire(timeout=PATIENCE):
+                return "busy"
+            try:
+                right = hmac.compare_digest(_hash(password[:1024], data["salt"], **data["cost"]), data["hash"])
+            finally:
+                self._trying.release()
         finally:
-            self._trying.release()
+            self._queue.release()
         if right:
             return "ok"
         with self._lock:
@@ -208,63 +231,69 @@ def _device(agent: str) -> str:
     browser = next(
         (
             name
-            for key, name in (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+            for key, name in (
+                *((edge, "Edge") for edge in ("Edg/", "EdgA/", "EdgiOS/")),
+                *((firefox, "Firefox") for firefox in ("Firefox/", "FxiOS/")),
+                *((chrome, "Chrome") for chrome in ("Chrome/", "CriOS/")),
+                ("Safari/", "Safari"),
+            )
             if key in agent
         ),
         agent[:20] or "?",
     )
-    return f"{browser} / {system}"
+    return f"{browser} / {system}" if system != "?" else browser
 
 
 def record(action: str, environ, path: Path | None = None, now: float | None = None) -> None:
-    """Adds one operation to the history ("login", "wrong", "busy", "logout", "ops-token")."""
+    """Adds one operation to the history (homepage/ownerpage.py HISTORY_WORDS). The same refused try again and again
+    is one line with a count: whoever keeps guessing cannot push the owner's own sign-ins out of the list."""
     path = HISTORY if path is None else path
-    line = json.dumps(
-        {
-            "at": int(time.time() if now is None else now),
-            "do": action,
-            "from": _client(environ),
-            "device": _device(environ.get("HTTP_USER_AGENT", "")),
-        },
-        ensure_ascii=False,
-    )
+    item = {
+        "at": int(time.time() if now is None else now),
+        "do": action,
+        "from": _client(environ),
+        "device": _device(environ.get("HTTP_USER_AGENT", "")),
+    }
     with _history_lock:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            lines = path.read_text(encoding="utf-8").splitlines()[-(HISTORY_KEPT - 1) :] if path.exists() else []
+            lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+            before = _item(lines[-1]) if lines and action in REFUSED else None
+            if before and [before[key] for key in SAME] == [item[key] for key in SAME]:
+                item["times"] = before["times"] + 1
+                lines.pop()
             part = path.with_name(path.name + ".new")
             descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-                file.write("\n".join([*lines, line]) + "\n")
+                file.write("\n".join([*lines[-(HISTORY_KEPT - 1) :], json.dumps(item, ensure_ascii=False)]) + "\n")
             os.replace(part, path)
         except OSError:
             pass  # 履歴が書けなくてもログインそのものは止めない
 
 
-def history(limit: int = 20, path: Path | None = None) -> list[dict]:
+def _item(raw: str) -> dict | None:
+    """One line of the history, or None when it cannot be read."""
+    try:
+        item = json.loads(raw)
+        return {
+            "at": int(item["at"]),
+            "do": str(item["do"]),
+            "from": str(item.get("from", "")),
+            "device": str(item.get("device", "")).removesuffix(" / ?"),
+            "times": max(1, int(item.get("times", 1))),
+        }
+    except ValueError, KeyError, TypeError, AttributeError:
+        return None
+
+
+def history(limit: int = HISTORY_SHOWN, path: Path | None = None) -> list[dict]:
     """The newest ``limit`` operations, newest first."""
     path = HISTORY if path is None else path
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
-    found = []
-    for raw in reversed(lines):
-        try:
-            item = json.loads(raw)
-            found.append(
-                {
-                    "at": int(item["at"]),
-                    "do": str(item["do"]),
-                    "from": str(item.get("from", "")),
-                    "device": str(item.get("device", "")),
-                }
-            )
-        except ValueError, KeyError, TypeError:
-            continue
-        if len(found) >= limit:
-            break
-    return found
+    return list(islice(filter(None, map(_item, reversed(lines))), limit))
 
 
 def without_cookie(raw: str) -> str:

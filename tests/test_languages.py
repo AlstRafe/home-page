@@ -27,7 +27,7 @@ from test_health import NOW, history  # noqa: E402
 from test_homepage import PUBLIC, call  # noqa: E402
 
 import homepage  # noqa: E402
-from homepage import health, i18n, server, split  # noqa: E402
+from homepage import health, i18n, ops, ownerpage, server, split  # noqa: E402
 
 OTHERS = ("ko", "en-GB", "zh-TW")
 KANA = re.compile(r"[぀-ヿ]")  # ひらがな・カタカナ（「・」「ー」も）
@@ -230,6 +230,35 @@ class LeakTests(unittest.TestCase):
     def test_owner_login_page(self):
         public = server.Public(self.portal, lambda host: host == PUBLIC)
         self.check("/owner", app=public)
+        for problem, (status, _) in ownerpage.SIGN_IN_PROBLEMS.items():
+
+            def answer(environ, start_response, problem=problem):
+                return ownerpage.owner_page(environ, start_response, "form", problem, wait=90)
+
+            self.check(f"/owner?{problem}", app=answer, status=int(status[:3]))
+
+    def test_the_owners_page_whatever_it_says(self):
+        log = [
+            {"at": NOW - 60 * turn, "do": do, "from": "203.0.113.x", "device": "Safari / iPhone", "times": 1 + turn}
+            for turn, do in enumerate(ownerpage.HISTORY_WORDS)
+        ]
+        old, used, new = ops.Token("a"), ops.Token("b", NOW - 900, NOW - 600), ops.Token("c", NOW, 0)
+        said = [f"/owner?done={code}&at={int(NOW)}" for code in ownerpage.SAID]
+        looks = [([], "", []), ([old], "off", log), ([used], "200", log), ([new], "200 fail", log)]
+        looks += [([used, new], "404", log)] * (len(said) - len(looks))
+        for path, (tokens, last, rows) in zip(said, looks, strict=True):
+
+            def answer(environ, start_response, last=last, rows=rows):
+                heartbeat = {"host": "hc-ping.com" if last else "", "last": last}
+                return ownerpage.owner_page(environ, start_response, "in", "", rows, heartbeat)
+
+            with (
+                mock.patch.object(ops, "tokens", return_value=tokens),
+                mock.patch.object(ops, "shown_token", return_value="secret" if new in tokens else ""),
+            ):
+                self.check(path, app=answer)
+                page = call(answer, path, host=PUBLIC)[2]
+                self.assertEqual(page.count('id="said"'), 0 if "=token&" in path else 1, path)
 
     def test_shared_parts_are_in_the_language(self):
         """全サイト共通の部品: 横断検索のサイト一覧（/_common/sites.json）と、各サイトのページに足すスクリプトの文。"""

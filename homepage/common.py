@@ -112,10 +112,11 @@ def _document(environ) -> bool:
 class Layer:
     """WSGI: 共通のファイルを配り、HTML のページに共通の部品を足す（一覧も各サイトも同じ）。
 
-    サイトから受けたページが前と同じ中身なら、足して圧縮したものを使い回す（中身で見分けるので、古いページは出ない）。"""
+    サイトから受けたページが前と同じ中身なら、足して圧縮したものを使い回す（中身で見分けるので、古いページは出ない）。
+    ``keep=False``: 持ち主のページ（/owner）用。中身を覚えておかず、共有カードも作らず、ボタン（POST）への答えにも足す。"""
 
-    def __init__(self, app) -> None:
-        self.app = app
+    def __init__(self, app, keep: bool = True) -> None:
+        self.app, self.keep = app, keep
         #: サイトから受けた中身と依頼の違い -> (ETag の中身, 送る中身（None: 304 で済み、まだ作っていない）, その圧縮)
         self._made = packed.Recent(RECENT_BYTES)
 
@@ -126,7 +127,7 @@ class Layer:
             return self._file(environ, start_response, path)
         if path == OG_PATH and method in ("GET", "HEAD"):
             return self._og(environ, start_response)
-        if method != "GET" or not _document(environ):
+        if method not in (("GET",) if self.keep else ("GET", "POST")) or not _document(environ):
             return self.app(environ, start_response)
         wanted = web.packing(environ)
         environ = dict(environ)
@@ -161,7 +162,7 @@ class Layer:
                 close()
         tagged = code == "200" and any(name.lower() == "etag" for name, _ in headers)
         had = had if tagged else ""
-        parts, card = tags(), ogcard.ready()
+        parts, card = tags(), self.keep and ogcard.ready()
         where = [environ.get(name, "") for name in ADDRESS]
         key = (packed.digest(body), code, wanted, parts, card, *where)
         tag, made, how = self._made.get(key) or ("", None, "")
@@ -171,7 +172,8 @@ class Layer:
             if tag not in had:
                 how = wanted if len(body) >= web.GZIP_MIN else ""
                 made = web.pack(body, how)
-            self._made.put(key, (tag, made, how), len(made or b"") + 500)
+            if self.keep:
+                self._made.put(key, (tag, made, how), len(made or b"") + 500)
         same = made is None or tag in had
         out = []
         for name, value in headers:

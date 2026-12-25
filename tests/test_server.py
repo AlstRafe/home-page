@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 from test_homepage import call
 
 import homepage
-from homepage import ops, owner, server
+from homepage import ops, owner, ownerpage, server
 
 FACTORY = """
 def site(mount, host):
@@ -393,6 +393,11 @@ class RestartTests(unittest.TestCase):
         slow.close()
 
 
+def words(page: str) -> str:
+    """The page without the places for a line break (homepage/phrases.py) in its texts."""
+    return page.replace("<wbr>", "").replace("\xa0", " ")
+
+
 class OwnerTests(unittest.TestCase):
     """持ち主のログイン: homepage/owner.py and the server's /owner."""
 
@@ -429,6 +434,15 @@ class OwnerTests(unittest.TestCase):
             CONTENT_TYPE="application/x-www-form-urlencoded",
             **{"wsgi.input": io.BytesIO(body), "HTTP_ORIGIN": f"https://{self.PUBLIC}", **headers},
         )
+
+    def page(self, cookie="", path="/owner"):
+        return call(self.public, path, host=self.PUBLIC, HTTP_COOKIE=cookie)[2]
+
+    def sign_in(self, **headers):
+        """The cookie of a device that has just signed in."""
+        owner.write("correct horse battery", self.file)
+        answer = self.post({"password": "correct horse battery"}, **headers)
+        return answer[1]["Set-Cookie"].split(";", 1)[0]
 
     def test_a_password_is_kept_as_a_hash_and_checked_with_a_limit_for_everyone(self):
         self.assertFalse(self.owner.ready)
@@ -481,56 +495,203 @@ class OwnerTests(unittest.TestCase):
         self.assertEqual((headers["Cache-Control"], headers["X-Robots-Tag"]), ("no-store", "noindex"))
         status, _, page = self.post({"password": "not it at all"})
         self.assertEqual(status, 401)
-        self.assertIn("パスワードが違います", page)
+        self.assertIn("パスワードが違います", words(page))
         self.assertEqual(self.post({"password": "correct horse battery"}, HTTP_SEC_FETCH_SITE="cross-site")[0], 403)
         self.assertEqual(self.post({"password": "correct horse battery"}, HTTP_ORIGIN="https://evil.example")[0], 403)
         status, headers, _ = self.post({"password": "correct horse battery"}, HTTP_SEC_FETCH_SITE="same-origin")
-        self.assertEqual((status, headers["Location"]), (303, "/"))
+        self.assertEqual((status, headers["Location"]), (303, "/owner"))
         cookie = headers["Set-Cookie"].split(";", 1)[0]
         call(self.public, "/news/", host=self.PUBLIC, HTTP_COOKIE=f"lang=ko; {cookie}")
         self.assertEqual(self.seen[-1], (False, True, "lang=ko"))  # the sites never see the cookie
-        self.assertIn("ログアウト", call(self.public, "/owner", host=self.PUBLIC, HTTP_COOKIE=cookie)[2])
-        # 保守用の合言葉: ログインした端末だけが作れ、1 度だけ見え、VM にはハッシュだけが残る
-        with mock.patch.object(ops, "TOKEN_FILE", self.tmp / "ops-token.sha256"):
-            self.assertEqual(self.post({"do": "ops-token"})[0], 401)  # not signed in: a (failed) login
-            self.assertFalse((self.tmp / "ops-token.sha256").exists())
-            status, _, page = self.post({"do": "ops-token"}, HTTP_COOKIE=cookie)
-            self.assertEqual(status, 200)
-            token = re.search(r"Bearer ([\w-]{40,})", page).group(1)
-            self.assertNotIn(token, (self.tmp / "ops-token.sha256").read_text())
-            self.assertTrue(ops.allowed({"HTTP_AUTHORIZATION": f"Bearer {token}"}))
+        self.assertIn("ログアウト", self.page(cookie))
         status, headers, _ = self.post({"do": "logout"}, HTTP_COOKIE=cookie)
         self.assertEqual((status, headers["Location"]), (303, "/owner"))
         self.assertIn("Max-Age=0", headers["Set-Cookie"])
         call(self.public, "/news/", host="haruxera", HTTP_COOKIE=cookie)
         self.assertEqual(self.seen[-1], (None, None, cookie))  # the owner's own names are left as they are
 
-    def test_the_owner_sees_the_history_of_sign_ins_and_sets_the_heartbeat(self):
+    def test_a_new_token_is_shown_for_a_while_and_ends_the_old_one_only_when_it_is_used(self):
+        cookie = self.sign_in()
+        file = self.tmp / "ops-token.sha256"
+
+        def works(token):
+            return ops.allowed({"HTTP_AUTHORIZATION": f"Bearer {token}"})
+
+        def shown(page):
+            found = re.search(r"Bearer ([\w-]{40,})", page)
+            return found.group(1) if found else ""
+
+        with mock.patch.multiple(ops, TOKEN_FILE=file, _shown=("", 0.0)):
+            status, _, page = self.post({"do": "ops-token"})  # not signed in (any more)
+            self.assertEqual(status, 401)
+            self.assertIn("ログインが切れています", words(page))
+            self.assertFalse(file.exists())
+            tokens = []
+            for _ in range(2):
+                status, headers, _ = self.post({"do": "ops-token"}, HTTP_COOKIE=cookie)
+                self.assertEqual(status, 303)
+                address = headers["Location"]
+                self.assertTrue(address.startswith("/owner?done=token&at=") and address.endswith("#token"), address)
+                page = self.page(cookie, address.partition("#")[0])
+                self.assertIn("新しい合言葉を作りました。", words(page))
+                tokens.append(shown(page))
+                self.assertEqual(shown(self.page(cookie)), tokens[-1])  # read again: the same, no third one
+                self.assertNotIn(tokens[-1], file.read_text())
+                self.assertTrue(works(tokens[0]))
+            self.assertEqual(shown(self.page(cookie)), tokens[1])  # the first is in use, the second waits
+            self.assertTrue(works(tokens[1]))
+            self.assertFalse(works(tokens[0]))
+            page = self.page(cookie, address.partition("#")[0])
+            self.assertEqual((shown(page), "新しい合言葉を作りました。" in words(page)), ("", False))
+            self.assertEqual(self.post({"do": "ops-token-end"}, HTTP_COOKIE=cookie)[0], 303)
+            self.assertFalse(works(tokens[1]))
+            self.assertIn("いま使える合言葉はありません。", words(self.page(cookie)))
+
+    def test_the_owner_sees_the_history_of_sign_ins(self):
         owner.write("correct horse battery", self.file)
         firefox = "Mozilla/5.0 (Windows NT 10.0) Gecko/20100101 Firefox/150.0"
-        self.post({"password": "nope nope nope"}, HTTP_X_FORWARDED_FOR="203.0.113.9", HTTP_USER_AGENT=firefox)
-        headers = self.post({"password": "correct horse battery"}, HTTP_X_FORWARDED_FOR="198.51.100.7")[1]
-        cookie = headers["Set-Cookie"].split(";", 1)[0]
-        history = owner.history(path=self.file.with_name("owner-history.jsonl"))
-        self.assertEqual([item["do"] for item in history], ["login", "wrong"])
+        for _ in range(3):
+            self.post({"password": "nope nope nope"}, HTTP_X_FORWARDED_FOR="203.0.113.9", HTTP_USER_AGENT=firefox)
+        cookie = self.sign_in(HTTP_X_FORWARDED_FOR="198.51.100.7")
+        kept = self.file.with_name("owner-history.jsonl")
+        history = owner.history(path=kept)
+        self.assertEqual([(item["do"], item["times"]) for item in history], [("login", 1), ("wrong", 3)])
         self.assertEqual((history[1]["from"], history[1]["device"]), ("203.0.113.x", "Firefox / Windows"))
-        page = call(self.public, "/owner", host=self.PUBLIC, HTTP_COOKIE=cookie)[2]
-        self.assertIn("操作履歴", page)
-        self.assertIn("パスワード違い", page)
-        self.assertNotIn("操作履歴", call(self.public, "/owner", host=self.PUBLIC)[2])  # visitors see none of it
-        target = self.file.with_name("heartbeat-url")
-        self.assertEqual(self.post({"do": "heartbeat", "url": "https://hc-ping.com/abc"})[0], 401)  # not signed in
-        self.assertFalse(target.exists())
-        self.assertEqual(self.post({"do": "heartbeat", "url": "http://plain"}, HTTP_COOKIE=cookie)[0], 303)
-        self.assertFalse(target.exists())
-        self.post({"do": "heartbeat", "url": "https://hc-ping.com/abc"}, HTTP_COOKIE=cookie)
-        self.assertEqual(target.read_text().strip(), "https://hc-ping.com/abc")
-        self.assertIn("hc-ping.com", call(self.public, "/owner", host=self.PUBLIC, HTTP_COOKIE=cookie)[2])
-        self.post({"do": "heartbeat", "url": ""}, HTTP_COOKIE=cookie)
-        self.assertFalse(target.exists())
+        page = words(self.page(cookie))
+        for part in ("操作履歴", "パスワード違い", "3 回", "203.0.113.x"):
+            self.assertIn(part, page)
+        self.assertNotIn("操作履歴", self.page())  # visitors see none of it
+        self.post({"do": "ops-token"})  # a page left open after its sign-in ended is no wrong password
+        self.assertEqual(len(owner.history(path=kept)), 2)
         for index in range(owner.HISTORY_KEPT + 5):
-            owner.record("login", {}, self.file.with_name("owner-history.jsonl"), now=index)
-        self.assertEqual(len(self.file.with_name("owner-history.jsonl").read_text().splitlines()), owner.HISTORY_KEPT)
+            owner.record("login", {}, kept, now=index)
+        self.assertEqual(len(kept.read_text().splitlines()), owner.HISTORY_KEPT)
+        kept.write_text('{"at": 1, "do": "login", "device": "curl / ?"}\nnot json\n[]\n')
+        self.assertEqual([item["device"] for item in owner.history(path=kept)], ["curl"])
+
+    def test_the_browser_is_named_on_phones_too(self):
+        apple, android = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)", "Mozilla/5.0 (Linux; Android 16)"
+        for agent, name in (
+            (f"{apple} Version/19.0 Mobile/15E148 Safari/604.1", "Safari / iPhone"),
+            (f"{apple} CriOS/145.0 Mobile/15E148 Safari/604.1", "Chrome / iPhone"),
+            (f"{apple} FxiOS/150.0 Mobile/15E148 Safari/605.1.15", "Firefox / iPhone"),
+            (f"{apple} Version/19.0 EdgiOS/145.0 Mobile/15E148 Safari/604.1", "Edge / iPhone"),
+            (f"{android} Chrome/145.0 Mobile Safari/537.36 EdgA/145.0", "Edge / Android"),
+            ("curl/8.5.0", "curl/8.5.0"),
+        ):
+            self.assertEqual(owner._device(agent), name)
+
+    def test_the_heartbeat_says_what_came_of_it(self):
+        cookie = self.sign_in()
+        target = self.file.with_name("heartbeat-url")
+        url = "https://hc-ping.com/abc"
+        with mock.patch.object(server, "ping", return_value=True) as ping:
+            self.assertEqual(self.post({"do": "heartbeat", "url": url})[0], 401)  # not signed in
+            self.assertFalse(target.exists())
+            for wrong in ("http://plain", "nowhere", "https://a b.example/", ""):
+                status, _, page = self.post({"do": "heartbeat", "url": wrong}, HTTP_COOKIE=cookie)
+                self.assertEqual(status, 400)
+                self.assertIn(f'value="{wrong}"', page)  # still in its field, to be put right
+                self.assertIn('role="alert"', page)
+            self.assertFalse(target.exists())
+            ping.assert_not_called()
+            address = self.post({"do": "heartbeat", "url": " hc-ping.com/abc "}, HTTP_COOKIE=cookie)[1]["Location"]
+            self.assertEqual(target.read_text().strip(), url)
+            ping.assert_called_once_with(url)
+            page = words(self.page(cookie, address.partition("#")[0]))
+            self.assertIn("保存しました。試しに送った合図も届きました。", page)
+            self.assertIn("hc-ping.com", page)
+            self.assertNotIn(url, page)  # whoever has it could stop the alarm: only its host is shown
+            ping.return_value = False
+            address = self.post({"do": "heartbeat-test"}, HTTP_COOKIE=cookie)[1]["Location"]
+            self.assertIn("?done=tested-lost&", address)
+            with mock.patch.object(server.time, "time", return_value=time.time() + ownerpage.SAID_SECONDS + 60):
+                self.assertNotIn('id="said"', self.page(cookie, address.partition("#")[0]))  # an old tab
+            address = self.post({"do": "heartbeat-off"}, HTTP_COOKIE=cookie)[1]["Location"]
+            self.assertTrue(address.startswith("/owner?done=off&"))
+            self.assertFalse(target.exists())
+        done = [item["do"] for item in owner.history(path=self.file.with_name("owner-history.jsonl"))]
+        self.assertEqual(done, ["heartbeat-off", "heartbeat", "login"])
+
+    def test_a_result_of_the_last_address_is_not_shown_for_a_new_one(self):
+        target, diag = self.tmp / "heartbeat-url", self.tmp / "diag.json"
+        diag.write_text('{"heartbeat": "404"}')
+        os.utime(diag, (1000, 1000))
+        with mock.patch.object(ops, "DIAG", diag):
+            self.assertEqual(server.owner_heartbeat(target), {"host": "", "last": ""})
+            target.write_text("https://hc-ping.com/abc\n")
+            self.assertEqual(server.owner_heartbeat(target), {"host": "hc-ping.com", "last": ""})
+            os.utime(target, (900, 900))
+            self.assertEqual(server.owner_heartbeat(target), {"host": "hc-ping.com", "last": "404"})
+
+    def test_a_ping_tells_whether_it_was_taken(self):
+        answer = mock.MagicMock(status=200)
+        answer.__enter__.return_value = answer
+        with mock.patch.object(server.urllib.request, "urlopen", return_value=answer) as opened:
+            self.assertTrue(server.ping("https://hc-ping.com/abc"))
+            self.assertEqual(opened.call_args.kwargs["timeout"], server.PING_SECONDS)
+            for error in (OSError("no route"), http.client.BadStatusLine("x"), ValueError("url")):
+                opened.side_effect = error
+                self.assertFalse(server.ping("https://hc-ping.com/abc"))
+
+    def test_the_page_works_like_the_others(self):
+        owner.write("correct horse battery", self.file)
+        browser = {"HTTP_SEC_FETCH_DEST": "document"}
+        status, headers, _ = call(self.public, "/owner?lang=ko", host=self.PUBLIC, **browser)  # the language menu
+        self.assertEqual((status, headers["Location"]), (302, "/owner"))
+        self.assertIn("lang=ko", headers["Set-Cookie"])
+        self.assertEqual(call(self.public, "/owner/", host=self.PUBLIC, **browser)[1]["Location"], "/owner")
+        cookie = self.sign_in()
+        for page in (
+            call(self.public, "/owner", host=self.PUBLIC, **browser)[2],
+            call(self.public, "/owner", host=self.PUBLIC, HTTP_COOKIE=cookie, **browser)[2],
+            self.post({"password": "not it at all"}, **browser)[2],  # the answer to a button has them too
+            self.post({"do": "heartbeat", "url": "x"}, HTTP_COOKIE=cookie, **browser)[2],
+            self.post({"password": "not it at all"}, HTTP_SEC_FETCH_SITE="cross-site", **browser)[2],
+        ):
+            self.assertEqual((page.count('class="common-find"'), page.count("/_common/common.js")), (1, 1))
+            self.assertLess(page.count('class="back"'), 2)
+            self.assertNotIn("og:image", page)
+
+    def test_a_button_pressed_twice_signs_in_and_a_crowd_is_refused(self):
+        owner.write("correct horse battery", self.file)
+        checking, right = threading.Event(), owner._hash
+
+        def slow(*args, **cost):
+            checking.wait(5)
+            return right(*args, **cost)
+
+        results = []
+        with mock.patch.object(owner, "_hash", slow):
+            tries = [
+                threading.Thread(target=lambda: results.append(self.owner.login("correct horse battery")))
+                for _ in range(1 + owner.WAITING)
+            ]
+            for one in tries:
+                one.start()
+            until = time.monotonic() + 5
+            while self.owner._queue._value and time.monotonic() < until:
+                time.sleep(0.01)
+            self.assertEqual(self.owner.login("correct horse battery"), "busy")
+            checking.set()
+            for one in tries:
+                one.join(5)
+        self.assertEqual(results, ["ok"] * (1 + owner.WAITING))
+
+    def test_too_many_tries_say_how_long_to_wait(self):
+        owner.write("correct horse battery", self.file)
+        self.assertEqual(self.owner.wait(now=1000), 0)
+        for second in range(5):
+            self.owner.login("wrong password!", now=1000 + second)
+        self.assertEqual(self.owner.wait(now=1010), 50)  # the first of the five is a minute old then
+        self.assertEqual(self.owner.wait(now=1060), 0)
+        for second in range(15):
+            self.owner.login("wrong password!", now=1100 + second * 13)
+        self.assertEqual(self.owner.wait(now=1400), 3200)
+        with mock.patch.object(self.owner, "wait", return_value=610):
+            status, headers, page = self.post({"password": "correct horse battery"})
+        self.assertEqual((status, headers["Retry-After"]), (429, "610"))
+        self.assertIn("約 11 分後", words(page))
 
     def test_without_a_password_there_is_no_login(self):
         status, _, page = call(self.public, "/owner", host=self.PUBLIC, HTTP_ACCEPT_LANGUAGE="en-GB")

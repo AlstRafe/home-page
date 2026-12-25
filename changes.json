@@ -1,6 +1,15 @@
 {
   "changes": [
     {
+      "day": "2026-12-26",
+      "kind": "fix",
+      "pr": [107],
+      "ja": "見つからないページの画面に「サイト一覧」へ戻るリンクが 2 つ並んでいたので、1 つにしました。",
+      "ko": "찾을 수 없는 페이지에 '사이트 목록'으로 돌아가는 링크가 두 개 나오던 것을 하나로 줄였습니다.",
+      "en-GB": "The page shown for a missing address had two links back to all sites. It now has one.",
+      "zh-TW": "找不到頁面時的畫面上，返回「網站列表」的連結出現了兩個，現在只留一個。"
+    },
+    {
       "day": "2026-12-25",
       "kind": "fix",
       "pr": [106],

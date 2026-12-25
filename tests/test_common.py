@@ -71,6 +71,17 @@ class LayerTests(unittest.TestCase):
         _, _, twice = page(common.Layer(done))
         self.assertEqual(twice.decode().count("/_common/common.js"), 1)
 
+    def test_the_owners_page_gets_the_parts_after_a_button_too_and_is_not_kept(self):
+        layer = common.Layer(site(), keep=False)
+        with mock.patch.object(ogcard, "ready", return_value=True):
+            for method in ("GET", "POST"):
+                text = call(layer, "/owner", method, host=PUBLIC, HTTP_SEC_FETCH_DEST="document")[2]
+                self.assertEqual(text.count("/_common/common.js"), 1)
+                self.assertNotIn(common.OG_PATH, text)
+        self.assertEqual(len(layer._made), 0)
+        others = call(common.Layer(site()), "/val/x", "POST", host=PUBLIC, HTTP_SEC_FETCH_DEST="document")[2]
+        self.assertNotIn("/_common/", others)
+
     def test_the_search_stands_in_the_header_from_the_start(self):
         # put in by a script it moved the header's other buttons, a second or two after the page opened
         for theme in (

@@ -168,11 +168,23 @@ class OpsTests(unittest.TestCase):
         self.token_file.unlink()
         self.assertEqual(call(self.portal, "/_ops", HTTP_AUTHORIZATION=f"Bearer {TOKEN}")[0], 404)
 
-    def test_a_new_token_replaces_the_old_and_only_its_hash_is_kept(self):
-        token = ops.new_token()
-        self.assertNotIn(token, self.token_file.read_text())
-        self.assertEqual(call(self.portal, "/_ops", HTTP_AUTHORIZATION=f"Bearer {TOKEN}")[0], 404)
-        self.assertEqual(call(self.portal, "/_ops", HTTP_AUTHORIZATION=f"Bearer {token}")[0], 200)
+    def test_a_new_token_ends_the_others_when_it_is_first_used(self):
+        def asks(token):
+            return call(self.portal, "/_ops", HTTP_AUTHORIZATION=f"Bearer {token}")[0]
+
+        with mock.patch.object(ops, "_shown", ("", 0.0)):
+            first, second, third = (ops.new_token(now=1000 + turn) for turn in range(3))
+            self.assertNotIn(third, self.token_file.read_text())  # only its hash is kept
+            self.assertEqual((asks(TOKEN), asks(first)), (200, 404))  # the one in use goes on; two new ones wait
+            self.assertEqual([(one.made, one.used) for one in ops.tokens()], [(-1, -1), (1001, 0), (1002, 0)])
+            self.assertEqual(ops.shown_token(now=1001 + ops.SHOWN_SECONDS), third)
+            self.assertEqual(ops.shown_token(now=1002 + ops.SHOWN_SECONDS), "")
+            self.assertEqual([asks(one) for one in (second, TOKEN, third, second)], [200, 404, 404, 200])
+            self.assertEqual(ops.shown_token(now=1003), "")
+            self.assertGreater(ops.tokens()[0].used, 1003)
+            ops.new_token()
+            ops.end_tokens()
+            self.assertEqual((asks(second), ops.tokens(), ops.shown_token()), (404, [], ""))
 
     def test_a_missing_state_file_is_said(self):
         self.diag.unlink()

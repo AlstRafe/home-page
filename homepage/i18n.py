@@ -117,10 +117,10 @@ TEXTS = {
     "{name} のトップへ": {"ko": "{name} 첫 화면으로", "en-GB": "{name} home", "zh-TW": "前往 {name} 首頁"},
     # 持ち主向けの欄（一覧の下、訪問者には出ない）
     "持ち主向け": {"ko": "소유자용", "en-GB": "For the owner", "zh-TW": "擁有者專用"},
-    "持ち主としてログイン中です（ログアウト）": {
-        "ko": "소유자로 로그인되어 있습니다 (로그아웃)",
-        "en-GB": "Signed in as the owner (sign out)",
-        "zh-TW": "已用擁有者身分登入（登出）",
+    "持ち主のページ（操作履歴・通知・ログアウト）": {
+        "ko": "소유자 페이지(작업 기록·알림·로그아웃)",
+        "en-GB": "Owner’s page (activity log, alerts, sign out)",
+        "zh-TW": "擁有者頁面（操作紀錄、通知、登出）",
     },
     "サイトを足すには sites.toml に [[site]] を1つ書き足します（VM へは master に push して約 1 分）。": {
         "ko": "사이트를 추가하려면 sites.toml에 [[site]]를 하나 덧붙입니다 (VM에는 master에 push하면 약 1분).",
@@ -152,47 +152,6 @@ TEXTS = {
     },
     "このサーバー {size}": {"ko": "이 서버 {size}", "en-GB": "This server {size}", "zh-TW": "本伺服器 {size}"},
     "ディスクの空き {size}": {"ko": "디스크 여유 {size}", "en-GB": "Disk free {size}", "zh-TW": "磁碟剩餘 {size}"},
-    # 持ち主のログイン (/owner)
-    "持ち主のログイン": {"ko": "소유자 로그인", "en-GB": "Owner sign-in", "zh-TW": "擁有者登入"},
-    "このサイトの持ち主だけが使うページです。ログインすると、この端末ではすべての機能が使えます。": {
-        "ko": "이 사이트의 소유자만 쓰는 페이지입니다. 로그인하면 이 기기에서 모든 기능을 쓸 수 있습니다.",
-        "en-GB": "This page is for the owner of these sites. Once signed in, this device can use every feature.",
-        "zh-TW": "這是網站擁有者專用的頁面。登入後，這台裝置就能使用所有功能。",
-    },
-    "この端末は持ち主としてログインしています。公開中のページでも、すべての機能が使えます。": {
-        "ko": "이 기기는 소유자로 로그인되어 있습니다. 공개 중인 페이지에서도 모든 기능을 쓸 수 있습니다.",
-        "en-GB": "This device is signed in as the owner, so every feature works on the public pages too.",
-        "zh-TW": "這台裝置已用擁有者身分登入，在公開的頁面上也能使用所有功能。",
-    },
-    "パスワード": {"ko": "비밀번호", "en-GB": "Password", "zh-TW": "密碼"},
-    "ログイン": {"ko": "로그인", "en-GB": "Sign in", "zh-TW": "登入"},
-    "ログアウト": {"ko": "로그아웃", "en-GB": "Sign out", "zh-TW": "登出"},
-    "保守用の合言葉": {"ko": "유지보수용 토큰", "en-GB": "Maintenance token", "zh-TW": "維護用權杖"},
-    "保守用の合言葉を作る": {
-        "ko": "유지보수용 토큰 만들기",
-        "en-GB": "Make a maintenance token",
-        "zh-TW": "產生維護用權杖",
-    },
-    "クラウド環境の Network secrets に保存してください。この画面を閉じると二度と表示されません。": {
-        "ko": "클라우드 환경의 Network secrets에 저장하세요. 이 화면을 닫으면 다시 표시되지 않습니다.",
-        "en-GB": "Save it in the cloud environment's Network secrets. It is not shown again once you leave this page.",
-        "zh-TW": "請儲存到雲端環境的 Network secrets。離開此畫面後不會再顯示。",
-    },
-    "パスワードが違います。": {
-        "ko": "비밀번호가 맞지 않습니다.",
-        "en-GB": "That password is not right.",
-        "zh-TW": "密碼不正確。",
-    },
-    "試した回数が多すぎます。少し待ってからもう一度どうぞ。": {
-        "ko": "시도 횟수가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
-        "en-GB": "Too many tries. Please wait a little and try again.",
-        "zh-TW": "嘗試次數過多，請稍候再試。",
-    },
-    "ログインはまだ設定されていません。": {
-        "ko": "로그인이 아직 설정되지 않았습니다.",
-        "en-GB": "Sign-in has not been set up yet.",
-        "zh-TW": "尚未設定登入。",
-    },
     # リリースノート (/changes, homepage/notes.py)
     "すべての変更": {"ko": "모든 변경 사항", "en-GB": "All changes", "zh-TW": "所有更動"},
     "すべて": {"ko": "전체", "en-GB": "All", "zh-TW": "全部"},
@@ -418,86 +377,6 @@ TEXTS = {
         "ko": "새 버전이 나오면 앱 안에 알림이 뜨고 버튼 하나로 교체됩니다",
         "en-GB": "When a new version is out, the app tells you and replaces itself with one button",
         "zh-TW": "有新版本時，應用程式內會出現通知，按一個按鈕即可更新",
-    },
-    "操作履歴": {
-        "ko": "작업 기록",
-        "en-GB": "Activity log",
-        "zh-TW": "操作紀錄",
-    },
-    "日時（日本時間）": {
-        "ko": "일시(일본 시간)",
-        "en-GB": "When (Japan time)",
-        "zh-TW": "時間（日本時間）",
-    },
-    "操作": {
-        "ko": "작업",
-        "en-GB": "Action",
-        "zh-TW": "操作",
-    },
-    "接続元": {
-        "ko": "접속 위치",
-        "en-GB": "From",
-        "zh-TW": "來源",
-    },
-    "端末": {
-        "ko": "기기",
-        "en-GB": "Device",
-        "zh-TW": "裝置",
-    },
-    "パスワード違い": {
-        "ko": "비밀번호 틀림",
-        "en-GB": "Wrong password",
-        "zh-TW": "密碼錯誤",
-    },
-    "試行が多すぎて拒否": {
-        "ko": "시도가 너무 많아 거부",
-        "en-GB": "Refused: too many tries",
-        "zh-TW": "嘗試過多而拒絕",
-    },
-    "保守用の合言葉を作成": {
-        "ko": "유지보수 토큰 생성",
-        "en-GB": "Maintenance token made",
-        "zh-TW": "建立維護用通行碼",
-    },
-    "死活通知の URL を保存": {
-        "ko": "생존 알림 URL 저장",
-        "en-GB": "Heartbeat URL saved",
-        "zh-TW": "已儲存存活通知 URL",
-    },
-    "死活通知をオフ": {
-        "ko": "생존 알림 끔",
-        "en-GB": "Heartbeat turned off",
-        "zh-TW": "已關閉存活通知",
-    },
-    "送信先: {host}（最後の結果: {last}）": {
-        "ko": "보낼 곳: {host} (마지막 결과: {last})",
-        "en-GB": "Sending to: {host} (last result: {last})",
-        "zh-TW": "傳送至：{host}（上次結果：{last}）",
-    },
-    "まだ設定されていません。": {
-        "ko": "아직 설정되지 않았습니다.",
-        "en-GB": "Not set yet.",
-        "zh-TW": "尚未設定。",
-    },
-    "死活通知": {
-        "ko": "생존 알림",
-        "en-GB": "Heartbeat",
-        "zh-TW": "存活通知",
-    },
-    "VM が 5 分ごとにこの URL へ合図を送ります。合図が途絶えるか問題があると、そのサービス（healthchecks.io など）からメールが届きます。空にして保存するとオフ。": {
-        "ko": "VM이 5분마다 이 URL로 신호를 보냅니다. 신호가 끊기거나 문제가 있으면 그 서비스(healthchecks.io 등)에서 메일이 옵니다. 비워서 저장하면 꺼집니다.",
-        "en-GB": "The VM pings this URL every 5 minutes. If the pings stop or something is wrong, that service (healthchecks.io, for example) e-mails you. Save it empty to turn it off.",
-        "zh-TW": "VM 每 5 分鐘向此 URL 傳送訊號。訊號中斷或出現問題時，該服務（例如 healthchecks.io）會寄信通知。留空儲存即關閉。",
-    },
-    "ping URL（https://）": {
-        "ko": "ping URL (https://)",
-        "en-GB": "Ping URL (https://)",
-        "zh-TW": "ping URL（https://）",
-    },
-    "保存": {
-        "ko": "저장",
-        "en-GB": "Save",
-        "zh-TW": "儲存",
     },
     "もしかして": {
         "ko": "혹시 이 페이지인가요",
