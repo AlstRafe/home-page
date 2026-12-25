@@ -1,4 +1,4 @@
-"""docs/CONVENTIONS.md keeps up with the files it describes. Run: python -m unittest discover -s tests"""
+"""docs/CONVENTIONS.md and README.md keep up with the files they describe. Run: python -m unittest discover -s tests"""
 
 from __future__ import annotations
 
@@ -9,6 +9,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "CONVENTIONS.md"
+README = ROOT / "README.md"
+
+
+def anchors(page: str) -> set[str]:
+    """What GitHub calls the headings of a Markdown page in its addresses (``#...``)."""
+    return {
+        re.sub(r"[^\w\- ]", "", line.lstrip("#").strip().lower()).replace(" ", "-")
+        for line in page.splitlines()
+        if line.startswith("#")
+    }
 
 
 class ConventionsTest(unittest.TestCase):
@@ -51,14 +61,47 @@ class ConventionsTest(unittest.TestCase):
                 self.assertTrue((GUIDE.parent / link).resolve().exists())
 
     def test_links_inside_the_page_name_a_heading(self):
-        slugs = {
-            re.sub(r"[^\w\- ]", "", line.lstrip("#").strip().lower()).replace(" ", "-")
-            for line in self.guide.splitlines()
-            if line.startswith("#")
-        }
         for anchor in re.findall(r"\]\(#([^)]+)\)", self.guide):
             with self.subTest(anchor):
-                self.assertIn(anchor, slugs)
+                self.assertIn(anchor, anchors(self.guide))
+
+    def test_the_rules_for_python_and_the_runners_are_the_ones_in_the_files(self):
+        version = re.search(r"^target-version = .+$", (ROOT / "ruff.toml").read_text("utf-8"), re.M)[0]
+        self.assertEqual(set(re.findall(r"target-version = \"\w+\"", self.guide)), {version})
+        used = {
+            runner
+            for workflow in (ROOT / ".github" / "workflows").glob("*.yml")
+            for runner in re.findall(r"(?:ubuntu|windows)-[\d.]+(?:-arm)?", workflow.read_text("utf-8"))
+        }
+        self.assertLessEqual(set(re.findall(r"(?:ubuntu|windows)-(?:[\d.]+(?:-arm)?|latest)", self.guide)), used)
+
+
+class ReadmeTest(unittest.TestCase):
+    def setUp(self):
+        self.readme = README.read_text(encoding="utf-8")
+        table = self.readme.split("\n## 構成\n")[1].split("\n## ")[0]
+        self.rows = [re.findall(r"`([^`]+)`", line.split("|")[1]) for line in table.splitlines() if "| `" in line]
+
+    def test_links_lead_somewhere(self):
+        for link in re.findall(r"\]\((?!https?:)([^)]+)\)", self.readme):
+            file, _, anchor = link.partition("#")
+            with self.subTest(link):
+                self.assertTrue((ROOT / file).exists())
+                if anchor and not file:
+                    self.assertIn(anchor, anchors(self.readme))
+
+    def test_the_table_of_files_names_what_is_there(self):
+        """A row's later names are in the folder of its first (``homepage/split.py``, ``handover.py``)."""
+        self.assertGreater(len(self.rows), 10)
+        for first, *others in self.rows:
+            for name in (first, *(str(Path(first).parent / other) for other in others)):
+                with self.subTest(name):
+                    self.assertTrue((ROOT / name).exists() or (ROOT / Path(name).name).exists() or name == "instance/")
+
+    def test_every_module_has_its_place_in_the_table(self):
+        named = {Path(name).name for row in self.rows for name in row}
+        modules = {file.name for file in (ROOT / "homepage").glob("*.py")} - {"__main__.py"}  # python -m homepage
+        self.assertEqual(modules - named, set())
 
 
 if __name__ == "__main__":

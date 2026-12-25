@@ -24,6 +24,7 @@ if sys.version_info < (3, 15):  # noqa: UP036
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -56,6 +57,18 @@ def runtime_python() -> Path:
     return RUNTIME / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
+def site_folder(entry: dict) -> Path:
+    """Where a Python site of sites.toml is: the server's own rule (homepage/__init__.py site_folder), written again
+    here because this file must run whatever state the package is in."""
+    named = (CONFIG.parent / str(entry["python"])).resolve()
+    repo = entry.get("repo")
+    if isinstance(repo, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", repo) and not named.is_dir():
+        clone = (CONFIG.parent.parent / repo).resolve()
+        if clone.is_dir():
+            return clone
+    return named
+
+
 def server_settings() -> tuple[int, list[Path]]:
     """sites.toml's port and the requirements files of its Python sites."""
     try:
@@ -69,7 +82,7 @@ def server_settings() -> tuple[int, list[Path]]:
         port = 5000
     sites = data.get("site") if isinstance(data.get("site"), list) else []
     files = [
-        (CONFIG.parent / str(entry["python"])).resolve() / "requirements.txt"
+        site_folder(entry) / "requirements.txt"
         for entry in sites
         if isinstance(entry, dict) and isinstance(entry.get("python"), str)
     ]
@@ -287,7 +300,7 @@ def python_site_servers() -> list[int]:
         return []
     sites = data.get("site") if isinstance(data.get("site"), list) else []
     folders = [
-        str((CONFIG.parent / entry["python"]).resolve()).casefold()
+        str(site_folder(entry)).casefold()
         for entry in sites
         if isinstance(entry, dict) and isinstance(entry.get("python"), str)
     ]
