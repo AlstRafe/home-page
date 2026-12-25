@@ -51,6 +51,9 @@ OWN_PAGES = {
 #: How long --expect waits for the commit (a pull is at most a minute, a restart about one more).
 WAIT_SECONDS = 8 * 60
 WAIT_STEP = 10
+#: How long the sites' own processes may take to follow (NewsBridge 30 s, VAL Tracker 60 s, Y2 Converter 90 s after the
+#: list, then their start).
+RESTART_SECONDS = 4 * 60
 HEADERS = {"Accept": "text/html,*/*", "Accept-Encoding": "gzip", "Accept-Language": "ja", "User-Agent": "livecheck"}
 #: How a page is asked for from the second visit on: by the site's service worker, not by the browser itself.
 AGAIN = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Sec-Fetch-Dest": "empty"}
@@ -220,19 +223,27 @@ def check(base: str) -> list[str]:
     return problems
 
 
-def parts_problems(base: str) -> list[str]:
+def lacks_parts(base: str, path: str, more: dict[str, str]) -> bool:
+    try:
+        status, _, body, _ = fetch(base + path, more)
+    except ConnectionError:
+        return False  # check() reports the page itself
+    return status == 200 and PARTS.encode() not in body
+
+
+def parts_problems(base: str, limit: float = RESTART_SECONDS, step: float = WAIT_STEP) -> list[str]:
     """The sites whose pages come without the parts all sites share, on the first visit or on a later one (NewsBridge
-    lost them on nearly every later visit until 2026-12-25, and no check opened a page twice)."""
-    problems = []
-    for path in ("/", "/news/", "/infra/", "/val/", "/y2/"):
-        for visit, more in (("最初に", {}), ("2 回目からの", AGAIN)):
-            try:
-                status, _, body, _ = fetch(base + path, more)
-            except ConnectionError:
-                continue  # check() reports the page itself
-            if status == 200 and PARTS.encode() not in body:
-                problems.append(f"{path}: {visit}開き方で、共通の部品（全サイト検索、文字の大きさ）がありません")
-    return problems
+    lost them on nearly every later visit until 2026-12-25, and no check opened a page twice). The sites' own processes
+    follow a new version one after another, so a page without them is asked again for ``limit`` seconds."""
+    start = time.monotonic()
+    paths = ("/", "/news/", "/infra/", "/val/", "/y2/")
+    left = [(path, visit, more) for path in paths for visit, more in (("最初に", {}), ("2 回目からの", AGAIN))]
+    while left := [one for one in left if lacks_parts(base, one[0], one[2])]:
+        if time.monotonic() - start >= limit:
+            break
+        print(f"待っています: 共通の部品がまだない所 {len(left)}", flush=True)
+        time.sleep(step)
+    return [f"{path}: {visit}開き方で、共通の部品（全サイト検索、文字の大きさ）がありません" for path, visit, _ in left]
 
 
 def sitemap_problems(base: str, robots: str) -> list[str]:

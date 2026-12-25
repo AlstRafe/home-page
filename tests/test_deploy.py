@@ -242,9 +242,22 @@ class LivecheckTest(unittest.TestCase):
             return 200, {}, b"<p>" if lost else page, 0.1
 
         with mock.patch.object(livecheck, "fetch", fetch):
-            problems = livecheck.parts_problems("https://x")
+            problems = livecheck.parts_problems("https://x", limit=0)
         self.assertEqual(len(problems), 1)
         self.assertTrue(problems[0].startswith("/news/: 2 回目から"), problems)
+
+    def test_a_site_that_restarts_a_minute_later_is_asked_again(self):
+        page = f'<script src="{livecheck.PARTS}?v=1"></script>'.encode()
+        asked = []
+
+        def fetch(url, more=None):
+            asked.append(url)
+            old = url.endswith("/val/") and asked.count(url) <= 4  # both visits of the first two rounds
+            return 200, {}, b"<p>" if old else page, 0.1
+
+        with mock.patch.object(livecheck, "fetch", fetch), mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(livecheck.parts_problems("https://x", limit=60, step=0), [])
+        self.assertEqual((asked.count("https://x/val/"), asked.count("https://x/news/")), (6, 2))
 
     def test_the_portals_pages_have_what_it_looks_for(self):
         config = Path(tempfile.mkdtemp()) / "sites.toml"
