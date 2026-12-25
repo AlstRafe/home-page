@@ -237,15 +237,36 @@ async function largest(context, screen, say) {
   }
 }
 
+/** Runs in the page: two frames have been drawn, so what moves with the page stands where it belongs. */
+function drawn() {
+  return new Promise((done) => {
+    setTimeout(done, 1500); // a page that draws nothing
+    requestAnimationFrame(() => requestAnimationFrame(done));
+  });
+}
+
+/** Runs in the page: what plays once when it opens has played. */
+function settled() {
+  const once = document.getAnimations().filter(({ timeline, effect }) => {
+    return timeline === document.timeline && effect.getComputedTiming().endTime < 3000;
+  });
+  return Promise.race([
+    Promise.allSettled(once.map(({ finished }) => finished)).then(() => {}),
+    new Promise((done) => setTimeout(done, 3000)),
+  ]);
+}
+
 /** Reads a page to its end, says what is wrong with it and keeps its picture. */
 async function read(page, at, name, say, now) {
-  const [path, link] = at.split(" >> ");
+  const [path, link] = at.split(/ *>> */);
   now("opening it");
   await page.goto(base + path, { waitUntil: "load", timeout: 60000 });
   if (link) await press(page, page.locator(link).filter({ visible: true }).first());
   await page.waitForTimeout(700);
+  await page.evaluate(settled);
   now("going down");
   for (let step = 0; step < 14; step++) {
+    await page.evaluate(drawn);
     await page.evaluate(look);
     const more = await page.evaluate(() => {
       const before = scrollY;
@@ -255,7 +276,6 @@ async function read(page, at, name, say, now) {
     if (!more) break;
     await page.waitForTimeout(120);
   }
-  await page.evaluate(look);
   now("looking at it");
   for (const { kind, where, text } of await page.evaluate(inspect, engine)) say(kind, where, text);
   if (!shots) return;
