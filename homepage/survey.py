@@ -80,7 +80,7 @@ def page(portal, environ, visitor: bool, title: str) -> str:
     home = environ.get("SCRIPT_NAME", "") + "/"
     main = (
         f'<div class="notes-head"><h1>{say("診断のまとめ")}</h1>'
-        f'<p class="lead">{say("各サイトの診断の結果をここに集め、サイトをまたいだ傾向、補うとよいところ、次にすることを出します。答えも結果もこのブラウザにだけ残り、サーバーには送りません。")}</p>'
+        f'<p class="lead">{say("各サイトの診断の結果をここに集め、サイトをまたいだ傾向、補うとよいところ、次にすることを出します。答えも結果もこのブラウザに残ります。サーバーに預けるのは、アカウントにログインしたときだけです。")}</p>'
         f'<noscript><p class="lead">{say("まとめの表示には JavaScript を使います。各サイトの診断へは下のリンクから行けます。")}</p></noscript></div>'
         '<div class="notes-days">'
         '<div id="survey-total" hidden></div>'

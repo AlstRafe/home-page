@@ -1,6 +1,6 @@
 """持ち主のページ (``/owner`` under a public name, answered by homepage.server.Public): the login and, on a device that
 is signed in, what only the owner does there: 保守用の合言葉 (homepage/ops.py), 死活通知 (deploy/diag.py sends it),
-操作履歴 (homepage/owner.py) and ログアウト.
+操作履歴 (homepage/accounts.py; 利用者の管理 and all of the history are in homepage/accountpages.py) and ログアウト.
 
 Every button says what came of it, in its own part of the page (``SAID``), and its form names that part (``#...``), so a
 phone goes there too. A change is answered with a redirect, so reading the page again never does it twice; only an
@@ -15,7 +15,7 @@ from datetime import datetime
 from urllib.parse import parse_qs
 
 from homepage import i18n, ops
-from homepage.owner import HISTORY_SHOWN, REFUSED
+from homepage.accounts import REFUSED
 from homepage.pages import send, shell, small_page
 from homepage.phrases import mark
 from homepage.status import JST
@@ -52,7 +52,9 @@ SAID = {
 }
 #: Said for so long only: a phone that opens its old tab again the next day has saved nothing.
 SAID_SECONDS = 300
-#: 操作履歴 (homepage.owner.record) の言葉.
+#: So many of the newest entries of 操作履歴 are on this page.
+HISTORY_SHOWN = 20
+#: 操作履歴 (homepage.accounts.Store.record) の言葉.
 HISTORY_WORDS = {
     "login": "ログイン",
     "wrong": "パスワード違い",
@@ -62,6 +64,26 @@ HISTORY_WORDS = {
     "ops-token-end": "保守用の合言葉を停止",
     "heartbeat": "死活通知の URL を保存",
     "heartbeat-off": "死活通知をオフ",
+    "account-new": "アカウントを作成",
+    "account-login": "コードでログイン",
+    "account-wrong": "コード違い",
+    "account-stopped": "停止中のコードでログインを拒否",
+    "account-logout": "アカウントからログアウト",
+    "account-code": "コードを作り直し",
+    "account-device": "端末をログアウト",
+    "account-name": "名前を変更",
+    "account-export": "データを書き出し",
+    "account-delete": "退会",
+    "account-owner": "owner に変更",
+    "admin-name": "owner が名前を変更",
+    "admin-stop": "owner が停止",
+    "admin-start": "owner が停止を解除",
+    "admin-signout": "owner が端末をログアウト",
+    "admin-view": "owner がデータを表示",
+    "admin-forget": "owner がデータの一部を削除",
+    "admin-delete": "owner がアカウントを削除",
+    "admin-open": "新規登録を再開",
+    "admin-close": "新規登録を停止",
 }
 TEXTS = {
     "持ち主のログイン": {"ko": "소유자 로그인", "en-GB": "Owner sign-in", "zh-TW": "擁有者登入"},
@@ -236,10 +258,20 @@ TEXTS = {
     },
     # 操作履歴
     "操作履歴": {"ko": "작업 기록", "en-GB": "Activity log", "zh-TW": "操作紀錄"},
-    "ログインと設定の変更を、新しい順に {n} 件まで載せています。時刻は日本時間です。見覚えのないログインがあれば、サーバーでパスワードを決め直してください。すべての端末がログアウトされます。": {
-        "ko": "로그인과 설정 변경을 최신순으로 {n}건까지 싣습니다. 시각은 일본 시간입니다. 모르는 로그인이 있으면 서버에서 비밀번호를 다시 정하세요. 모든 기기가 로그아웃됩니다.",
-        "en-GB": "Sign-ins and changes, newest first, up to {n}. Times are Japan time. If there is a sign-in you do not know, set a new password on the server: that signs every device out.",
-        "zh-TW": "依新到舊列出登入與設定變更，最多 {n} 筆。時間為日本時間。若有不認得的登入，請在伺服器上重設密碼，所有裝置都會登出。",
+    "全員のログインと設定の変更を、新しい順に {n} 件まで載せています。時刻は日本時間です。見覚えのないログインがあれば、サーバーでパスワードを決め直してください。すべての端末がログアウトされます。": {
+        "ko": "모든 사용자의 로그인과 설정 변경을 최신순으로 {n}건까지 싣습니다. 시각은 일본 시간입니다. 모르는 로그인이 있으면 서버에서 비밀번호를 다시 정하세요. 모든 기기가 로그아웃됩니다.",
+        "en-GB": "Everyone’s sign-ins and changes, newest first, up to {n}. Times are Japan time. If there is a sign-in you do not know, set a new password on the server: that signs every device out.",
+        "zh-TW": "依新到舊列出所有人的登入與設定變更，最多 {n} 筆。時間為日本時間。若有不認得的登入，請在伺服器上重設密碼，所有裝置都會登出。",
+    },
+    "すべての履歴（メモ・削除）": {
+        "ko": "전체 기록(메모·삭제)",
+        "en-GB": "All history (notes, delete)",
+        "zh-TW": "所有紀錄（備註、刪除）",
+    },
+    "アカウントを作った人の一覧です。記録の確認、名前の変更、停止、削除ができます。": {
+        "ko": "계정을 만든 사용자의 목록입니다. 기록 확인, 이름 변경, 정지, 삭제를 할 수 있습니다.",
+        "en-GB": "Everyone with an account. View what they have stored, rename, suspend or delete them.",
+        "zh-TW": "已建立帳號的使用者清單。可以檢視紀錄、變更名稱、停用或刪除。",
     },
     "まだ記録がありません。": {"ko": "아직 기록이 없습니다.", "en-GB": "Nothing recorded yet.", "zh-TW": "尚無紀錄。"},
     "{n} 回": {"ko": "{n}회", "en-GB": "{n} times", "zh-TW": "{n} 次"},
@@ -363,24 +395,56 @@ def _alive_part(lang: str, say, heartbeat: dict, typed: str, bad: bool) -> str:
     )
 
 
-def _history_part(lang: str, history) -> str:
-    """操作履歴: 何を・いつ（日本時間）・どの端末で・どこから。"""
+def stamp(at: float, seconds: bool = True) -> str:
+    """日本時間の日時（秒まで）。"""
+    when = datetime.fromtimestamp(at, JST)
+    shown = f"{when:%Y-%m-%d %H:%M:%S}" if seconds else f"{when:%Y-%m-%d %H:%M}"
+    return f'<time datetime="{when.isoformat(timespec="seconds")}">{shown}</time>'
+
+
+def action(lang: str, row) -> str:
+    """履歴の 1 行の「何をしたか」（続けて同じなら、その回数も）。"""
+    name = mark(i18n.text(lang, HISTORY_WORDS.get(row["do"], row["do"])), lang)
+    return name + (
+        f" <span>{html.escape(i18n.text(lang, '{n} 回', n=row['times']))}</span>" if row["times"] > 1 else ""
+    )
+
+
+def log(lang: str, rows, everyone: bool = False) -> str:
+    """履歴（homepage.accounts.Store.log の行）を見るだけの一覧: 何を・いつ・どの端末で・どこから。``everyone``: だれの
+    ものかと、owner のメモも。"""
     e = html.escape
-    words = "ログインと設定の変更を、新しい順に {n} 件まで載せています。時刻は日本時間です。見覚えのないログインがあれば、サーバーでパスワードを決め直してください。すべての端末がログアウトされます。"
-    part = f'<p class="lead">{mark(i18n.text(lang, words, n=HISTORY_SHOWN), lang)}</p>'
-    if not history:
-        return part + f"<p>{e(i18n.text(lang, 'まだ記録がありません。'))}</p>"
-    rows = ""
-    for item in history:
-        name = mark(i18n.text(lang, HISTORY_WORDS.get(item["do"], item["do"])), lang)
-        if item["times"] > 1:
-            name += f" <span>{e(i18n.text(lang, '{n} 回', n=item['times']))}</span>"
-        refused = ' class="refused"' if item["do"] in REFUSED else ""
-        rows += (
-            f"<li{refused}><b>{name}</b><time>{e(_when(lang, item['at']))}</time>"
-            f"<p><span>{e(item['device'])}</span> <code>{e(item['from'])}</code></p></li>"
+    if not rows:
+        return f"<p>{e(i18n.text(lang, 'まだ記録がありません。'))}</p>"
+    lines = ""
+    for row in rows:
+        refused = ' class="refused"' if row["do"] in REFUSED else ""
+        name = f"<span>{e(row['name'] or row['user'])}</span>" if everyone and (row["name"] or row["user"]) else ""
+        memo = f"<p>{e(row['memo'])}</p>" if everyone and row["memo"] else ""
+        lines += (
+            f"<li{refused}><b>{action(lang, row)}{' · ' if name else ''}{name}</b>{stamp(row['at'])}"
+            f"<p><span>{e(row['device'])}</span> <code>{e(' '.join(filter(None, (row['ip'] or '-', row['host']))))}</code></p>{memo}</li>"
         )
-    return f'{part}<ol class="log">{rows}</ol>'
+    return f'<ol class="log">{lines}</ol>'
+
+
+def _users_part(lang: str) -> str:
+    words = "アカウントを作った人の一覧です。記録の確認、名前の変更、停止、削除ができます。"
+    link = html.escape(i18n.text(lang, "利用者の管理"))
+    return (
+        f'<p class="lead">{mark(i18n.text(lang, words), lang)}</p>'
+        f'<p class="settings-row"><a class="button quiet" href="/owner/users">{link}</a></p>'
+    )
+
+
+def _history_part(lang: str, history) -> str:
+    """操作履歴: 新しいものだけ。全部と、メモ・削除は /owner/log に。"""
+    say = lambda ja: html.escape(i18n.text(lang, ja))  # noqa: E731
+    words = "全員のログインと設定の変更を、新しい順に {n} 件まで載せています。時刻は日本時間です。見覚えのないログインがあれば、サーバーでパスワードを決め直してください。すべての端末がログアウトされます。"
+    return (
+        f'<p class="lead">{mark(i18n.text(lang, words, n=HISTORY_SHOWN), lang)}</p>{log(lang, history, everyone=True)}'
+        f'<p class="settings-row"><a class="button quiet" href="/owner/log">{say("すべての履歴（メモ・削除）")}</a></p>'
+    )
 
 
 def owner_page(
@@ -461,6 +525,7 @@ def _signed_in(environ, lang: str, say, alert: str, problem: str, history, heart
         f'{_button("logout", "", say("ログアウト"))}</div></div><div class="notes-days">'
         + part("token", "保守用の合言葉", _token_part(lang, say, environ.get("HTTP_HOST", "")))
         + part("alive", "死活通知", _alive_part(lang, say, heartbeat, typed, code == "bad-url"))
+        + part("users", "利用者", _users_part(lang))
         + part("log", "操作履歴", _history_part(lang, history))
         + "</div>"
     )

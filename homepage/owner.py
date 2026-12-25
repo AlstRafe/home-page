@@ -13,6 +13,10 @@ Wrong passwords are limited for everyone together (``LIMITS``), so a password ca
 trying, however many addresses the tries come from, and only one try is checked at a time (scrypt
 is made to be slow), so tries cannot keep the small server busy either: a few wait for their turn (a login
 button pressed twice), more are refused.
+
+A cookie may carry the tag of the account's device it was given to (homepage/accounts.py: an owner's
+account signs in with its code): signing that device out puts the tag in ``REVOKED`` beside ``FILE``,
+which every site's process reads. What happened when, from where and on what device is kept there too.
 """
 
 from __future__ import annotations
@@ -22,24 +26,23 @@ import base64
 import getpass
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
+import re
 import secrets
 import sys
 import threading
 import time
 from collections import deque
-from itertools import islice
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parents[2] / "state" / "owner.json"
-#: 持ち主の操作履歴 (ログイン・失敗・ログアウト・保守用の合言葉・死活通知): one JSON line each, the newest HISTORY_KEPT
-#: kept. /owner shows the newest HISTORY_SHOWN to the signed-in owner, so a sign-in the owner did not make is seen.
-HISTORY = FILE.with_name("owner-history.jsonl")
-HISTORY_KEPT, HISTORY_SHOWN = 200, 20
-#: Operations that count up in one line while they repeat, and what has to be the same for it.
-REFUSED, SAME = ("wrong", "busy"), ("do", "from", "device")
+#: The tags of the devices signed out one by one: {tag: when}, kept as long as their cookies could last.
+REVOKED = "owner-revoked.json"
+#: The visitor's address, as homepage.server.Public found it (never a header a visitor can send).
+CLIENT_KEY = "homepage.address"
 COOKIE = "__Host-owner"
 #: How long a device stays signed in (the longest browsers keep a cookie).
 SECONDS = 400 * 24 * 3600
@@ -72,12 +75,7 @@ def write(password: str, path: Path = FILE) -> None:
         "scrypt": {**SCRYPT, "salt": _b64(salt), "hash": _b64(_hash(password, salt, **SCRYPT))},
         "key": _b64(secrets.token_bytes(32)),
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    staged = path.with_name(path.name + ".new")
-    descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-        json.dump(data, file)
-    os.replace(staged, path)
+    _put(path, json.dumps(data))
 
 
 class Owner:
@@ -87,6 +85,7 @@ class Owner:
         self.path = Path(path)
         self._stamp: tuple | None = None
         self._data: dict | None = None
+        self._revoked: tuple[tuple | None, frozenset[str]] = (None, frozenset())
         self._failures: deque[float] = deque()
         self._lock = threading.Lock()
         self._trying = threading.Lock()
@@ -160,15 +159,21 @@ class Owner:
             self._failures.append(now)
         return "wrong"
 
-    def _sign(self, key: bytes, issued: int) -> str:
+    def _sign(self, key: bytes, issued: str) -> str:
         return _b64(hmac.new(key, f"owner {issued}".encode(), hashlib.sha256).digest())
 
-    def cookie(self, now: float | None = None) -> tuple[str, str]:
-        """The Set-Cookie header that makes this device the owner's."""
+    def mark(self) -> str:
+        """A name for the password set now ("" without one): accounts made the owner's carry it, and a new
+        password makes it another."""
+        data = self._read()
+        return _b64(hmac.new(data["key"], b"owner account", hashlib.sha256).digest())[:22] if data else ""
+
+    def cookie(self, now: float | None = None, tag: str = "") -> tuple[str, str]:
+        """The Set-Cookie header that makes this device the owner's (``tag``: an account's device)."""
         data = self._read()
         if data is None:
             raise RuntimeError("no password is set")
-        issued = int(time.time() if now is None else now)
+        issued = str(int(time.time() if now is None else now)) + (f"-{tag}" if tag else "")
         value = f"{issued}.{self._sign(data['key'], issued)}"
         return "Set-Cookie", f"{COOKIE}={value}; Path=/; Max-Age={SECONDS}; Secure; HttpOnly; SameSite=Lax"
 
@@ -184,122 +189,142 @@ class Owner:
         data = self._read()
         if data is None:
             return False
-        # Read by hand: SimpleCookie drops every cookie after one it cannot parse (a site's own may be such).
-        value = next(
-            (part.strip()[len(COOKIE) + 1 :] for part in raw.split(";") if part.strip().startswith(COOKIE + "=")), ""
-        )
-        issued, _, signature = value.partition(".")
-        if not issued.isdecimal():
+        issued, _, signature = read_cookie(raw, COOKIE).partition(".")
+        when, _, tag = issued.partition("-")
+        if not (when.isascii() and when.isdecimal()) or not issued.isascii():
             return False
         now = time.time() if now is None else now
-        if not -60 <= now - int(issued) <= SECONDS:
+        if not -60 <= now - int(when) <= SECONDS:
             return False
-        return hmac.compare_digest(signature, self._sign(data["key"], int(issued)))
+        if not hmac.compare_digest(signature.encode(), self._sign(data["key"], issued).encode()):
+            return False
+        return not tag or tag not in self.revoked()
 
-
-_history_lock = threading.Lock()
-
-
-def _client(environ) -> str:
-    """The visitor's address as Caddy saw it (X-Forwarded-For's last entry), the last part hidden:
-    enough to tell home from elsewhere, not a full address in a file."""
-    raw = environ.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip() or environ.get("REMOTE_ADDR", "")
-    if raw.count(".") == 3:
-        return raw.rsplit(".", 1)[0] + ".x"
-    if ":" in raw:
-        return ":".join(raw.split(":")[:3]) + ":…"
-    return raw[:40]
-
-
-def _device(agent: str) -> str:
-    """A short name of the browser and system from the User-Agent (no version numbers)."""
-    system = next(
-        (
-            name
-            for key, name in (
-                ("Android", "Android"),
-                ("iPhone", "iPhone"),
-                ("iPad", "iPad"),
-                ("Windows", "Windows"),
-                ("Mac OS", "Mac"),
-                ("Linux", "Linux"),
-            )
-            if key in agent
-        ),
-        "?",
-    )
-    browser = next(
-        (
-            name
-            for key, name in (
-                *((edge, "Edge") for edge in ("Edg/", "EdgA/", "EdgiOS/")),
-                *((firefox, "Firefox") for firefox in ("Firefox/", "FxiOS/")),
-                *((chrome, "Chrome") for chrome in ("Chrome/", "CriOS/")),
-                ("Safari/", "Safari"),
-            )
-            if key in agent
-        ),
-        agent[:20] or "?",
-    )
-    return f"{browser} / {system}" if system != "?" else browser
-
-
-def record(action: str, environ, path: Path | None = None, now: float | None = None) -> None:
-    """Adds one operation to the history (homepage/ownerpage.py HISTORY_WORDS). The same refused try again and again
-    is one line with a count: whoever keeps guessing cannot push the owner's own sign-ins out of the list."""
-    path = HISTORY if path is None else path
-    item = {
-        "at": int(time.time() if now is None else now),
-        "do": action,
-        "from": _client(environ),
-        "device": _device(environ.get("HTTP_USER_AGENT", "")),
-    }
-    with _history_lock:
+    def revoked(self) -> frozenset[str]:
+        """The tags signed out (read again whenever the file changes)."""
+        path = self.path.with_name(REVOKED)
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-            before = _item(lines[-1]) if lines and action in REFUSED else None
-            if before and [before[key] for key in SAME] == [item[key] for key in SAME]:
-                item["times"] = before["times"] + 1
-                lines.pop()
-            part = path.with_name(path.name + ".new")
-            descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-                file.write("\n".join([*lines[-(HISTORY_KEPT - 1) :], json.dumps(item, ensure_ascii=False)]) + "\n")
-            os.replace(part, path)
+            info = path.stat()
         except OSError:
-            pass  # 履歴が書けなくてもログインそのものは止めない
+            return frozenset()
+        stamp = (info.st_ino, info.st_mtime_ns, info.st_size)
+        if stamp != self._revoked[0]:
+            self._revoked = stamp, frozenset(_revoked(path))
+        return self._revoked[1]
+
+    def revoke(self, tags, now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        path = self.path.with_name(REVOKED)
+        with self._lock:
+            kept = {tag: at for tag, at in _revoked(path).items() if now - at <= SECONDS}
+            kept.update(dict.fromkeys(tags, int(now)))
+            _put(path, json.dumps(kept))
 
 
-def _item(raw: str) -> dict | None:
-    """One line of the history, or None when it cannot be read."""
+def _put(path: Path, text: str) -> None:
+    """A whole new file in one step, for the server's account only."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged = path.with_name(path.name + ".new")
+    descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+        file.write(text)
+    os.replace(staged, path)
+
+
+def _revoked(path: Path) -> dict[str, int]:
     try:
-        item = json.loads(raw)
-        return {
-            "at": int(item["at"]),
-            "do": str(item["do"]),
-            "from": str(item.get("from", "")),
-            "device": str(item.get("device", "")).removesuffix(" / ?"),
-            "times": max(1, int(item.get("times", 1))),
-        }
-    except ValueError, KeyError, TypeError, AttributeError:
-        return None
+        found = json.loads(path.read_text(encoding="utf-8"))
+        return {str(tag): int(at) for tag, at in found.items()}
+    except OSError, ValueError, TypeError, AttributeError:
+        return {}
 
 
-def history(limit: int = HISTORY_SHOWN, path: Path | None = None) -> list[dict]:
-    """The newest ``limit`` operations, newest first."""
-    path = HISTORY if path is None else path
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    return list(islice(filter(None, map(_item, reversed(lines))), limit))
+def read_cookie(raw: str, name: str) -> str:
+    """One cookie of a Cookie header, by hand: SimpleCookie drops every cookie after one it cannot parse (a site's
+    own may be such)."""
+    return next((part.strip()[len(name) + 1 :] for part in raw.split(";") if part.strip().startswith(name + "=")), "")
 
 
-def without_cookie(raw: str) -> str:
-    """The Cookie header without the owner's cookie (the sites never need to see it)."""
-    return "; ".join(
-        part.strip() for part in raw.split(";") if part.strip() and not part.strip().startswith(COOKIE + "=")
+def without_cookie(raw: str, *names: str) -> str:
+    """The Cookie header without the owner's cookie, or those of ``names`` (the sites never need to see them)."""
+    starts = tuple(name + "=" for name in names or (COOKIE,))
+    return "; ".join(part.strip() for part in raw.split(";") if part.strip() and not part.strip().startswith(starts))
+
+
+# -- who and where, for the history ---------------------------------------------------------------------------
+
+
+def address(environ) -> str:
+    """The visitor's IP address, whole. Behind Caddy (or Funnel) the connection comes from this machine, and the
+    last entry of X-Forwarded-For is the address the proxy saw; a header from anywhere else is not believed."""
+    peer = environ.get("REMOTE_ADDR", "")
+    if peer in ("127.0.0.1", "::1", ""):
+        said = environ.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(said.strip("[]")))
+        except ValueError:
+            return peer
+    return peer
+
+
+def client(environ) -> str:
+    """``address``, as Public put it aside before the forwarding headers came off."""
+    return environ.get(CLIENT_KEY) or address(environ)
+
+
+#: What a page asks browsers for (Accept-CH), to name the device: Chrome and Edge keep the real versions and the
+#: phone's model out of the User-Agent, which says Windows 10 on Windows 11 and Android 10 on every phone.
+HINTS = "Sec-CH-UA-Full-Version-List, Sec-CH-UA-Platform-Version, Sec-CH-UA-Model"
+_BRANDS = ("Microsoft Edge", "Opera", "Brave", "Vivaldi", "Samsung Internet", "Google Chrome", "Chromium")
+_AGENTS = (
+    (r"EdgA?(?:iOS)?/([\d.]+)", "Edge"),
+    (r"OPR/([\d.]+)", "Opera"),
+    (r"SamsungBrowser/([\d.]+)", "Samsung Internet"),
+    (r"(?:Firefox|FxiOS)/([\d.]+)", "Firefox"),
+    (r"\bLine/([\d.]+)", "LINE"),
+    (r"(?:Chrome|CriOS)/([\d.]+)", "Chrome"),
+    (r"Version/([\d.]+).*Safari/", "Safari"),
+)
+
+
+def _short(version: str) -> str:
+    """ "150.0.7339.80" -> "150", "18.1.1" -> "18.1.1": the zeros at the end say nothing."""
+    return re.sub(r"(\.0)+$", "", version.strip())
+
+
+def device(environ) -> str:
+    """The browser and system, with their versions: 「Chrome 150.0.7339.80 / Windows 11」, 「Safari 26.1 / iPhone
+    (iOS 26.1)」. From the client hints where the browser sends them, else from the User-Agent."""
+    agent = environ.get("HTTP_USER_AGENT", "")
+    named = dict(re.findall(r'"([^"]+)";v="([\d.]+)"', environ.get("HTTP_SEC_CH_UA_FULL_VERSION_LIST", "")))
+    browser = next((f"{name.removeprefix('Google ')} {_short(named[name])}" for name in _BRANDS if name in named), "")
+    if not browser:
+        for pattern, name in _AGENTS:
+            found = re.search(pattern, agent)
+            if found:
+                browser = f"{name} {_short(found.group(1))}"
+                break
+    system = _system(environ, agent)
+    return " / ".join(part for part in (browser or agent[:40], system) if part)[:120] or "?"
+
+
+def _system(environ, agent: str) -> str:
+    hinted = lambda name: environ.get(f"HTTP_SEC_CH_UA_{name}", "").strip().strip('"')  # noqa: E731
+    system, version, model = hinted("PLATFORM"), _short(hinted("PLATFORM_VERSION")), hinted("MODEL")
+    if system == "Windows" and version:
+        return "Windows 11" if int(version.split(".")[0] or 0) >= 13 else "Windows 10"
+    if system in ("Android", "macOS") and version:
+        return f"{system} {version}" + (f" ({model[:40]})" if model else "")
+    found = re.search(r"(iPhone|iPad).*? OS ([\d_]+)", agent)
+    if found:
+        return f"{found.group(1)} (iOS {found.group(2).replace('_', '.')})"
+    if "Windows NT 10.0" in agent:
+        return "Windows 10 / 11"  # the User-Agent says the same on both
+    found = re.search(r"Android ([\d.]+)", agent)
+    if found:
+        return "Android" if found.group(1) == "10" else f"Android {found.group(1)}"
+    return next(
+        (name for key, name in (("Mac OS", "Mac"), ("CrOS", "ChromeOS"), ("Linux", "Linux")) if key in agent), ""
     )
 
 

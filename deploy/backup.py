@@ -1,4 +1,5 @@
-"""A copy of News Site's instance/ (databases, settings, session key) as one dated file:
+"""A copy of News Site's instance/ (databases, settings, session key) and of the accounts (``state/accounts.sqlite3``
+beside BACKUP_FOLDER, homepage/accounts.py) as one dated file:
 
     python backup.py INSTANCE_FOLDER BACKUP_FOLDER [KEEP]
 
@@ -63,7 +64,10 @@ def main(argv: list[str]) -> int:
     part = target.with_suffix(".part")
     try:
         with tempfile.TemporaryDirectory(dir=folder) as temporary, tarfile.open(part, "w:gz") as tar:
-            for path in sorted(instance.iterdir()):
+            sources = [(path, "instance") for path in sorted(instance.iterdir())]
+            if (accounts := folder.parent / "state" / "accounts.sqlite3").is_file():
+                sources.append((accounts, "state"))
+            for path, inside in sources:
                 if not path.is_file() or path.name in SKIP or path.name.endswith(("-wal", "-shm", "-journal")):
                     continue
                 if path.suffix == ".sqlite3" and is_sqlite(path):
@@ -74,12 +78,12 @@ def main(argv: list[str]) -> int:
                     finally:
                         source.close()
                         dest.close()
-                    tar.add(copy, arcname=f"instance/{path.name}")
+                    tar.add(copy, arcname=f"{inside}/{path.name}")
                 else:
                     if path.suffix == ".sqlite3":
                         # 壊れた DB で全体を止めない（11/18〜11/29 はこれで 1 個も取れていなかった）: そのまま入れて知らせる
                         print(f"{path.name} は SQLite として開けないので、そのままの形で入れます", file=sys.stderr)
-                    tar.add(path, arcname=f"instance/{path.name}")
+                    tar.add(path, arcname=f"{inside}/{path.name}")
     except BaseException:
         part.unlink(missing_ok=True)  # a half-written copy is no backup (and would pile up night after night)
         raise

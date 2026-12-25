@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 from test_homepage import call
 
 import homepage
-from homepage import ops, owner, ownerpage, server
+from homepage import accounts, ops, owner, ownerpage, server
 
 FACTORY = """
 def site(mount, host):
@@ -417,10 +417,13 @@ class OwnerTests(unittest.TestCase):
             return [b""]
 
         self.owner = owner.Owner(self.file)
-        self.public = server.Public(app, server.Hosts(["haruxera"], [self.PUBLIC]).visitor, owner=self.owner)
+        self.store = accounts.Store(self.file.with_name("accounts.sqlite3"), self.owner)
+        public = server.Hosts(["haruxera"], [self.PUBLIC]).visitor
+        self.public = server.Public(app, public, owner=self.owner, store=self.store)
 
     def tearDown(self):
         owner.SCRYPT = self.cost
+        self.store.close()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def post(self, form, **headers):
@@ -553,33 +556,28 @@ class OwnerTests(unittest.TestCase):
         for _ in range(3):
             self.post({"password": "nope nope nope"}, HTTP_X_FORWARDED_FOR="203.0.113.9", HTTP_USER_AGENT=firefox)
         cookie = self.sign_in(HTTP_X_FORWARDED_FOR="198.51.100.7")
-        kept = self.file.with_name("owner-history.jsonl")
-        history = owner.history(path=kept)
+        history = self.store.log()
         self.assertEqual([(item["do"], item["times"]) for item in history], [("login", 1), ("wrong", 3)])
-        self.assertEqual((history[1]["from"], history[1]["device"]), ("203.0.113.x", "Firefox / Windows"))
+        self.assertEqual((history[1]["ip"], history[1]["device"]), ("203.0.113.9", "Firefox 150 / Windows 10 / 11"))
         page = words(self.page(cookie))
-        for part in ("操作履歴", "パスワード違い", "3 回", "203.0.113.x"):
+        for part in ("操作履歴", "パスワード違い", "3 回", "203.0.113.9", "/owner/log", "/owner/users"):
             self.assertIn(part, page)
+        self.assertRegex(page, r">\d{4}-\d\d-\d\d \d\d:\d\d:\d\d</time>")
         self.assertNotIn("操作履歴", self.page())  # visitors see none of it
         self.post({"do": "ops-token"})  # a page left open after its sign-in ended is no wrong password
-        self.assertEqual(len(owner.history(path=kept)), 2)
-        for index in range(owner.HISTORY_KEPT + 5):
-            owner.record("login", {}, kept, now=index)
-        self.assertEqual(len(kept.read_text().splitlines()), owner.HISTORY_KEPT)
-        kept.write_text('{"at": 1, "do": "login", "device": "curl / ?"}\nnot json\n[]\n')
-        self.assertEqual([item["device"] for item in owner.history(path=kept)], ["curl"])
+        self.assertEqual(len(self.store.log()), 2)
 
     def test_the_browser_is_named_on_phones_too(self):
         apple, android = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)", "Mozilla/5.0 (Linux; Android 16)"
         for agent, name in (
-            (f"{apple} Version/19.0 Mobile/15E148 Safari/604.1", "Safari / iPhone"),
-            (f"{apple} CriOS/145.0 Mobile/15E148 Safari/604.1", "Chrome / iPhone"),
-            (f"{apple} FxiOS/150.0 Mobile/15E148 Safari/605.1.15", "Firefox / iPhone"),
-            (f"{apple} Version/19.0 EdgiOS/145.0 Mobile/15E148 Safari/604.1", "Edge / iPhone"),
-            (f"{android} Chrome/145.0 Mobile Safari/537.36 EdgA/145.0", "Edge / Android"),
+            (f"{apple} Version/19.0 Mobile/15E148 Safari/604.1", "Safari 19 / iPhone (iOS 19.0)"),
+            (f"{apple} CriOS/145.0 Mobile/15E148 Safari/604.1", "Chrome 145 / iPhone (iOS 19.0)"),
+            (f"{apple} FxiOS/150.0 Mobile/15E148 Safari/605.1.15", "Firefox 150 / iPhone (iOS 19.0)"),
+            (f"{apple} Version/19.0 EdgiOS/145.0 Mobile/15E148 Safari/604.1", "Edge 145 / iPhone (iOS 19.0)"),
+            (f"{android} Chrome/145.0 Mobile Safari/537.36 EdgA/145.0", "Edge 145 / Android 16"),
             ("curl/8.5.0", "curl/8.5.0"),
         ):
-            self.assertEqual(owner._device(agent), name)
+            self.assertEqual(owner.device({"HTTP_USER_AGENT": agent}), name)
 
     def test_the_heartbeat_says_what_came_of_it(self):
         cookie = self.sign_in()
@@ -610,7 +608,7 @@ class OwnerTests(unittest.TestCase):
             address = self.post({"do": "heartbeat-off"}, HTTP_COOKIE=cookie)[1]["Location"]
             self.assertTrue(address.startswith("/owner?done=off&"))
             self.assertFalse(target.exists())
-        done = [item["do"] for item in owner.history(path=self.file.with_name("owner-history.jsonl"))]
+        done = [item["do"] for item in self.store.log()]
         self.assertEqual(done, ["heartbeat-off", "heartbeat", "login"])
 
     def test_a_result_of_the_last_address_is_not_shown_for_a_new_one(self):

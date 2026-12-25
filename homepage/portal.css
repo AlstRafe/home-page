@@ -224,6 +224,12 @@ a {
   text-decoration: underline;
   text-decoration-thickness: 3px;
 }
+/* Phones: 稼働状況 is at the foot of the list as well, so that the other four fit on the line */
+@media (max-width: 30rem) {
+  .pages li:last-child:not(:has([aria-current])) {
+    display: none;
+  }
+}
 /* The narrowest phones, and a phone with the largest text: the four links and the bar's tools still fit on their
    lines (the language is a globe alone, as on the other sites) */
 @media (max-width: 24rem) {
@@ -1802,12 +1808,232 @@ button.open {
   margin: 0;
 }
 .log code {
+  overflow-wrap: anywhere;
   font: 0.8125rem/1.7 var(--mono);
 }
 .log .refused b {
   color: var(--warn);
 }
 
+/* アカウントと、owner の利用者管理・履歴（homepage/accountpages.py） */
+.account main {
+  padding-bottom: 4rem;
+}
+.account .notes-head h1 {
+  overflow-wrap: anywhere;
+}
+.settings-part > div {
+  min-width: 0;
+}
+.account .signin {
+  max-width: 24rem;
+  margin: 0;
+}
+.account .signin .button {
+  justify-self: start;
+  margin-top: 0.35rem;
+}
+.account .fine {
+  max-width: 40rem;
+  margin: 1rem 0 0;
+  color: var(--soft);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+.account .ask {
+  margin: 0;
+  font-weight: 600;
+}
+.account .notice {
+  max-width: 40rem;
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.15rem;
+  border: 2px solid var(--link);
+  background: var(--screen);
+}
+.account .problem {
+  margin: 0 0 1rem;
+}
+.account .choice span {
+  white-space: normal;
+}
+.code-shown {
+  margin: 1.5rem 0 0;
+}
+.code-shown code {
+  display: inline-block;
+  padding: 0.6rem 0.9rem;
+  border: 2px solid var(--link);
+  background: var(--screen);
+  font-family: var(--mono);
+  font-size: clamp(1.15rem, 0.6rem + 2.6vw, 2.2rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  user-select: all;
+  white-space: nowrap;
+}
+.code-shown ~ .signin {
+  margin-top: 1.5rem;
+}
+.devices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  max-width: 44rem;
+}
+.devices li p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.devices li .settings-row {
+  margin: 0;
+}
+.devices + .settings-row {
+  margin-top: 1.5rem;
+}
+.devices a {
+  display: inline-block;
+  padding: 0.35rem 0;
+}
+.chip {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border: 1px solid var(--edge);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+.chip.warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.account details {
+  max-width: 44rem;
+  border-top: 1px solid var(--line);
+}
+.account details:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.account summary {
+  padding: 0.7rem 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.account details pre {
+  max-height: 20rem;
+  margin: 0;
+  padding: 0.8rem;
+  overflow: auto;
+  background: var(--screen);
+  font-size: 0.875rem;
+}
+.account details .settings-row {
+  margin: 0.75rem 0 1rem;
+}
+
+/* 全員の履歴の表（/owner/log）。狭い画面では 1 件ずつ縦に並べる（横に動かさなくてよい） */
+.history {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.history :is(th, td) {
+  padding: 0.55rem 1rem 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.history th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.history time {
+  white-space: nowrap;
+}
+.history b {
+  font-weight: 600;
+}
+.history b span {
+  color: var(--soft);
+  font-weight: 400;
+}
+.history .refused b {
+  color: var(--warn);
+}
+.history code {
+  overflow-wrap: anywhere;
+}
+.history :is(.who, .host) {
+  display: block;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.history input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 9rem;
+  min-height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  background: var(--screen);
+  color: var(--ink);
+  font: inherit;
+}
+.history .pick {
+  width: 2.75rem;
+  padding-right: 0;
+}
+.history .pick label {
+  display: grid;
+  width: 2.75rem;
+  min-height: 2.25rem;
+  place-items: center start;
+  cursor: pointer;
+}
+.history .pick input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--link);
+}
+@media (max-width: 52rem) {
+  .history,
+  .history tbody {
+    display: block;
+  }
+  .history thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .history tr {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    gap: 0.15rem 0;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .history td {
+    padding: 0;
+    border: 0;
+  }
+  .history td:empty {
+    display: none;
+  }
+  .history td {
+    grid-column: 2;
+  }
+  .history .pick {
+    grid-row: 1 / span 5;
+    grid-column: 1;
+  }
+}
 /* 診断のまとめ（/survey）: ここだけ方眼紙に紺のインク。一覧の「診断」の区画（floor.css .chart）と同じ色 */
 :root:has(.survey) {
   --bg: #e9ecf4;

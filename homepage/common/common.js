@@ -4,12 +4,14 @@
 // - 最近見たもの（このブラウザの localStorage "recent"。設定ページで止める・消す）
 // - 初めての人への 2 枚か 3 枚の案内（どこか 1 サイトで 1 度だけ）
 // - 電波がなくても見たページを開けるようにする Service Worker（/sw.js）の登録
+// - アカウントに入った端末には、記録の同期（account.js）
 // - 設定ページ（/settings）の部品: 文字の大きさ・ダークモード・最近見たもの・通知・保存したページ・案内
 // 文は 4 言語をここに持つ（ページの <html lang> で選ぶ）。サイトの一覧と名前は /_common/sites.json から。
 (function () {
   "use strict";
   var d = document;
   var root = d.documentElement;
+  var ACCOUNT = d.currentScript && d.currentScript.getAttribute("data-account");
   var LANGS = ["ja", "ko", "en-GB", "zh-TW"];
   var lang =
     LANGS.indexOf(root.lang) >= 0
@@ -232,7 +234,7 @@
   // --- 最近見たもの -----------------------------------------------------------------------------
   var RECENT_MAX = 30;
   // 記録しないページ: 持ち主のログイン・保守・設定そのもの・一覧の検索の中継
-  var NOT_RECORDED = /^\/(owner|_ops|settings|search|_common)(\/|$)|^\/$/;
+  var NOT_RECORDED = /^\/(owner|account|_account|_ops|settings|search|_common)(\/|$)|^\/$/;
   var FAILED = d.querySelector('meta[name="common-error"]'); // 404 や 500 のページ（common.py が印を付ける）
   function recent() {
     var list = load("recent", []);
@@ -992,6 +994,12 @@
     if (page) settingsPage(page);
     tour(button);
     offline();
+    // アカウントに入った端末（と /account）だけ: 記録の同期
+    if (ACCOUNT && (load("account", null) || d.getElementById("common-account"))) {
+      var script = make("script");
+      script.src = ACCOUNT;
+      d.head.append(script);
+    }
   }
   if (d.readyState === "loading") d.addEventListener("DOMContentLoaded", begin);
   else begin();

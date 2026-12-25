@@ -47,6 +47,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from homepage import (
+    ACCOUNT_PATHS,
     CONFIG,
     FRONT_SECONDS,
     HOME,
@@ -57,6 +58,7 @@ from homepage import (
     VISITOR_KEY,
     App,
     StaticFiles,
+    accounts,
     build,
     common,
     handover,
@@ -71,13 +73,15 @@ from homepage import (
     warm,
     web,
 )
-from homepage import owner as owner_history
+from homepage import owner as owner_login
 from homepage.owner import Owner, without_cookie
-from homepage.ownerpage import done, owner_page
+from homepage.ownerpage import HISTORY_SHOWN, done, owner_page
 from homepage.pictures import Pictures
 from homepage.previews import Previews
 
 RESTART_EXIT_CODE = 75
+#: The cookies no site gets to see: who signed in is this server's business.
+SECRET_COOKIES = (owner_login.COOKIE, accounts.COOKIE)
 POLL_SECONDS = 15.0
 #: New code of the Home Page starts every process again: the main server at once, then the sites' own processes this many
 #: polls (half a minute) apart. All four at once kept each of them closed for up to half a minute on the VM's eighth of a CPU.
@@ -354,13 +358,23 @@ class Public:
 
     HEADERS = (("Strict-Transport-Security", "max-age=31536000"), ("X-Robots-Tag", "noindex"))
 
-    def __init__(self, app, visitor, moved_to: str = "", owner: Owner | None = None):
+    #: What a proxy says of the visitor. Only ``address`` reads it; nothing after this sees it.
+    FORWARDED = ("FORWARDED", *(f"X_FORWARDED_{name}" for name in ("FOR", "BY", "HOST", "PORT", "PROTO")))
+
+    def __init__(self, app, visitor, moved_to: str = "", owner: Owner | None = None, store=None):
         self.app, self.visitor, self.moved_to = app, visitor, host_without_port(moved_to)
         self.owner = owner
+        #: The accounts and the history (homepage.accounts.Store); the main server's only.
+        self.store = store
         #: /owner with the parts every page has (the search, the text size), as the sites have theirs from ``app``
         self.door = common.Layer(self._sign_in, keep=False)
 
     def __call__(self, environ, start_response):
+        said = {f"HTTP_{name}" for name in self.FORWARDED}
+        environ = {
+            **{name: value for name, value in environ.items() if name not in said},
+            owner_login.CLIENT_KEY: owner_login.address(environ),
+        }
         host = environ.get("HTTP_HOST", "")
         if not self.visitor(host):
             return self.app(environ, start_response)
@@ -386,7 +400,8 @@ class Public:
         if environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "") in ("/owner", "/owner/"):
             return self.door(environ, start)
         if "HTTP_COOKIE" in environ:
-            environ["HTTP_COOKIE"] = without_cookie(environ["HTTP_COOKIE"])
+            hidden = (owner_login.COOKIE,) if environ.get("PATH_INFO") in ACCOUNT_PATHS else SECRET_COOKIES
+            environ["HTTP_COOKIE"] = without_cookie(environ["HTTP_COOKIE"], *hidden)
         return self.app(environ, start)
 
     def _sign_in(self, environ, start_response):
@@ -463,7 +478,8 @@ class Public:
         return _answer(start_response, "303 See Other", [("Location", done(said))])
 
     def _record(self, action: str, environ) -> None:
-        owner_history.record(action, environ, self.owner.path.with_name(owner_history.HISTORY.name))
+        if self.store is not None:
+            self.store.record(action, environ, name="" if action in accounts.REFUSED else "owner")
 
     def _owner_page(self, environ, start_response, problem: str = "", typed: str = ""):
         """What /owner shows: the owner's page, the login, or that no password is set."""
@@ -476,7 +492,7 @@ class Public:
             start_response,
             "in",
             problem,
-            history=owner_history.history(path=owner.path.with_name(owner_history.HISTORY.name)),
+            history=self.store.log(limit=HISTORY_SHOWN) if self.store is not None else (),
             heartbeat=owner_heartbeat(owner.path.with_name("heartbeat-url")),
             typed=typed,
         )
@@ -688,7 +704,9 @@ def serve(
             raise OSError(f"ポート {port} はこのPCでほかのプログラムが使っています（もう起動していませんか）。")
         hosts = [item for item in hosts if item == LOOPBACK or _bindable(item, port)]
         where = {"listen": _listen_spec(hosts, port)}
-    server = create_server(app, threads=THREADS, ident="HomePage", **where)
+    # Caddy and Funnel say the visitor's address in X-Forwarded-For. waitress takes that header off by itself (every
+    # entry of the owner's history said 127.0.0.1): Public reads it, only from this machine, and takes it off.
+    server = create_server(app, threads=THREADS, ident="HomePage", clear_untrusted_proxy_headers=False, **where)
     single = isinstance(server, BaseWSGIServer)
     everything = server._map if single else server.map  # listeners, their triggers, the connections
     listeners = (
@@ -883,7 +901,10 @@ def main(argv: list[str] | None = None) -> int:
     layered = common.Layer(portal)
     if args.visitor:
         layered = as_visitor(layered)
-    app = Public(layered, names.visitor, settings.moved_to, Owner())
+    login = Owner()
+    if not only:  # the accounts are the main server's; a site's own process needs only the owner's cookie
+        portal.accounts = accounts.Store(login.path.with_name(accounts.FILE.name), login, names=True)
+    app = Public(layered, names.visitor, settings.moved_to, login, portal.accounts)
     from_main = split.FromMain(app, layered, apps, secret) if only else None
     app = Guard(from_main or app)
 
