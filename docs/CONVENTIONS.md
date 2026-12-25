@@ -257,6 +257,7 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
 - 色と書体は CONVENTIONS の変数名（`--bg`・`--screen`・`--ink`・`--soft`・`--line`・`--edge`・`--link`・`--on-link`・`--sans`・`--r`）で読む。名前を変えない
 - CSP は Layer が `'self'` を足す（スクリプト・スタイル・fetch・Service Worker）。インラインのスクリプトは今までどおりハッシュで
 - 文字の大きさは `<html data-text-size>` の `zoom`。`html` に `zoom` を書かない
+- 窓の高さに合わせる所は `calc(100vh / var(--vh-zoom, 1) - …)` と書く（`svh`・`dvh` も）。大きい文字では、`100vh` が Chrome と Firefox で窓より長くなり（`zoom` 1.3 なら 1.3 倍）、Safari ではならないので、何倍になるかを `early.js` が測って `--vh-zoom` に置く。`position: fixed` の中の `%` と `inset` はそのままでよい。スクリプトで `innerHeight` や `visualViewport` から px を決めるときは `document.documentElement.currentCSSZoom` で割る（2026-12-25: CoreLab のターミナルの入力欄が、「とても大きい」の PC で画面の外に出ていた）
 - `/settings`・`/survey`・`/sw.js`・`/_common/*`・`/push/*`・`/_corelab/*`（CoreLab の同期コードと解き方の比較、homepage/corelab.py）は一覧の持ち物（サイトのアドレスにしない）。Service Worker はページを電波がないとき用に取っておく: 個人のデータを返すページは `Cache-Control: no-store` か `private` で返す
 - 共有カード: トップ以外のページは `<title>` から描いた og:image（[`homepage/ogcard.py`](../homepage/ogcard.py)）に置き換わる。題名は「ページ名 · サイト名」「ページ名 | サイト名」の形にすると、サイト名が左上に分かれて入る。地の色と印はサイトの顔（`ogcard.FACES`、最初の道 `/news`・`/infra`・`/val`・`/y2`・`/survey` で決まる）
 - 電波がないときのページ（`sw.js` の `offlinePage`）、サーバーが止まっているときのページ（`deploy/fallback`・`deploy/mirror`）、PC アプリの設定（`homepage/shell/settings.css`）の色も Hangar の表と同じ。表の色を変えたら 5 か所ともそろえる

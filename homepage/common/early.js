@@ -4,7 +4,21 @@
 (function () {
   try {
     var size = localStorage.getItem("text-size");
-    if (size === "s" || size === "l" || size === "xl") document.documentElement.setAttribute("data-text-size", size);
+    if (size !== "s" && size !== "l" && size !== "xl") return;
+    var root = document.documentElement;
+    root.setAttribute("data-text-size", size);
+    // 文字の大きさはページ全体の拡大（common.css の zoom）。100vh は、Chrome と Firefox ではその分だけ窓より長くなり、
+    // Safari ではならない。何倍になるかを測って --vh-zoom に: 窓の高さに合わせる所は calc(100vh / var(--vh-zoom, 1)) と書く
+    var zoom = parseFloat(getComputedStyle(root).zoom) || 1;
+    var tall = [1, 1 / zoom].map(function (own) {
+      var ruler = document.createElement("i");
+      ruler.style.cssText = "position:fixed;height:100vh;zoom:" + own;
+      root.appendChild(ruler);
+      var height = ruler.getBoundingClientRect().height;
+      ruler.remove();
+      return height;
+    });
+    if (tall[1]) root.style.setProperty("--vh-zoom", (tall[0] / tall[1]).toFixed(3));
   } catch (e) {
     // 保存できないブラウザ（プライベートモードの一部）は標準の大きさのまま
   }
