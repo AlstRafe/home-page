@@ -7,7 +7,7 @@ PC を切っても `/`・`/news`・`/infra`・`/val`・`/y2` が動き続ける�
 - **VM**: Oracle Cloud の Always Free、Arm の VM.Standard.A1.Flex（2 OCPU・12 GB、Ubuntu 24.04）
 - **公開**: Tailscale Funnel（`https://<名前>.<tailnet>.ts.net/`）。ポート開放もドメインもいらない。移行のときに PC の今のアドレスを VM に引き継ぐので、配ったリンクはそのまま使える。ただし Funnel は接続のたびに暗号化の握手で 0.7〜5 秒かかるので、速くするには下の「直接配信」で VM から直接配信する（DuckDNS の無料の名前と Caddy）
 - **コード**: GitHub の `home-page`・`news-site`・`infra-game`・`valorant-project`・`y2-converter`。VM が 1 分ごとに見に行き、**master** に push されたものに切り替える（`update.sh`。リポジトリの既定ブランチではなく、いつも master）。サーバーは新しいコードに自分で替わる（サイトは閉じない）
-- **データ**: News Site の DB・設定・記事は VM の中（`/srv/sites/News Site/work/app` の `instance/` と `articles/`）。git には入れない。毎時の収集も VM で動く。毎日 4:30 ごろ `instance/` を `/srv/sites/backup` に保存（14 日分）
+- **データ**: News Site の DB・設定・記事は VM の中（`/srv/sites/News Site/work/app` の `instance/` と `articles/`）。git には入れない。毎時の収集も VM で動く。毎日 4:30 ごろ `instance/` とアカウント（`/srv/sites/state/accounts.sqlite3`）を `/srv/sites/backup` に保存（14 日分）
 - **止められないために**: Always Free の VM は「7 日間、CPU・ネットワーク・メモリがどれも 20% 未満」だと Oracle に回収されることがある。`keepalive.py` がメモリの 25%（4 GB 以上のとき）と、毎晩 3〜5 時（日本時間）の 2 時間だけ CPU を使う。日中は何もしない（1/8 OCPU の VM では、どんなに譲っても使った分だけサイトが遅くなるため）
 
 ## 初めてのとき（30 分ほど）
@@ -81,7 +81,7 @@ setup.sh が DuckDNS の名前をこの VM の公開 IP に向け（毎日 `site
 公開アドレスでは、だれでも訪問者として表示される（News Site の設定・取得の状況・保存・単語帳はなく、既読も残らない）。持ち主の端末はパスワードでログインすると、公開アドレスのままで全部使える。
 
 1. PC で `ssh -t ubuntu@haruxera.duckdns.org "sudo bash '/srv/sites/Home Page/deploy/setup.sh' --owner"` → パスワード（10 文字以上）を 2 回。表示されない
-2. 各端末で `https://haruxera.duckdns.org/owner` を開いてログイン（400 日覚えている）。ログインした端末では、同じアドレスが「持ち主のページ」（保守用の合言葉・死活通知・操作履歴・ログアウト）になる
+2. 各端末で `https://haruxera.duckdns.org/owner` を開いてログイン（400 日覚えている）。ログインした端末では、同じアドレスが「持ち主のページ」（保守用の合言葉・死活通知・利用者・操作履歴・ログアウト）になる
 
 パスワードは scrypt のハッシュだけが `/srv/sites/state/owner.json` に残る。決め直すと、すべての端末がログアウトされる。やめるときは `--owner off`。パスワードの間違いは全体で 1 分に 5 回・1 時間に 20 回まで。
 
@@ -97,7 +97,8 @@ VM へは鍵の SSH でも入れる（Tailscale がなくてよい）: PC の公
 - **数字**: `/_ops` の `requests.detail`（アドレスごとの p50/p95/p99 と状態コード、CPU 秒、ディスクから読み戻したページ数）、`requests.cold`（2 分以上だれも来なかった後の最初の 1 回: 小さいサイトの訪問者がいちばん多く当たる待ち）、`diag.services`（サービスごとのメモリ・ディスク・待ち）、`requests.people`（人の要求だけの p50/p95/p99）、`requests.errors`（例外の種類別の数と最後の 20 件）。例外は journal にも 1 行の JSON（`"event": "error"`）
 - **別リージョンへのバックアップ**: 毎日のバックアップの最新を VM が [`backup-recipients.txt`](backup-recipients.txt) の公開鍵で暗号化（age）し、`.github/workflows/offsite-backup.yml` が毎朝 6:10 に `/_ops/backup` から取って Actions の artifact に 90 日残す。開けるのは持ち主の秘密鍵（`Home Page\instance\backup-key.txt`）だけ。戻すとき: `age -d -i backup-key.txt offsite.tar.gz.age > news-instance.tar.gz`
 - **保守用の合言葉**（`/_ops` を読む鍵）: `/owner`（ログイン中）の「合言葉を作る」。作った端末に 10 分だけ表示され、VM に残るのはハッシュだけ。新しく作っても、使用中のものは**新しいものが初めて使われるまで**止まらない（押しただけで見張りが切れないように）。すぐ止めるときは「合言葉を止める」
-- **持ち主の操作履歴**: `/owner` の下に、ログイン・パスワード違い・ログアウト・合言葉・死活通知の操作（日本時間、接続元の上 3 つ、端末）。同じ所からの間違いが続いたら 1 行にまとめて回数を出す
+- **利用者と操作履歴**: `/owner`（ログイン中）の「利用者の管理」（`/owner/users`）で、名前の変更・端末のログアウト・預かった記録の確認と削除・停止・アカウントの削除・新規登録の開閉。「すべての履歴」（`/owner/log`）で、全員のログイン・パスワード違い・設定の変更（日本時間の秒まで、IP アドレスの全桁とその逆引き、ブラウザと OS の版）にメモを付けたり消したりできる。同じ所からの間違いが続いたら 1 行にまとめて回数を出す。1 年で消える
+- **アカウント**: だれでも `/account` で作れる（メールもパスワードも無く、16 文字の「合言葉コード」だけ）。入った端末どうしで、各サイトがブラウザに残す記録が同じになる。VM の `/srv/sites/state/accounts.sqlite3` にあり、コードはハッシュだけ。持ち主の端末で作ったもの（か `/account` の「owner にする」を押したもの）は owner で、そのコードで入った端末は `/owner` のパスワードなしで持ち主になる。持ち主のパスワードを決め直すと、owner の権限だけが全部外れる
 - **負荷試験**: `python deploy/loadtest.py http://127.0.0.1:5000`（CI の Load でも毎回）
 
 ## 速さのための設定（2026-12-25 に測った値）
@@ -132,7 +133,7 @@ migrate.py               PC で実行: VM の準備、データの移動、ア�
 setup.sh                 VM の準備（何度実行してもよい）、--repos / --import / --funnel / --direct / --owner / --units / --sync
 update.sh                1 分ごとに GitHub から取り込む（sites-update.timer）
 import_news_data.py      PC から来た News Site のデータを取り込む
-backup.py                News Site の instance/ を毎日保存（sites-backup.timer）
+backup.py                News Site の instance/ とアカウントを毎日保存（sites-backup.timer）
 diag.py                  VM の状態を state/diag.json に（root、5 分ごと、sites-diag.timer）。/_ops が合言葉つきで返す
 vmbench.py               VM の CPU の上限の効き方とディスクの速さを測る（ファイルが変わったときに 1 度、40 秒。/_ops の diag.bench）
 tune.sh                  カーネルと systemd の設定: メモリ・ディスク・TCP、使わない常駐を止める（起動のたびと、変わったとき）

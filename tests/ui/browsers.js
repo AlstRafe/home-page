@@ -30,6 +30,7 @@ const PAGES = [
   "/search?q=docker",
   "/changes",
   "/settings",
+  "/account",
   "/survey",
   "/app",
   "/nothing-here",
