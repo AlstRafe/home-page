@@ -592,6 +592,8 @@ class OwnerTests(unittest.TestCase):
         self.assertIn("前の 12 件", older)
         self.assertEqual((log.count("<h3>"), older.count("<h3>")), (2, 2))  # a day begun before the fold: said once
         self.assertNotIn('class="this"', page)  # not one of these
+        kept.write_text("".join(json.dumps(line) + "\n" for line in lines[: ownerpage.LOG_OPEN + 2]))
+        self.assertNotIn("<details", self.page(cookie).partition('id="log"')[2])  # one or two more need no fold
 
     def test_the_browser_is_named_on_phones_too(self):
         apple, android = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)", "Mozilla/5.0 (Linux; Android 16)"

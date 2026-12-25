@@ -664,11 +664,12 @@ def _history_part(lang: str, history, since: int) -> str:
     part = f'<p class="desc">{mark(i18n.text(lang, words, n=HISTORY_SHOWN), lang)}</p>'
     if not history:
         return part + f"<p>{e(i18n.text(lang, 'まだ記録がありません。'))}</p>"
-    part += _log_days(lang, history[:LOG_OPEN], since)
-    if history[LOG_OPEN:]:
+    seen = LOG_OPEN if len(history) > LOG_OPEN + 2 else len(history)  # no fold for the sake of one or two
+    part += _log_days(lang, history[:seen], since)
+    if history[seen:]:
         part += (
-            f'<details class="more-in"><summary>{e(i18n.text(lang, "前の {n} 件", n=len(history[LOG_OPEN:])))}</summary>'
-            f"{_log_days(lang, history[LOG_OPEN:], since, history[LOG_OPEN - 1]['at'])}</details>"
+            f'<details class="more-in"><summary>{e(i18n.text(lang, "前の {n} 件", n=len(history[seen:])))}</summary>'
+            f"{_log_days(lang, history[seen:], since, history[seen - 1]['at'])}</details>"
         )
     return part
 
