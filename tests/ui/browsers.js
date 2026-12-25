@@ -187,6 +187,19 @@ function inspect(engine) {
   return found.filter(({ kind, where }) => !once.has(kind + where) && once.add(kind + where));
 }
 
+/** Waits for some work, but not for ever: an engine that hangs in one page must not hold up the others. */
+function within(seconds, work, step) {
+  let timer;
+  const late = new Promise((_, no) => {
+    timer = setTimeout(() => {
+      const error = new Error(`hangs for ${seconds} s: ${step()}`);
+      error.hangs = true;
+      no(error);
+    }, seconds * 1000);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 /** Follows a link: the sites read the page ahead when the pointer comes or a finger touches it. */
 async function press(page, link) {
   const from = page.url();
@@ -224,66 +237,93 @@ async function largest(context, screen, say) {
   }
 }
 
+/** Reads a page to its end, says what is wrong with it and keeps its picture. */
+async function read(page, at, name, say, now) {
+  const [path, link] = at.split(" >> ");
+  now("opening it");
+  await page.goto(base + path, { waitUntil: "load", timeout: 60000 });
+  if (link) await press(page, page.locator(link).filter({ visible: true }).first());
+  await page.waitForTimeout(700);
+  now("going down");
+  for (let step = 0; step < 14; step++) {
+    await page.evaluate(look);
+    const more = await page.evaluate(() => {
+      const before = scrollY;
+      scrollBy({ top: innerHeight * 0.7, behavior: "instant" });
+      return scrollY > before + 1;
+    });
+    if (!more) break;
+    await page.waitForTimeout(120);
+  }
+  await page.evaluate(look);
+  now("looking at it");
+  for (const { kind, where, text } of await page.evaluate(inspect, engine)) say(kind, where, text);
+  if (!shots) return;
+  now("its picture");
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await page.waitForTimeout(250);
+  const picture = { path: `${shots}/${name}.jpg`, type: "jpeg", quality: 65 };
+  if (at !== "/news/map") {
+    const [width, height] = await page.evaluate(() => {
+      const { scrollWidth, scrollHeight } = document.documentElement;
+      return [scrollWidth, scrollHeight];
+    });
+    picture.fullPage = true;
+    picture.clip = { x: 0, y: 0, width, height: Math.min(height, LONGEST) };
+  }
+  await page.screenshot(picture);
+}
+
 async function main() {
-  const browser = await playwright[engine].launch(
-    process.env.HTTPS_PROXY && base.startsWith("https") ? { proxy: { server: process.env.HTTPS_PROXY } } : {},
-  );
   if (shots) fs.mkdirSync(shots, { recursive: true });
   const problems = [];
   let looked = 0;
+  let browser, context;
+  const open = async (lang, screen) => {
+    browser ||= await playwright[engine].launch(
+      process.env.HTTPS_PROXY && base.startsWith("https") ? { proxy: { server: process.env.HTTPS_PROXY } } : {},
+    );
+    context = await browser.newContext({ ...SCREENS[screen], ...JAPAN });
+    await context.addCookies([{ name: "lang", value: lang, url: base }]);
+  };
   for (const lang of langs)
-    for (const [screen, options] of Object.entries(SCREENS)) {
-      const context = await browser.newContext({ ...options, ...JAPAN });
-      await context.addCookies([{ name: "lang", value: lang, url: base }]);
+    for (const screen of Object.keys(SCREENS)) {
+      await open(lang, screen);
       for (const at of asked.length ? asked : PAGES) {
-        const page = await context.newPage();
         const say = (kind, where, text = "") => problems.push({ kind, where, text, at: `${lang} ${screen} ${at}` });
-        page.on("pageerror", (error) => say("script error", String(error.message).slice(0, 200)));
-        page.on("console", (message) => {
-          const text = message.text();
-          if (message.type() === "error" && !/Skipped ViewTransition/.test(text)) say("console", text.slice(0, 200));
-        });
-        page.on("response", (answer) => {
-          if (answer.status() >= 400 && !at.includes("nothing-here"))
-            say("answer", `${answer.status()} ${answer.url()}`);
-        });
+        let step = "a new window";
         try {
-          const [path, link] = at.split(" >> ");
-          await page.goto(base + path, { waitUntil: "load", timeout: 60000 });
-          if (link) await press(page, page.locator(link).filter({ visible: true }).first());
-          await page.waitForTimeout(700);
-          for (let step = 0; step < 14; step++) {
-            await page.evaluate(look);
-            const more = await page.evaluate(() => {
-              const before = scrollY;
-              scrollBy({ top: innerHeight * 0.7, behavior: "instant" });
-              return scrollY > before + 1;
-            });
-            if (!more) break;
-            await page.waitForTimeout(120);
+          const page = await within(60, context.newPage(), () => step);
+          page.on("pageerror", (error) => say("script error", String(error.message).slice(0, 200)));
+          page.on("console", (message) => {
+            const text = message.text();
+            if (message.type() === "error" && !/Skipped ViewTransition/.test(text)) say("console", text.slice(0, 200));
+          });
+          page.on("response", (answer) => {
+            if (answer.status() >= 400 && !at.includes("nothing-here"))
+              say("answer", `${answer.status()} ${answer.url()}`);
+          });
+          const name = `${at.replace(/\W+/g, "_").slice(0, 60)}-${lang}-${screen}`;
+          try {
+            await within(
+              150,
+              read(page, at, name, say, (now) => (step = now)),
+              () => step,
+            );
+            looked++;
+          } catch (error) {
+            if (error.hangs) throw error;
+            say("could not look", String(error.message).split("\n")[0].slice(0, 200));
           }
-          await page.evaluate(look);
-          for (const { kind, where, text } of await page.evaluate(inspect, engine)) say(kind, where, text);
-          if (shots) {
-            await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-            await page.waitForTimeout(250);
-            const file = `${shots}/${at.replace(/\W+/g, "_").slice(0, 60)}-${lang}-${screen}.jpg`;
-            const picture = { path: file, type: "jpeg", quality: 65 };
-            if (at !== "/news/map") {
-              const [width, height] = await page.evaluate(() => {
-                const { scrollWidth, scrollHeight } = document.documentElement;
-                return [scrollWidth, scrollHeight];
-              });
-              picture.fullPage = true;
-              picture.clip = { x: 0, y: 0, width, height: Math.min(height, LONGEST) };
-            }
-            await page.screenshot(picture);
-          }
-          looked++;
+          step = "closing it";
+          await within(30, page.close(), () => step);
         } catch (error) {
           say("could not look", String(error.message).split("\n")[0].slice(0, 200));
+          // whatever hangs keeps its browser: the next pages get another
+          browser.close().catch(() => {});
+          browser = undefined;
+          await open(lang, screen);
         }
-        await page.close();
       }
       if (!asked.length)
         await largest(context, screen, (kind, where, text) =>
@@ -291,12 +331,11 @@ async function main() {
         );
       await context.close();
     }
-  await browser.close();
   const groups = Map.groupBy(problems, ({ kind, where, text }) => `${kind} | ${where}${text ? ` “${text}”` : ""}`);
   for (const [what, list] of groups)
     console.log(`${what}\n    ${[...new Set(list.map(({ at }) => at))].slice(0, 6).join("\n    ")}`);
   console.log(`${engine}: ${looked} pages, ${groups.size} problem(s)`);
-  process.exitCode = groups.size ? 1 : 0;
+  process.exit(groups.size ? 1 : 0);
 }
 
 main();

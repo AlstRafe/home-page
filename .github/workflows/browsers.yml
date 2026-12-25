@@ -8,6 +8,10 @@ on:
   push:
     paths: [tests/ui/*.js, .github/workflows/browsers.yml]
   workflow_dispatch:
+    inputs:
+      pages:
+        description: Only these pages, with a space between them (/settings /news/). Empty = everything
+        default: ""
 
 permissions:
   contents: read
@@ -34,7 +38,9 @@ jobs:
       - run: npm ci
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
       - run: npx playwright install --with-deps ${{ matrix.engine }}
-      - run: node tests/ui/browsers.js ${{ matrix.engine }} --shots=shots
+      - run: node tests/ui/browsers.js ${{ matrix.engine }} --shots=shots $PAGES
+        env:
+          PAGES: ${{ inputs.pages }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -44,6 +50,7 @@ jobs:
 
   # CoreLab's and VAL Tracker's own browser tests, which play missions and open every page, in the same two engines
   tests:
+    if: ${{ !inputs.pages }}
     name: ${{ matrix.repository }} (${{ matrix.engine }})
     strategy:
       fail-fast: false
