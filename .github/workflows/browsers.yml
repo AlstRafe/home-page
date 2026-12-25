@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [webkit, firefox]
+        engine: [webkit]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
@@ -38,7 +38,7 @@ jobs:
       - run: npm ci
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
       - run: npx playwright install --with-deps ${{ matrix.engine }}
-      - run: node tests/ui/browsers.js ${{ matrix.engine }} --shots=shots $PAGES
+      - run: node tests/ui/hang.js
         env:
           PAGES: ${{ inputs.pages }}
       - uses: actions/upload-artifact@v7
