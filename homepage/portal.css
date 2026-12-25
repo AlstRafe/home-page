@@ -859,6 +859,10 @@ button.open {
   text-decoration: none;
   white-space: nowrap;
 }
+/* 幅を足した短い語（All）も、左の端はほかの行とそろえる */
+.notes-sites a:first-child {
+  justify-content: flex-start;
+}
 .notes-sites a:hover {
   color: var(--ink);
 }
@@ -914,6 +918,9 @@ button.open {
   min-height: 2.75rem;
 }
 .notes-feed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
   margin: 1rem 0 0;
   font-size: 0.875rem;
 }

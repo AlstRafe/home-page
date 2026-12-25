@@ -14,7 +14,9 @@ from __future__ import annotations
 import html
 from datetime import datetime
 from http.cookies import SimpleCookie
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
+
+from homepage import web
 
 LANGS = ("ja", "ko", "en-GB", "zh-TW")
 DEFAULT = "ja"
@@ -638,10 +640,10 @@ TEXTS = {
         "en-GB": "The 40 most recent pages you open are kept on this device and shown when you have no connection. Add the site to your home screen to open it like an app.",
         "zh-TW": "在這台裝置保存最近開啟的 40 個頁面，沒有網路時就顯示它們。加入主畫面後，可以像應用程式一樣開啟。",
     },
-    "初めて開いたときに出る 3 枚の案内を、もう一度出します。": {
-        "ko": "처음 열었을 때 나오는 3장의 안내를 다시 보여 줍니다.",
-        "en-GB": "Shows the three-step guide from your first visit again.",
-        "zh-TW": "再次顯示第一次開啟時出現的 3 張導覽。",
+    "初めて開いたときに出る案内を、もう一度出します。": {
+        "ko": "처음 열었을 때 나오는 안내를 다시 보여 줍니다.",
+        "en-GB": "Shows the guide from your first visit again.",
+        "zh-TW": "再次顯示第一次開啟時出現的導覽。",
     },
     "選んだサイトのリリースノートに新しい変更が載ると、この端末に知らせます。送るのは変更の 1 行とリンクだけで、名前やメールアドレスは使いません。": {
         "ko": "고른 사이트의 릴리스 노트에 새 변경이 올라오면 이 기기에 알려 줍니다. 보내는 것은 변경 한 줄과 링크뿐이며, 이름이나 이메일 주소는 쓰지 않습니다.",
@@ -799,14 +801,32 @@ def from_browser(header: str) -> str:
 
 
 def asked(environ) -> tuple[str, str] | None:
-    """``?lang=<code>`` on a GET: (the code, the query without it), or None."""
+    """``?lang=<code>`` on a GET: (the code, the query to go on with), or None."""
     if environ.get("REQUEST_METHOD", "GET") not in ("GET", "HEAD"):
         return None
     pairs = parse_qsl(environ.get("QUERY_STRING", ""), keep_blank_values=True)
     values = [value for key, value in pairs if key == COOKIE]
     if not values or values[-1] not in LANGS:
         return None
-    return values[-1], urlencode([(key, value) for key, value in pairs if key != COOKIE])
+    return values[-1], _without_lang(pairs) or _shown_before(environ)
+
+
+def _without_lang(pairs) -> str:
+    return urlencode([(key, value) for key, value in pairs if key != COOKIE])
+
+
+def _shown_before(environ) -> str:
+    """The query of the page the choice was made on. The menu's links say the language alone (the
+    same on every page), so a search or a filter would be lost with it: the browser tells the
+    address it comes from (``Referrer-Policy: same-origin`` on every site)."""
+    try:
+        page = urlsplit(environ.get("HTTP_REFERER", ""))
+    except ValueError:
+        return ""
+    here = web.wsgi_text(environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", ""))
+    if page.netloc != environ.get("HTTP_HOST") or unquote(page.path) != here:
+        return ""
+    return _without_lang(parse_qsl(page.query, keep_blank_values=True))
 
 
 def set_cookie(lang: str, secure: bool = False) -> tuple[str, str]:

@@ -124,7 +124,7 @@ def page(environ, sources: list[Source], title: str) -> str:
     ]
     code = ""
     if only and only.repository:
-        code = f' · <a href="{e(only.repository)}">{say("{name} のソースコード（GitHub）", name=only.name(lang))}</a>'
+        code = f' <a href="{e(only.repository)}">{say("{name} のソースコード（GitHub）", name=only.name(lang))}</a>'
 
     before = chosen_before(environ)
     shown_days, older = paged(list(changes.by_day(lines)), before)
