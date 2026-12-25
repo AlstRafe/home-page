@@ -8,7 +8,7 @@ import hashlib
 import html
 import time
 
-from homepage import i18n, web
+from homepage import i18n, packed, web
 from homepage.phrases import mark
 
 #: Light or dark: the device's setting until the visitor picks one with the button in the header
@@ -74,14 +74,16 @@ def send(
     extra=(),
     form: bool = False,
     scripts: bool = False,
+    file: tuple | None = None,
 ):
     """``vary``: the answer is in the visitor's language. ``environ``: gzipped when the browser takes it
-    (a page that fits the first packets of a new connection arrives a round trip sooner)."""
-    packed = web.packing(environ) if environ is not None and len(body) >= web.GZIP_MIN else ""
-    body = web.pack(body, packed)
+    (a page that fits the first packets of a new connection arrives a round trip sooner). ``file``: (its name, its
+    stamp) when the body is a file as it is, compressed once per change of it."""
+    how = web.packing(environ) if environ is not None and len(body) >= web.GZIP_MIN else ""
+    body = packed.small(file[0], file[1], lambda: body, how) if file and how else web.pack(body, how)
     answer = headers(content_type, len(body), cache, form, scripts)
-    if packed:
-        answer.append(("Content-Encoding", packed))
+    if how:
+        answer.append(("Content-Encoding", how))
     varies = [*(["Accept-Encoding"] if environ is not None else []), *(["Cookie", "Accept-Language"] if vary else [])]
     if varies:
         answer.append(("Vary", ", ".join(varies)))

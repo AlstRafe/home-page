@@ -136,6 +136,10 @@ PREVIEW_SECONDS = 60.0
 PREVIEW_AGAIN_SECONDS = 5.0
 #: How often the server makes them again when nobody comes (Portal.warm), so that no visitor sees one much older.
 PREVIEW_ROUND_SECONDS = 600.0
+#: The server keeps the list as it was sent (Portal._front) for this long, and never sends an older one than the second.
+FRONT_SECONDS, FRONT_OLDEST_SECONDS = 10.0, 120.0
+#: ...for at most this many kinds of visitor (language, owner or not, name).
+FRONTS = 64
 #: How many lines of the sites' release notes (changes.json, homepage/notes.py) the opening shows
 CHANGES_SHOWN = 5
 #: ...and at most this many of them from one site, so that one busy site does not fill the box.
@@ -312,6 +316,10 @@ class Portal:
         self.commit = status.git_head(HOME)
         self.app_commits = {item.mount: status.git_head(item.folder) for item in apps if item.folder}
         self.live_commits = {item.mount: item.commit for item in apps if item.commit}
+        #: Seconds the list is sent as it was last made (0: made for every request); the server sets it.
+        self.front_seconds = 0.0
+        self._fronts: dict[tuple, tuple[float, tuple, bytes]] = {}
+        self._front_looked: tuple[float, tuple] = (-math.inf, ())
         #: callable() -> bool, set by the server: new Home Page code is waiting for its restart.
         self.restart_pending: Callable[[], bool] | None = None
         self._lock = threading.Lock()
@@ -662,6 +670,7 @@ class Portal:
             return web.redirect(start_response, outer + "/", dict(environ, QUERY_STRING=""))
         if path in FILES:
             name, kind = FILES[path]
+            stamp = web.stamp(PACKAGE / name)
             current = environ.get("QUERY_STRING", "") == f"v={web.version(PACKAGE / name)}"
             return send(
                 start_response,
@@ -669,6 +678,7 @@ class Portal:
                 web.read(PACKAGE / name),
                 web.IMMUTABLE if current else "public, max-age=86400",
                 environ=environ if kind.startswith("text/") else None,  # the pictures are compressed already
+                file=(PACKAGE / name, stamp),
             )
         if path == "/robots.txt":
             origin = f"{environ.get('wsgi.url_scheme', 'http')}://{environ.get('HTTP_HOST', 'localhost')}{outer}"
@@ -774,11 +784,10 @@ class Portal:
         if path == "/portal.webmanifest":
             body = json.dumps(self.manifest(environ), ensure_ascii=False).encode()
             return send(start_response, "application/manifest+json", body, "no-cache", vary=True, environ=environ)
-        body = self.index(environ, visitor).encode("utf-8")
         return send(
             start_response,
             "text/html; charset=utf-8",
-            body,
+            self._front(environ, visitor),
             "no-cache",
             vary=True,
             environ=environ,
@@ -924,6 +933,44 @@ class Portal:
         }
 
     # -- the page -----------------------------------------------------------------------------
+
+    def _front(self, environ, visitor: bool) -> bytes:
+        """The list as it is sent. With ``front_seconds`` it is kept for each kind of visitor: made again at once when a
+        file it says something about changed (_front_stamp), and in the background when it is older than that, so that
+        nobody waits for it."""
+        if not self.front_seconds:
+            return self.index(environ, visitor).encode("utf-8")
+        said = (environ.get(name, "") for name in ("wsgi.url_scheme", "HTTP_HOST", "SCRIPT_NAME", OWNER_KEY))
+        key = (i18n.chosen(environ), visitor, *said)
+        stamp, now = self._front_stamp(), time.monotonic()
+        at, was, body = self._fronts.get(key) or (-math.inf, None, b"")
+
+        def make() -> bytes:
+            made = self.index(environ, visitor).encode("utf-8")
+            if len(self._fronts) >= FRONTS and key not in self._fronts:  # any *.ts.net name reaches the server
+                self._fronts.clear()
+            self._fronts[key] = (now, stamp, made)
+            return made
+
+        if was != stamp or now - at >= FRONT_OLDEST_SECONDS:
+            return make()
+        if now - at >= self.front_seconds:
+            self._fronts[key] = (now, stamp, body)  # one visitor starts the next one, not everybody meanwhile
+            threading.Thread(target=make, name="list again", daemon=True).start()
+        return body
+
+    def _front_stamp(self) -> tuple:
+        """The times and sizes of the files the list is made of (its page and styles, sites.toml, each site's release
+        notes) and what runs: a change of one shows in the next answer, looked at once a second."""
+        now = time.monotonic()
+        if now - self._front_looked[0] < CHECK_SECONDS:
+            return self._front_looked[1]
+        folders = [HOME, *(site.folder for site in self.sites if site.folder)]
+        files = [PACKAGE / name for name in ("page.html", "portal.css", "floor.css", "floor.js", "og.png")]
+        files += [self.config, *(folder / release.FILE for folder in folders)]
+        commits = [self._home_commit()[0], *(self._commit(site)[0] for site in self.sites)]
+        self._front_looked = (now, (*map(web.stamp, files), *commits))
+        return self._front_looked[1]
 
     def index(self, environ, visitor: bool) -> str:
         shown = self._shown(visitor)
