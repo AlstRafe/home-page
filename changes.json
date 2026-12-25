@@ -3,6 +3,24 @@
     {
       "day": "2026-12-25",
       "kind": "fix",
+      "pr": [91],
+      "ja": "前に開いたことのあるサイトをもう一度開くと、虫眼鏡（全サイト検索）が消え、選んだ文字の大きさに変わらないことがあったのを直しました。NewsBridge では、2 回目からほぼ毎回起きていました。",
+      "ko": "전에 본 사이트를 다시 열면 돋보기(전체 사이트 검색)가 사라지고, 고른 글자 크기로 바뀌지 않는 경우가 있던 문제를 고쳤습니다. NewsBridge에서는 두 번째부터 거의 매번 일어났습니다.",
+      "en-GB": "A site you opened again could come without the magnifying glass (the search across all sites) and without the text size you had chosen. On NewsBridge it happened almost every time after the first. That is fixed.",
+      "zh-TW": "修正再次開啟看過的網站時，放大鏡（跨網站搜尋）可能消失，也不會套用所選文字大小的問題。在 NewsBridge，從第二次起幾乎每次都會發生。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
+      "pr": [91],
+      "ja": "Firefox で、どのサイトでも、ボタンや見出しの日本語と中国語が言葉ごとに離れたり、縦に並んだりしていたのを直しました。",
+      "ko": "Firefox에서 모든 사이트의 버튼과 제목에 있는 일본어와 중국어가 단어마다 떨어지거나 세로로 늘어서던 문제를 고쳤습니다.",
+      "en-GB": "In Firefox, the Japanese and Chinese words of buttons and headings stood far apart or one below the other, on every site. That is fixed.",
+      "zh-TW": "修正在 Firefox 中，所有網站的按鈕與標題裡的日文與中文逐詞分開，或直向排列的問題。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
       "pr": [90],
       "ja": "iPhone で検索欄を押すと、画面が拡大されたままになっていたのを直しました。",
       "ko": "iPhone에서 검색란을 누르면 화면이 확대된 채로 남던 문제를 고쳤습니다.",

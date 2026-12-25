@@ -95,6 +95,36 @@ class LayerTests(unittest.TestCase):
             )
             self.assertNotIn(b"/_common/", got[2])
 
+    def test_a_page_the_service_worker_asks_for_again_has_the_parts(self):
+        opened = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        for accept, parts in ((opened, True), ("text/html", False), ("*/*", False)):
+            with self.subTest(accept):
+                answer = call(common.Layer(site()), "/val/x", raw=True, HTTP_SEC_FETCH_DEST="empty", HTTP_ACCEPT=accept)
+                self.assertEqual(common.MARK in answer[2], parts)
+
+    def test_the_etag_is_that_of_the_page_with_the_parts(self):
+        asked = {}
+
+        def app(environ, start_response):
+            asked.update(environ)
+            start_response("200 OK", [("Content-Type", "text/html"), ("ETag", 'W/"own"'), ("Last-Modified", "x")])
+            return [PAGE.encode()]
+
+        layer = common.Layer(app)
+        _, headers, _ = page(layer)
+        tag = headers["ETag"]
+        self.assertNotIn("own", tag)
+        self.assertNotIn("Last-Modified", headers)
+        # the page a script fetched before, without the parts, is not the one to show
+        self.assertEqual(page(layer, HTTP_IF_NONE_MATCH='W/"own"', HTTP_IF_MODIFIED_SINCE="x")[0], 200)
+        self.assertNotIn("HTTP_IF_NONE_MATCH", asked)
+        self.assertNotIn("HTTP_IF_MODIFIED_SINCE", asked)
+        status, headers, body = page(layer, HTTP_IF_NONE_MATCH=tag)
+        self.assertEqual((status, body, headers["ETag"]), (304, b"", tag))
+        self.assertNotIn("Content-Length", headers)
+        with mock.patch.object(common, "tags", lambda: "<script src=/_common/common.js?v=new></script>"):
+            self.assertEqual(page(layer, HTTP_IF_NONE_MATCH=tag)[0], 200)  # new parts, the same page of the site
+
     def test_a_missing_page_gets_the_parts_and_a_mark(self):
         status, headers, body = page(common.Layer(site(status="404 NOT FOUND")), path="/val/nope")
         text = body.decode()

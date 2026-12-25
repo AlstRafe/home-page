@@ -233,6 +233,19 @@ class LivecheckTest(unittest.TestCase):
             problems = livecheck.wait_for("https://x", "b" * 40, limit=0, step=0)
         self.assertEqual(problems, ["/: bbbbbbb が 0 分たっても反映されません（いま aaaaaaa）"])
 
+    def test_a_later_visit_without_the_shared_parts_is_reported(self):
+        """The search and the text size, on the first visit and when the site's service worker asks for the page."""
+        page = f'<script src="{livecheck.PARTS}?v=1"></script>'.encode()
+
+        def fetch(url, more=None):
+            lost = url.endswith("/news/") and more == livecheck.AGAIN
+            return 200, {}, b"<p>" if lost else page, 0.1
+
+        with mock.patch.object(livecheck, "fetch", fetch):
+            problems = livecheck.parts_problems("https://x")
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("/news/: 2 回目から"), problems)
+
     def test_the_portals_pages_have_what_it_looks_for(self):
         config = Path(tempfile.mkdtemp()) / "sites.toml"
         self.addCleanup(shutil.rmtree, config.parent, ignore_errors=True)

@@ -4,7 +4,9 @@
 //   node tests/ui/browsers.js <webkit|firefox|chromium> [--base=https://haruxera.duckdns.org] [--langs=ja] [--shots=dir] [paths…]
 //
 // Each page is opened on a phone and on a computer and read to its end: script errors, answers that fail, pages wider
-// than the screen, words that never show, words over words, pictures that do not load. Exit code 1 when something is found.
+// than the screen, words that never show, words over words, words pulled apart, pictures that do not load, pages without
+// the parts every site shares (the search, the text size). "page >> css" presses that link of the page, as a visitor does.
+// Exit code 1 when something is found.
 "use strict";
 
 const fs = require("node:fs");
@@ -66,6 +68,7 @@ const PAGES = [
   "/y2/changes",
   "/y2/survey",
 ];
+const LONGEST = 14000; // of a picture, in CSS pixels: Firefox makes none over 32,767 of the screen's own
 const { devices } = playwright;
 const JAPAN = { locale: "ja-JP", timezoneId: "Asia/Tokyo" };
 const SCREENS = {
@@ -92,7 +95,7 @@ function look() {
 }
 
 /** Runs in the page, at its end: {kind, where, text} for each problem. */
-function inspect() {
+function inspect(engine) {
   const found = [];
   const name = (el) => {
     const parts = [];
@@ -105,6 +108,13 @@ function inspect() {
   const words = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
   const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
   if (wide > 1) found.push({ kind: "wider than the screen", where: `${wide}px`, text: "" });
+  if (!document.querySelector("script[src*='/_common/common.js']"))
+    found.push({ kind: "without the shared parts", where: document.title, text: "" });
+  // Firefox makes the pieces of a text between two <wbr> items of their own when they stand right in a flex or a grid
+  if (engine === "firefox")
+    for (const box of new Set([...document.querySelectorAll("wbr")].map((mark) => mark.parentElement)))
+      if (/flex|grid/.test(getComputedStyle(box).display) && box.checkVisibility())
+        found.push({ kind: "words pulled apart", where: name(box), text: words(box) });
   for (const [el, ink] of window.lookedAt || [])
     if (ink < 0.3 && el.isConnected) found.push({ kind: "never shows", where: name(el), text: words(el) });
   for (const img of document.images)
@@ -167,6 +177,16 @@ function inspect() {
   return found.filter(({ kind, where }) => !once.has(kind + where) && once.add(kind + where));
 }
 
+/** Follows a link: the sites read the page ahead when the pointer comes or a finger touches it. */
+async function press(page, link) {
+  const from = page.url();
+  await link.scrollIntoViewIfNeeded();
+  await link.hover();
+  await page.waitForTimeout(600);
+  await link.click();
+  await page.waitForURL((url) => url.href !== from, { waitUntil: "load", timeout: 60000 });
+}
+
 async function main() {
   const browser = await playwright[engine].launch(
     process.env.HTTPS_PROXY && base.startsWith("https") ? { proxy: { server: process.env.HTTPS_PROXY } } : {},
@@ -183,7 +203,8 @@ async function main() {
         const say = (kind, where, text = "") => problems.push({ kind, where, text, at: `${lang} ${screen} ${at}` });
         page.on("pageerror", (error) => say("script error", String(error.message).slice(0, 200)));
         page.on("console", (message) => {
-          if (message.type() === "error") say("console", message.text().slice(0, 200));
+          const text = message.text();
+          if (message.type() === "error" && !/Skipped ViewTransition/.test(text)) say("console", text.slice(0, 200));
         });
         page.on("response", (answer) => {
           if (answer.status() >= 400 && !at.includes("nothing-here"))
@@ -192,10 +213,7 @@ async function main() {
         try {
           const [path, link] = at.split(" >> ");
           await page.goto(base + path, { waitUntil: "load", timeout: 60000 });
-          if (link) {
-            const href = await page.locator(link).first().getAttribute("href");
-            await page.goto(new URL(href, page.url()).href, { waitUntil: "load", timeout: 60000 });
-          }
+          if (link) await press(page, page.locator(link).filter({ visible: true }).first());
           await page.waitForTimeout(700);
           for (let step = 0; step < 14; step++) {
             await page.evaluate(look);
@@ -208,12 +226,21 @@ async function main() {
             await page.waitForTimeout(120);
           }
           await page.evaluate(look);
-          for (const { kind, where, text } of await page.evaluate(inspect)) say(kind, where, text);
+          for (const { kind, where, text } of await page.evaluate(inspect, engine)) say(kind, where, text);
           if (shots) {
             await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
             await page.waitForTimeout(250);
             const file = `${shots}/${at.replace(/\W+/g, "_").slice(0, 60)}-${lang}-${screen}.jpg`;
-            await page.screenshot({ path: file, type: "jpeg", quality: 65, fullPage: at !== "/news/map" });
+            const picture = { path: file, type: "jpeg", quality: 65 };
+            if (at !== "/news/map") {
+              const [width, height] = await page.evaluate(() => {
+                const { scrollWidth, scrollHeight } = document.documentElement;
+                return [scrollWidth, scrollHeight];
+              });
+              picture.fullPage = true;
+              picture.clip = { x: 0, y: 0, width, height: Math.min(height, LONGEST) };
+            }
+            await page.screenshot(picture);
           }
           looked++;
         } catch (error) {
