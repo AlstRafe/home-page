@@ -352,7 +352,7 @@
         return b.fit - a.fit;
       });
     }
-    // いちばん近いものを持つ所から出し、同じページは 1 度だけ
+    // いちばん近いものを持つ所から出し、上に出たページはくり返さない（同じ所の中のくり返しは、そのサイトの答えのまま）
     function arranged(groups) {
       var shown = {};
       return groups
@@ -363,11 +363,13 @@
           return b[0].fit - a[0].fit;
         })
         .map(function (rows) {
-          return rows.filter(function (row) {
-            var again = shown[row.href];
-            shown[row.href] = true;
-            return !again;
+          var fresh = rows.filter(function (row) {
+            return !shown[row.href];
           });
+          fresh.forEach(function (row) {
+            shown[row.href] = true;
+          });
+          return fresh;
         });
     }
     function draw() {

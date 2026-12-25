@@ -305,7 +305,7 @@ ORDER = r"""
     const called = [fit(folded("新聞"), "NewsBridge", "ニュース, 新聞"), fit(folded("新"), "NewsBridge", "ニュース, 新聞")];
     const pages = nearest([page("台風の読み比べ", "/a"), page("読み比べ一覧", "/stories")]);
     const site = [{ text: "NewsBridge", href: "/news/", fit: 2 }];
-    const items = [page("読み比べ", "/stories"), page("NewsBridge", "/news/"), page("読み比べの話", "/b")];
+    const items = [page("読み比べ", "/stories"), page("NewsBridge", "/news/"), page("読み比べの話", "/b"), page("別の話", "/b")];
     console.log(JSON.stringify({
       fit: [...kana, ...near, ...called],
       order: arranged([site, [], pages, items.slice(0, 1), items.slice(1)]).flat().map((row) => row.text),
@@ -344,7 +344,7 @@ class PaletteTests(unittest.TestCase):
         )
         shown = json.loads(run.stdout)
         self.assertEqual(shown["fit"], [4, 4, 3, 2, 1, 4, 1])
-        self.assertEqual(shown["order"], ["読み比べ", "台風の読み比べ", "NewsBridge", "読み比べの話"])
+        self.assertEqual(shown["order"], ["読み比べ", "台風の読み比べ", "NewsBridge", "読み比べの話", "別の話"])
 
     def test_line_break_marks_are_not_markup(self):
         self.assertEqual(common.broken("台風が接近", "ja"), "台風が\u200b接近")
