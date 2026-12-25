@@ -219,7 +219,9 @@ Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけ
 - 改行: 日本語・中国語は語の途中で折らない。どのブラウザでも同じになるよう、サーバーで文節の間に `<wbr>` を入れ（Home Page は [`homepage/phrases`](../homepage/phrases/__init__.py)。Google BudouX の学習済みモデル。中国語はモデルが確かな位置だけ使い、1 字だけの塊は隣とつなぐ。日本語は漢字と漢字の間で切らない。モデルが語の途中で切るもの（お気に入り、切り替え、重新啟動…）は `WORDS` に、数と単位（6件、6か月、33萬人、同一個）は `NUMBER` に入れてひとまとまりに。10 字を超える文節は、次に確かな位置でもう一度切る）、CSS は `word-break: keep-all; overflow-wrap: anywhere`。`word-break: auto-phrase` は Chrome だけなので頼らない。韓国語は `keep-all`、見出しと中央寄せの説明文は `text-wrap: balance`、本文は `pretty`。どのモデルを使うかはページの言語でなく文字で決める（英語のページの日本語の記事名も）。短い英字の名前（「Riot ID」）、英字・数字とその後の語（「Riot ID を」「約 1 分」「60 試験」）はノーブレークスペースで、閉じ括弧とその後の助詞（「）を」「]]를」）は U+2060 でつなぐ。「16 GB」のような値の並びは 1 つずつ `white-space: nowrap`。決まりは 4 つのリポジトリの `phrases/__init__.py` と CoreLab の `js/ui/wrap.js` で同じ（直すときはそろえる）。確かめるときは 360〜1920px × 4 言語で全テキストの改行位置を取り出し、語の途中・1 字だけの行がないことを見る
 - 固定のバー（`.ln`）: 高さ 3.25rem。左に名前とポータルのページ（`page_links`、いまのページは下線）、右にダークモードと言語。48rem 未満は固定せず、ページのリンクを 2 段目に
 - 操作の反応: 色と下線が 240ms の `cubic-bezier(0.25, 0.1, 0.25, 1)` で変わる。持ち上げたり影を付けたりしない。フォーカスは `outline: 2px solid`（`outline-offset: 2px`）
-- 動き（いちばん大事）: そのサイトの顔に合う動きを CSS だけで作り、JavaScript は使わない。スクロールに結び付ける（`animation-timeline: view()`、`@supports` の中）ので、上へ戻ると逆に再生される。Hangar では区画のシャッターが巻き上がり（PC では開いたときに 1 回、スマホでは区画が見えてきたのに合わせて）、名前がスクロールにつれて床へ沈む。ずっと動き続けるものは置かない
+- 動き（いちばん大事）: そのサイトの顔に合う動きを CSS だけで作り、JavaScript は使わない。スクロールに結び付ける（`animation-timeline: view()`、`@supports` の中）ので、上へ戻ると逆に再生される。Hangar では区画のシャッターが巻き上がり（PC とタブレットでは開いたときに 1 回、スマホでは区画が見えてきたのに合わせて）、名前がスクロールにつれて床へ沈む。ずっと動き続けるものは置かない
+- スクロールに結び付けた動きは、読める姿から始める: ずれた所や少し小さい所から始め、薄くも（`opacity`・`filter`）切り抜きも（`clip-path`）しない。ページ全体を写すスクリーンショット（iPhone の「フルページ」、Android の長いスクリーンショット、Chrome・Edge の取り込み）は、まだ見ていない部分を動きの始まりの姿で写すので、薄い所から始めると白く抜ける。隠したいもの（シャッター）は、始まりを開いた姿にして、見え始めた瞬間に閉じる（`floor.css` の `shutter-up`）。時間で 1 回だけの動きは薄い所から始めてよい。見張り: 各リポジトリの試験（`test_scroll_motion_…`、News は `tests/test_motion.py`、CoreLab は `tests/run-motion.js`）
+- `animation-range` は長さで書く（`entry 0px entry min(14rem, 30vh)`）。% は要素の高さで決まるので、背の高い列では画面の半分が動きの途中のまま残る。動くものを囲む箱は `overflow: hidden` でなく `overflow: clip`（`hidden` は箱自身がスクロールの箱になり、`view()` がページの動きを見ない）
 - `prefers-reduced-motion: reduce` では動きをすべて止める（`@media (prefers-reduced-motion: no-preference)` の中にだけ書く）。動きがなくても、スクロールに結び付けられないブラウザでも、すべてが最初から見えて使える
 
 ### ヘッダーと画面の幅
@@ -292,7 +294,7 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
 
 ### リンクのプレビューとアイコン
 
-- `og.png`（1200×630）、`apple-touch-icon.png`（180×180）、`favicon.svg`。ホーム画面に追加できるように manifest（192・512・maskable のアイコン）
+- `og.png`（1200×630）、`apple-touch-icon.png`（180×180）、`favicon.svg`。ホーム画面に追加できるように manifest（192・512・maskable のアイコン、長押しのメニュー `shortcuts`）。リンクは `<link rel="manifest" href="…" crossorigin="use-credentials">`: 無いとブラウザは Cookie を付けずに頼むので、名前と説明が選んだ言語にならない
 - `og:image`・`og:url` は相対で書いてよい（ポータルが訪問者のアドレスで補う）
 - サイト一覧の og.png は一覧の顔（名前と区画の色）なので、サイトを足したら作り直す（1200×630 の HTML を Playwright で撮り、128 色に減色）
 

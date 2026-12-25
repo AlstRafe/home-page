@@ -224,9 +224,24 @@ a {
   text-decoration: underline;
   text-decoration-thickness: 3px;
 }
-/* Phones: 稼働状況 is at the foot of the list as well, so that the other four fit on the line */
+/* Phones: 稼働状況 is at the foot of the list as well, so that the other four fit on the line; on its own page the
+   Windows app gives way to it. With the largest text: a second line rather than a link that is cut, and a globe alone
+   for the language, so that the tools stay beside the name */
 @media (max-width: 30rem) {
-  .pages li:last-child:not(:has([aria-current])) {
+  .pages ul {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  [data-text-size="xl"] .lang summary span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pages li:last-child:not(:has([aria-current])),
+  .pages li:has(+ li:last-child [aria-current]) {
     display: none;
   }
 }
@@ -234,7 +249,7 @@ a {
    lines (the language is a globe alone, as on the other sites) */
 @media (max-width: 24rem) {
   .pages ul {
-    gap: 0.65rem;
+    column-gap: 0.65rem;
     justify-content: space-between;
   }
   .pages a {
@@ -1598,8 +1613,10 @@ button.open {
   }
 
   @supports (animation-timeline: view()) {
-    /* The download page: the app's window tips up flat as the page moves; each site's window grows in, its name is
-       uncovered and its words fade in */
+    /* The download page: the app's window tips up flat as the page moves; each site's window grows in, its name and
+       its words rise. What is tied to the scroll begins out of its place or smaller, never pale and never cut away: a
+       picture of the whole page (an iPhone's "Full Page" screenshot) shows what was not scrolled to yet as it begins,
+       and the release notes were blank in it (tests/test_homepage.py). */
     .app-hero .app-window {
       animation: unfold linear both;
       animation-timeline: view();
@@ -1610,26 +1627,18 @@ button.open {
       animation-timeline: view();
       animation-range: entry 0% cover 40%;
     }
-    .app-part h3 {
-      animation: uncover var(--follow) both;
+    .app-part :is(h3, p) {
+      animation: lift var(--follow) both;
       animation-timeline: view();
-      animation-range: entry 5% cover 25%;
+      animation-range: entry 0px entry 12rem;
     }
-    .app-part p {
-      animation: fade linear both;
-      animation-timeline: view();
-      animation-range: entry 15% cover 32%;
-    }
-    /* Release notes: each day's date is uncovered, its lines slide in after it */
-    .notes-day h2 {
-      animation: uncover var(--follow) both;
-      animation-timeline: view();
-      animation-range: entry 0% cover 20%;
-    }
+    /* Release notes: each day's date and its lines rise to their place (only there: on /settings, /account and
+       /search, whose parts have the same frame, the heading alone would come down on its text) */
+    .notes-day h2:has(time),
     .note {
-      animation: slide-in var(--follow) both;
+      animation: lift var(--follow) both;
       animation-timeline: view();
-      animation-range: entry 0% cover 24%;
+      animation-range: entry 0px entry 10rem;
     }
   }
 }
@@ -1639,35 +1648,18 @@ button.open {
     transform: translateY(1.25rem);
   }
 }
-@keyframes uncover {
+@keyframes lift {
   from {
-    clip-path: inset(100% -0.3em -0.3em -0.3em);
-    transform: translateY(0.6em);
-  }
-  to {
-    clip-path: inset(-0.3em);
-  }
-}
-@keyframes fade {
-  from {
-    opacity: 0;
+    transform: translateY(1rem);
   }
 }
 @keyframes grow {
   from {
-    opacity: 0.35;
-    transform: translateY(5rem) scale(0.9);
-  }
-}
-@keyframes slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(-1.75rem);
+    transform: translateY(2.5rem) scale(0.92);
   }
 }
 @keyframes unfold {
   from {
-    opacity: 0.6;
     transform: perspective(100rem) rotateX(16deg) scale(0.92);
   }
 }
@@ -1841,19 +1833,19 @@ button.open {
   border-color: var(--warn);
   color: var(--warn);
 }
-.account details {
+.account main details {
   max-width: 44rem;
   border-top: 1px solid var(--line);
 }
-.account details:last-child {
+.account main details:last-child {
   border-bottom: 1px solid var(--line);
 }
-.account summary {
+.account main summary {
   padding: 0.7rem 0;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.account details pre {
+.account main details pre {
   max-height: 20rem;
   margin: 0;
   padding: 0.8rem;
@@ -1861,7 +1853,7 @@ button.open {
   background: var(--screen);
   font-size: 0.875rem;
 }
-.account details .settings-row {
+.account main details .settings-row {
   margin: 0.75rem 0 1rem;
 }
 

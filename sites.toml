@@ -46,6 +46,7 @@ moved_to = "haruxera.duckdns.org" # 公開の名前のうちこれ以外（Funne
 # subtitle = "ひとことで何のサイトか"
 # description = "初めての人に向けた 1〜2 文の説明"
 # bay = "paper"                    # 一覧の区画の顔: paper（新聞）console（端末）arena（対戦の中継）label（テープ）plain
+# icon = "/apple-touch-icon.png"   # サイト内の PNG（180×180）: ホーム画面の Hangar のアイコンを長押しして出るメニューに使う
 # open = "Memo を開く"             # ボタンの文言（省略すると「<name> を開く」）
 # public = false                   # テスト公開の名前では隠す（このPCとLANからだけ見える）。省略すると公開
 # home_link = "own"                # 自前の「サイト一覧へ戻る」リンクがあるとき。省略するとポータルが左下に付ける
@@ -82,6 +83,7 @@ repo = "news-site"
 entry = "newsreader.hosting:site" # 名前と副題は News Site 側が返す
 description = "7 つの媒体の記事を 1 時間ごとに集めます。同じ出来事を各社がどう書いたか、並べて読めます。"
 bay = "paper"
+icon = "/static/apple-touch-icon.png"
 search = "/?q={q}"
 search_hint = "記事を検索（日本語も可）"
 called = "ニュース, 新聞, 記事, 時事"
@@ -120,6 +122,7 @@ name = "CoreLab"
 subtitle = "インフラ運用トレーニングゲーム"
 description = "止まったサーバーやクラスタを、ブラウザの中のターミナルで直すゲームです。36 ミッション。"
 bay = "console"
+icon = "/apple-touch-icon.png"
 home_link = "own"
 preview = "portal.json" # 「すぐ遊べるミッション」（Infra Game 側で管理）
 search = "/#/search?q={q}" # コマンド・ミッション・学習問題・資格
@@ -157,6 +160,7 @@ repo = "valorant-project"
 entry = "valtracker.hosting:site" # 名前と副題は VAL Tracker 側が返す
 description = "Riot ID で、ランク、試合、エージェント別とマップ別の成績を調べます。"
 bay = "arena"
+icon = "/static/apple-touch-icon.png"
 home_link = "own"
 search = "/search?q={q}"
 takes = '^[^#]{2,20}#[^#\s]{2,6}$' # Riot ID
@@ -196,6 +200,7 @@ repo = "y2-converter"
 entry = "y2conv.hosting:site" # 名前と副題は Y2 Converter 側が返す
 description = "手元の動画や音声を、ブラウザの中だけで MP3・WAV・MP4 に変換します。YouTube のリンクは PC アプリで変換します。"
 bay = "label"
+icon = "/static/apple-touch-icon.png"
 home_link = "own"
 search = "/?url={q}" # 欄に貼ったリンクを開いてすぐ読み込む
 takes = '^(https?://)?([\w-]+\.)*(youtube\.com|youtu\.be)/\S+$'

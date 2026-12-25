@@ -198,6 +198,8 @@ class Site:
     description: str = ""
     #: What its bay on the list looks like (BAYS).
     bay: str = "plain"
+    #: Its picture (PNG, 180×180) for the menu of the list's icon on a home screen: a path in the site.
+    icon: str = ""
     open_label: str = ""
     listed: bool = True
     public: bool = True
@@ -465,6 +467,9 @@ class Portal:
         bay = _text(entry, "bay") or "plain"
         if bay not in BAYS:
             raise ValueError(f"bay は {' / '.join(BAYS)} のどれかです。")
+        icon = _text(entry, "icon")
+        if icon and not (ALIAS.fullmatch(icon) and icon.endswith(".png")):
+            raise ValueError('icon はサイトの中の PNG（180×180）です（例: "/apple-touch-icon.png"）。')
         if text["search"] and (not SEARCH.fullmatch(text["search"]) or text["search"].count("{q}") != 1):
             raise ValueError('search はサイトの中のアドレスで、言葉の入る {q} を 1 つ含みます（例: "/search?q={q}"）。')
         try:
@@ -481,6 +486,7 @@ class Portal:
                     )
         common = {
             "bay": bay,
+            "icon": icon,
             "open_label": text["open"],
             "listed": _flag(entry, "listed"),
             "public": _flag(entry, "public"),
@@ -941,7 +947,9 @@ class Portal:
         return status.git_head(site.folder)
 
     def manifest(self, environ) -> dict:
-        """The list as an app on a phone's home screen (Android asks for this; iPhones take apple-touch-icon)."""
+        """The list as an app on a phone's home screen (Android asks for this; iPhones take apple-touch-icon), with the
+        sites in the menu that opens when its icon is held. A browser asks for it without cookies unless the page's link
+        says ``crossorigin="use-credentials"``; without them it would be in the default language."""
         lang = i18n.chosen(environ)
         settings = {**self.settings, **self.page_texts.get(lang, {})}
         name = self._name(environ)
@@ -967,6 +975,19 @@ class Portal:
                 icon("icon-192.png", "192x192", "any"),
                 icon("icon-512.png", "512x512", "any"),
                 icon("icon-maskable.png", "512x512", "maskable"),
+            ],
+            "shortcuts": [
+                {
+                    "name": site.say(lang, "name"),
+                    "description": site.say(lang, "subtitle"),
+                    "url": f"{home[:-1]}{site.mount}/",
+                    "icons": [
+                        {"src": f"{home[:-1]}{site.mount}{path}", "sizes": "180x180", "type": "image/png"}
+                        for path in (site.icon,)
+                        if path
+                    ],
+                }
+                for site in self._shown(self._visitor(environ))
             ],
         }
 
@@ -1319,7 +1340,10 @@ class Portal:
 
 
 def _spread(lines: list[dict]) -> list[dict]:
-    """The newest CHANGES_SHOWN lines, with at most CHANGES_PER_SITE from one site (then the rest, if few sites)."""
+    """The newest CHANGES_SHOWN lines, with at most CHANGES_PER_SITE from one site (then the rest, if few sites). Of
+    one day, as on /changes, what is new comes before what is better and what is mended: the same repair on four sites
+    filled the list with one sentence."""
+    lines = sorted(lines, key=lambda line: (-line["day"].toordinal(), release.KINDS.index(line["kind"])))
     picked, count = [], {}
     for line in lines:
         mount = line["source"].mount

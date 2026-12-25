@@ -3,6 +3,33 @@
     {
       "day": "2026-12-26",
       "kind": "new",
+      "pr": [110],
+      "ja": "ホーム画面に追加した Hangar のアイコンを長押しすると、NewsBridge・CoreLab・VAL Tracker・Y2 Converter を直接開けます（Android。PC の Chrome・Edge ではアイコンの右クリック）。アプリの名前と説明も、選んだ言語になります。",
+      "ko": "홈 화면에 추가한 Hangar 아이콘을 길게 누르면 NewsBridge·CoreLab·VAL Tracker·Y2 Converter를 바로 열 수 있습니다(Android. PC의 Chrome·Edge에서는 아이콘을 마우스 오른쪽 버튼으로 클릭). 앱의 이름과 설명도 고른 언어로 나옵니다.",
+      "en-GB": "Press and hold Hangar's icon on an Android home screen to go straight to NewsBridge, CoreLab, VAL Tracker or Y2 Converter (right-click the icon with Chrome or Edge on a PC). The app's name and description are in the language you chose too.",
+      "zh-TW": "長按加入主畫面的 Hangar 圖示，就能直接開啟 NewsBridge、CoreLab、VAL Tracker、Y2 Converter（Android；PC 的 Chrome、Edge 則在圖示上按右鍵）。App 的名稱與說明也會使用所選的語言。"
+    },
+    {
+      "day": "2026-12-26",
+      "kind": "better",
+      "pr": [110],
+      "ja": "スマホでサイト一覧を下へ送ると、区画のシャッターが見えてきたのに合わせて巻き上がります。最近の変更は、同じ日なら新機能から先に出します。",
+      "ko": "휴대폰에서 사이트 목록을 아래로 내리면 구획의 셔터가 화면에 들어오는 데 맞춰 말려 올라갑니다. 최근 변경은 같은 날이면 새 기능부터 보여 줍니다.",
+      "en-GB": "On a phone, the shutters on the site list roll up as each bay comes into view. Of one day's changes, the list shows what is new first.",
+      "zh-TW": "在手機上往下捲動網站列表時，各區的鐵捲門會隨著進入畫面而捲起。最近的變更中，同一天的會先顯示新功能。"
+    },
+    {
+      "day": "2026-12-26",
+      "kind": "fix",
+      "pr": [110],
+      "ja": "iPhone の「フルページ」など、ページ全体を写すスクリーンショットで、リリースノートと PC アプリのページが白く抜けていたのを直しました。",
+      "ko": "iPhone의 ‘전체 페이지’처럼 페이지 전체를 담는 스크린샷에서 릴리스 노트와 PC 앱 페이지가 비어 있던 문제를 고쳤습니다.",
+      "en-GB": "A screenshot of a whole page, such as an iPhone’s “Full Page”, no longer leaves out most of the release notes and of the PC app's page.",
+      "zh-TW": "用 iPhone 的「整頁」等方式擷取整個頁面時，版本資訊與 PC 應用程式頁面會變成空白的問題已修正。"
+    },
+    {
+      "day": "2026-12-26",
+      "kind": "new",
       "pr": [108],
       "ja": "アカウントを作れるようにしました。メールもパスワードも要らない「合言葉コード」1 つで、保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、どの端末でも同じになります。ログインしなくても、今までどおり使えます。",
       "ko": "계정을 만들 수 있게 했습니다. 이메일도 비밀번호도 필요 없는 '로그인 코드' 하나로, 저장한 기사, CoreLab 진행 상황, VAL Tracker 즐겨찾기 등이 어느 기기에서나 같아집니다. 로그인하지 않아도 지금까지처럼 쓸 수 있습니다.",

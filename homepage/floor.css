@@ -101,6 +101,7 @@
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
+  overflow: clip; /* hidden だけだと区画自身がスクロールの箱になり、下の view() がページの動きを見ない */
   padding: 1.25rem 1.35rem 1.35rem;
   background: var(--face);
   color: var(--ink);
@@ -547,8 +548,8 @@
   }
 }
 
-/* 動き: 区画のシャッターが上へ巻き上がる。広い画面では開いたときに順に、スマホでは区画が見えてきたのに合わせて。
-   名前はスクロールにつれて床へ沈む */
+/* 動き: 区画のシャッターが上へ巻き上がる。広い画面では開いたときに順に、1 列のスマホでは区画が見えてきたのに合わせて
+   （2 列では、送る前の画面に入る区画の名前が隠れたままになる）。名前はスクロールにつれて床へ沈む */
 @media (prefers-reduced-motion: no-preference) {
   .bay::after {
     position: absolute;
@@ -580,11 +581,11 @@
       animation-timeline: scroll();
       animation-range: 0 16rem;
     }
-    @media (max-width: 63.99rem) {
+    @media (max-width: 47.99rem) {
       .bay:nth-child(n + 2)::after {
-        animation: shutter linear both;
+        animation: shutter-up linear both;
         animation-timeline: view();
-        animation-range: entry 10% cover 38%;
+        animation-range: entry 0px entry 15rem;
       }
     }
   }
@@ -592,6 +593,16 @@
 @keyframes shutter {
   from {
     transform: none;
+  }
+}
+/* 始まりは開いた姿: ページ全体のスクリーンショット（iPhone の「フルページ」など）は、まだ見ていない区画を動きの始まりの
+   姿で写す。見え始めた瞬間に、画面に入ってくる上の所だけを閉じる */
+@keyframes shutter-up {
+  from {
+    transform: translateY(-102%);
+  }
+  0.1% {
+    transform: translateY(calc(9rem - 100%));
   }
 }
 @keyframes sink {
