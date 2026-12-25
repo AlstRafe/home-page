@@ -31,6 +31,22 @@ html[data-text-size="xl"] {
   }
 }
 
+/* コントラスト テーマ（Windows のハイコントラスト）では背景と文字の色が端末の色に変わり、色で示した「選んでいるもの」が
+   見分けられない。端末の「選択」の色で示す。forced-color-adjust: none は、文字の後ろに敷かれる板を消すため */
+@media (forced-colors: active) {
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-current]:not([aria-current="false"])),
+  input:checked + :is(span, .row) {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-current]:not([aria-current="false"])) *,
+  input:checked + :is(span, .row) * {
+    background: none !important;
+    color: inherit !important;
+  }
+}
+
 /* ヘッダーの虫眼鏡（各サイトのダークモードのボタンの前） */
 .common-find {
   display: inline-grid;

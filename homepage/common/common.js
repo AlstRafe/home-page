@@ -604,6 +604,20 @@
     true,
   );
 
+  // --- 横に動く列（話題、モードなど） --------------------------------------------------------------------
+  // キーボードで進んだ先が列の端で切れているとき、ブラウザは「見えている」とみなして列を動かさない。全体が見えるまで動かす
+  d.addEventListener("focusin", function (event) {
+    var el = event.target;
+    if (!el.matches || !el.matches(":focus-visible")) return;
+    for (var row = el.parentElement; row && row !== d.body; row = row.parentElement) {
+      if (row.scrollWidth <= row.clientWidth + 1 || !/auto|scroll/.test(getComputedStyle(row).overflowX)) continue;
+      var a = el.getBoundingClientRect();
+      var b = row.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return;
+    }
+  });
+
   // --- 初めての人への案内（3 枚。どこか 1 サイトで 1 度だけ） -----------------------------------------
   function tour(button) {
     if (load("tour-done", false) || (NOT_RECORDED.test(here) && here !== "/") || FAILED) return;

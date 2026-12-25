@@ -6,7 +6,8 @@
 // Each page is opened on a phone and on a computer and read to its end: script errors, answers that fail, pages wider
 // than the screen, words that never show, words over words, words pulled apart, pictures that do not load, pages without
 // the parts every site shares (the search, the text size). "page >> css" presses that link of the page, as a visitor does.
-// Exit code 1 when something is found.
+// Then, with the largest text of the settings, what has to end inside the screen does: a zoomed page has another idea of
+// "vh" in each engine (homepage/common/early.js). Exit code 1 when something is found.
 "use strict";
 
 const fs = require("node:fs");
@@ -67,6 +68,15 @@ const PAGES = [
   "/y2/",
   "/y2/changes",
   "/y2/survey",
+];
+// With the largest text: the search over all sites (opened by its keys) on each site, and what a page fits to the window
+const FITS = [
+  ["/", ".common-palette"],
+  ["/news/", ".common-palette"],
+  ["/infra/#/ref", ".common-palette"],
+  ["/val/", ".common-palette"],
+  ["/y2/", ".common-palette"],
+  ["/infra/#/play/basics-01", "#termInput", "computer"],
 ];
 const LONGEST = 14000; // of a picture, in CSS pixels: Firefox makes none over 32,767 of the screen's own
 const { devices } = playwright;
@@ -187,6 +197,33 @@ async function press(page, link) {
   await page.waitForURL((url) => url.href !== from, { waitUntil: "load", timeout: 60000 });
 }
 
+/** Runs in the page: by how much an element stands outside the screen, in the px of the screen (0: it is inside). */
+function outside(css) {
+  const { left, top, right, bottom } = document.querySelector(css).getBoundingClientRect();
+  return Math.round(Math.max(0, -left, -top, right - innerWidth, bottom - innerHeight));
+}
+
+async function largest(context, screen, say) {
+  await context.addInitScript(() => localStorage.setItem("text-size", "xl"));
+  for (const [path, css, only] of FITS) {
+    if (only && only !== screen) continue;
+    const page = await context.newPage();
+    try {
+      await page.goto(base + path, { waitUntil: "load", timeout: 60000 });
+      await page.waitForTimeout(700);
+      if ((await page.evaluate(() => document.documentElement.dataset.textSize)) !== "xl")
+        say("text not larger", path, "");
+      if (css === ".common-palette") await page.keyboard.press("Control+Shift+K");
+      await page.locator(css).waitFor({ timeout: 15000 });
+      const by = await page.evaluate(outside, css);
+      if (by > 1) say("ends outside the screen", `${path} ${css}`, `${by}px`);
+    } catch (error) {
+      say("could not look", path, String(error.message).split("\n")[0].slice(0, 200));
+    }
+    await page.close();
+  }
+}
+
 async function main() {
   const browser = await playwright[engine].launch(
     process.env.HTTPS_PROXY && base.startsWith("https") ? { proxy: { server: process.env.HTTPS_PROXY } } : {},
@@ -248,6 +285,10 @@ async function main() {
         }
         await page.close();
       }
+      if (!asked.length)
+        await largest(context, screen, (kind, where, text) =>
+          problems.push({ kind, where, text, at: `${lang} ${screen}, largest text` }),
+        );
       await context.close();
     }
   await browser.close();

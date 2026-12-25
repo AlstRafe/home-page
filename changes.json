@@ -2,6 +2,24 @@
   "changes": [
     {
       "day": "2026-12-25",
+      "kind": "better",
+      "pr": [95],
+      "ja": "Windows の「コントラスト テーマ」（ハイコントラスト）を使っているとき、選んでいるタブや切り替えが、端末の「選択」の色で分かるようにしました（全サイト）。",
+      "ko": "Windows의 ‘대비 테마’(고대비)를 사용할 때, 선택한 탭과 전환 버튼을 기기의 ‘선택’ 색으로 알아볼 수 있습니다(모든 사이트).",
+      "en-GB": "With a Windows contrast theme (high contrast), the chosen tab or option now shows in your device’s selection colour, on every site.",
+      "zh-TW": "使用 Windows 的「對比佈景主題」（高對比）時，目前選取的分頁與切換項目會以裝置的「選取」顏色顯示（所有網站）。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
+      "pr": [95],
+      "ja": "キーボードで進んだとき、横に動く列（NewsBridge の話題、VAL Tracker のモードなど）の端で切れていた項目が、全部見える所まで動くようにしました。",
+      "ko": "키보드로 이동할 때 옆으로 움직이는 줄(NewsBridge의 화제, VAL Tracker의 모드 등)의 끝에서 잘려 있던 항목이 전부 보이는 곳까지 움직입니다.",
+      "en-GB": "Moving with the keyboard through a row that slides sideways (NewsBridge’s topics, VAL Tracker’s modes) now brings an item that was cut off at the edge fully into view.",
+      "zh-TW": "用鍵盤移動時，左右滑動的列（NewsBridge 的話題、VAL Tracker 的模式等）邊緣被切掉的項目，現在會移動到完整顯示的位置。"
+    },
+    {
+      "day": "2026-12-25",
       "kind": "fix",
       "pr": [93],
       "ja": "スマホの虫眼鏡で、記事の題名やサイトの名前が途中で切れていたのと、一覧の終わりの行がキーボードや画面の外に隠れていたのを直しました。",
