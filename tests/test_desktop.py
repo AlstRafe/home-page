@@ -107,12 +107,12 @@ class RelayedTests(unittest.TestCase):
         status, headers, body = call(
             self.site,
             "/news/article/3?page=2",
-            HTTP_COOKIE="lang=ko; val_session=owner; newsbridge-topics=x; tz=Asia/Seoul; newsbridge-mute=y; session=n",
+            HTTP_COOKIE="lang=ko; val_session=owner; tz=540; newsbridge-zone=Asia/Seoul; newsbridge-mute=y; session=n",
         )
         self.assertEqual((status, body), (200, "page /news/article/3?page=2"))
         path, cookie, host = self.seen[-1]
-        # NewsBridge's own come along (its sections, muted words and session too), VAL Tracker's session stays in the app
-        self.assertEqual(cookie, "lang=ko; newsbridge-topics=x; tz=Asia/Seoul; newsbridge-mute=y; session=n")
+        # NewsBridge's own come along (its sections, muted words and session too), VAL Tracker's stay in the app
+        self.assertEqual(cookie, "lang=ko; newsbridge-zone=Asia/Seoul; newsbridge-mute=y; session=n")
         self.assertEqual(host, f"127.0.0.1:{self.server.server_port}")
         self.assertNotIn("Strict-Transport-Security", headers)
         self.assertEqual(headers["Set-Cookie"], "newsbridge-topics=a; Path=/")  # for http://127.0.0.1 of the app

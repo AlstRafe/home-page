@@ -7,6 +7,7 @@ import gzip
 import io
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -95,6 +96,36 @@ class LayerTests(unittest.TestCase):
             )
             self.assertNotIn(b"/_common/", got[2])
 
+    def test_a_page_the_service_worker_asks_for_again_has_the_parts(self):
+        opened = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        for accept, parts in ((opened, True), ("text/html", False), ("*/*", False)):
+            with self.subTest(accept):
+                answer = call(common.Layer(site()), "/val/x", raw=True, HTTP_SEC_FETCH_DEST="empty", HTTP_ACCEPT=accept)
+                self.assertEqual(common.MARK in answer[2], parts)
+
+    def test_the_etag_is_that_of_the_page_with_the_parts(self):
+        asked = {}
+
+        def app(environ, start_response):
+            asked.update(environ)
+            start_response("200 OK", [("Content-Type", "text/html"), ("ETag", 'W/"own"'), ("Last-Modified", "x")])
+            return [PAGE.encode()]
+
+        layer = common.Layer(app)
+        _, headers, _ = page(layer)
+        tag = headers["ETag"]
+        self.assertNotIn("own", tag)
+        self.assertNotIn("Last-Modified", headers)
+        # the page a script fetched before, without the parts, is not the one to show
+        self.assertEqual(page(layer, HTTP_IF_NONE_MATCH='W/"own"', HTTP_IF_MODIFIED_SINCE="x")[0], 200)
+        self.assertNotIn("HTTP_IF_NONE_MATCH", asked)
+        self.assertNotIn("HTTP_IF_MODIFIED_SINCE", asked)
+        status, headers, body = page(layer, HTTP_IF_NONE_MATCH=tag)
+        self.assertEqual((status, body, headers["ETag"]), (304, b"", tag))
+        self.assertNotIn("Content-Length", headers)
+        with mock.patch.object(common, "tags", lambda: "<script src=/_common/common.js?v=new></script>"):
+            self.assertEqual(page(layer, HTTP_IF_NONE_MATCH=tag)[0], 200)  # new parts, the same page of the site
+
     def test_a_missing_page_gets_the_parts_and_a_mark(self):
         status, headers, body = page(common.Layer(site(status="404 NOT FOUND")), path="/val/nope")
         text = body.decode()
@@ -123,6 +154,25 @@ class LayerTests(unittest.TestCase):
         current = common.asset("common.js").partition("?")[2]
         _, headers, _ = call(layer, "/_common/common.js?" + current, raw=True)
         self.assertIn("immutable", headers["Cache-Control"])
+
+
+#: The shared service worker, newly installed on a device that has the pages of NewsBridge's own worker too.
+NEW_WORKER = """
+  const names = new Set(["pages", "assets-0", "assets-1", "nb-kept", "nb-pages", "nb-shell"]), on = {};
+  globalThis.caches = { keys: async () => [...names], delete: async (name) => names.delete(name) };
+  globalThis.self = { addEventListener: (name, act) => (on[name] = act), registration: {}, clients: { claim() {} } };
+  require(process.argv[1]);
+  on.activate({ waitUntil: (work) => work.then(() => console.log(JSON.stringify([...names]))) });
+"""
+
+
+class WorkerTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node がない")
+    def test_a_new_worker_leaves_what_a_site_keeps_on_the_device(self):
+        """The caches of an address are one store for all its workers: NewsBridge keeps its saved articles there."""
+        run = ["node", "-e", NEW_WORKER, str(ROOT / "homepage" / "common" / "sw.js")]
+        left = json.loads(subprocess.run(run, capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(left, ["pages", "assets-1", "nb-kept", "nb-pages", "nb-shell"])
 
 
 @unittest.skipUnless(ogcard.ready(), "Pillow か CJK フォントが無い")

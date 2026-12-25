@@ -156,7 +156,9 @@ def log(event: str, **fields) -> None:
     """One JSON line in the journal (stderr), so the VM's errors can be counted and searched by field
     (``journalctl -u homepage -o cat | grep '"event": "error"'``)."""
     line = {"event": event, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **fields}
-    print(json.dumps(line, ensure_ascii=False, default=str), file=sys.stderr, flush=True)
+    # one write, its line end too: print() writes that by itself, and another thread's text could come in between
+    sys.stderr.write(json.dumps(line, ensure_ascii=False, default=str) + "\n")
+    sys.stderr.flush()
 
 
 class Tally:

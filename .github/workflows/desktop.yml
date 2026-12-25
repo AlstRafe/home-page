@@ -167,12 +167,15 @@ jobs:
           $app = Start-Process "$marked\Hangar.exe" -ArgumentList "--close-after", "30" -PassThru
           Start-Sleep -Seconds 20
           $window = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "msedgewebview2.exe" -and $_.ParentProcessId -eq $app.Id }
-          $browsers = @(Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $before -and -not $_.HasExited -and $_.ProcessName })
+          # Edge は Windows が自分で裏に出すこともある（更新のあとなど、--no-startup-window）: 数えるのは、
+          # アドレスを渡されて開いたものと、アプリが始めたもの
+          $seen = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in "msedge.exe", "chrome.exe", "firefox.exe" -and $_.ProcessId -notin $before -and $_.CommandLine -notmatch "--type=" })
+          $browsers = @($seen | Where-Object { $_.ParentProcessId -eq $app.Id -or $_.CommandLine -match "https?://" })
           if (-not $app.WaitForExit(40000)) { Stop-Process -Id $app.Id -Force; "The app was ended by hand (a message box was waiting)." }
-          $browsers | Stop-Process -Force -ErrorAction SilentlyContinue
+          $seen | ForEach-Object { "Browser seen: $($_.CommandLine)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           Get-Content "$env:HANGAR_HOME\desktop.log"
           if (-not $window) { "NO WINDOW: the app did not open its own window."; exit 1 }
-          if ($browsers) { "A BROWSER WAS OPENED: $(($browsers | ForEach-Object ProcessName | Select-Object -Unique) -join ', ')"; exit 1 }
+          if ($browsers) { "A BROWSER WAS OPENED: $(($browsers | ForEach-Object CommandLine) -join ' | ')"; exit 1 }
           $left = @(Get-ChildItem $marked -Recurse -File | Where-Object { Get-Item -LiteralPath $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue }).Count
           if ($left) { "STILL MARKED: $left files"; exit 1 }
           "The app took the mark off its files and opened its own window, and no browser."

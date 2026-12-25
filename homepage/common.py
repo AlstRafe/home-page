@@ -17,6 +17,7 @@ Caddy がどのプロセスへ渡しても同じになる。入れるもの:
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import re
@@ -80,10 +81,14 @@ def widen(policy: str) -> str:
 
 
 def _document(environ) -> bool:
+    """ページとして開かれるものか（スクリプトの fetch には、部品を足さない答えを返す）。"""
     dest = environ.get("HTTP_SEC_FETCH_DEST")
-    if dest is not None:
-        return dest in ("document", "iframe")
-    return "text/html" in environ.get("HTTP_ACCEPT", "")
+    accept = environ.get("HTTP_ACCEPT", "")
+    if dest == "empty":
+        # 共通の Service Worker（common/sw.js）が自分で取り直すページ: どのブラウザも行き先を empty と言うが、Accept は
+        # ページを開いたときのまま（スクリプトの fetch は */* か text/html だけ）
+        return "application/xhtml+xml" in accept
+    return dest in ("document", "iframe") if dest else "text/html" in accept
 
 
 class Layer:
@@ -104,6 +109,10 @@ class Layer:
         wanted = web.packing(environ)
         environ = dict(environ)
         environ.pop("HTTP_ACCEPT_ENCODING", None)  # 中身に足すので、包まずにもらう（あとでここで包む）
+        # 印（ETag）も、足したあとの中身のもの。サイトの印のままだと、部品だけが新しくなったときと、スクリプトが先に
+        # 読んだ（部品の無い）同じページがブラウザに残っているときに、304 で古い方のページが出る
+        had = environ.pop("HTTP_IF_NONE_MATCH", "")
+        environ.pop("HTTP_IF_MODIFIED_SINCE", None)
         seen: dict = {}
 
         def held(status, headers, exc_info=None):
@@ -129,23 +138,32 @@ class Layer:
             if close:
                 close()
         body = self._add(body, environ, code)
-        if wanted and len(body) >= web.GZIP_MIN:
+        tag = ""
+        if code == "200" and any(name.lower() == "etag" for name, _ in headers):
+            tag = hashlib.blake2b(body, digest_size=12).hexdigest()
+        same = bool(tag) and tag in had
+        if wanted and len(body) >= web.GZIP_MIN and not same:
             body = web.pack(body, wanted)
         else:
             wanted = ""
         out = []
         for name, value in headers:
             low = name.lower()
-            if low == "content-length":
+            if low in ("content-length", "etag", "last-modified") or (same and low == "content-type"):
                 continue
             if low == "content-security-policy":
                 value = widen(value)
             out.append((name, value))
+        if tag:
+            out.append(("ETag", f'W/"{tag}"'))
+        if not any(name.lower() == "vary" and "accept-encoding" in value.lower() for name, value in out):
+            out.append(("Vary", "Accept-Encoding"))
+        if same:
+            start_response("304 Not Modified", out)
+            return [b""]
         out.append(("Content-Length", str(len(body))))
         if wanted:
             out.append(("Content-Encoding", wanted))
-        if not any(name.lower() == "vary" and "accept-encoding" in value.lower() for name, value in out):
-            out.append(("Vary", "Accept-Encoding"))
         start_response(seen["status"], out, seen.get("exc"))
         return [body]
 

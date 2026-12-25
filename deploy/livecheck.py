@@ -51,18 +51,26 @@ OWN_PAGES = {
 #: How long --expect waits for the commit (a pull is at most a minute, a restart about one more).
 WAIT_SECONDS = 8 * 60
 WAIT_STEP = 10
+#: How long the sites' own processes may take to follow (NewsBridge 30 s, VAL Tracker 60 s, Y2 Converter 90 s after the
+#: list, then their start).
+RESTART_SECONDS = 4 * 60
 HEADERS = {"Accept": "text/html,*/*", "Accept-Encoding": "gzip", "Accept-Language": "ja", "User-Agent": "livecheck"}
+#: How a page is asked for from the second visit on: by the site's service worker, not by the browser itself.
+AGAIN = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Sec-Fetch-Dest": "empty"}
+#: In every page of every site (homepage/common.py): the search across all sites, the text size.
+PARTS = "/_common/common.js"
 
 
-def fetch(url: str) -> tuple[int, dict, bytes, float]:
-    """(status, headers, body, seconds), tried again after a pause when it fails (the VM may be busy)."""
+def fetch(url: str, more: dict[str, str] | None = None) -> tuple[int, dict, bytes, float]:
+    """(status, headers, body, seconds), tried again after a pause when it fails (the VM may be busy).
+    ``more``: request headers beside or instead of ``HEADERS``."""
     last: Exception | None = None
     host = url.split("://", 1)[-1].split("/", 1)[0]
     down = host in _down
     for attempt in range(1 if down else TRIES):
         start = time.monotonic()
         try:
-            request = urllib.request.Request(url, headers=HEADERS)
+            request = urllib.request.Request(url, headers=HEADERS | (more or {}))
             with urllib.request.urlopen(request, timeout=DOWN_TIMEOUT if down else TIMEOUT) as answer:
                 body, status, headers = answer.read(), answer.status, dict(answer.headers)
         except urllib.error.HTTPError as error:
@@ -198,6 +206,7 @@ def check(base: str) -> list[str]:
     get("/app", "text/html", *OWN_PAGES["/app"])
     _, robots = get("/robots.txt", "text/plain", "User-agent")
     problems += sitemap_problems(base, robots)
+    problems += parts_problems(base)
     # What runs (for --expect), the list as a phone app, and a card's search box (Riot IDs carry a #).
     get("/version.json", "application/json", '"versions"')
     get("/portal.webmanifest", "application/manifest+json", '"icons"')
@@ -212,6 +221,29 @@ def check(base: str) -> list[str]:
         print(f"::warning::/status.json: VM の見張りから見て {mount} が答えていません")
     problems += goes(base + "/search?site=/val&q=Name%23JP1", "/val/search?q=Name%23JP1")
     return problems
+
+
+def lacks_parts(base: str, path: str, more: dict[str, str]) -> bool:
+    try:
+        status, _, body, _ = fetch(base + path, more)
+    except ConnectionError:
+        return False  # check() reports the page itself
+    return status == 200 and PARTS.encode() not in body
+
+
+def parts_problems(base: str, limit: float = RESTART_SECONDS, step: float = WAIT_STEP) -> list[str]:
+    """The sites whose pages come without the parts all sites share, on the first visit or on a later one (NewsBridge
+    lost them on nearly every later visit until 2026-12-25, and no check opened a page twice). The sites' own processes
+    follow a new version one after another, so a page without them is asked again for ``limit`` seconds."""
+    start = time.monotonic()
+    paths = ("/", "/news/", "/infra/", "/val/", "/y2/")
+    left = [(path, visit, more) for path in paths for visit, more in (("最初に", {}), ("2 回目からの", AGAIN))]
+    while left := [one for one in left if lacks_parts(base, one[0], one[2])]:
+        if time.monotonic() - start >= limit:
+            break
+        print(f"待っています: 共通の部品がまだない所 {len(left)}", flush=True)
+        time.sleep(step)
+    return [f"{path}: {visit}開き方で、共通の部品（全サイト検索、文字の大きさ）がありません" for path, visit, _ in left]
 
 
 def sitemap_problems(base: str, robots: str) -> list[str]:
