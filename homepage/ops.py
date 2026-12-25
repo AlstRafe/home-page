@@ -118,6 +118,8 @@ def _process() -> dict:
     if resource is not None:
         now = resource.getrusage(resource.RUSAGE_SELF)
         found.update(cpu_seconds=round(now.ru_utime + now.ru_stime, 1), disk_pages=now.ru_majflt)
+    if PAUSES in gc.callbacks:
+        found["gc_pauses"] = PAUSES.report()
     return found
 
 
@@ -129,6 +131,8 @@ def memory() -> dict:
     """What this process holds, to find what grows (``/_ops?memory=1``; a few seconds of CPU):
     live objects by type, Python's own allocator in use, and the biggest module-level containers
     of the sites' code (caches). RSS far above ``allocated`` means freed memory not returned."""
+    settled = gc.get_freeze_count() > 0  # server.settle: what was loaded at the start is out of the collector's sight
+    gc.unfreeze()
     gc.collect()
     objects = gc.get_objects()
     types = Counter(type(item).__name__ for item in objects)
@@ -154,6 +158,8 @@ def memory() -> dict:
         "lists": _lists(objects),
     }
     del objects
+    if settled:
+        gc.freeze()
     return found
 
 
@@ -281,6 +287,31 @@ class Tally:
 
 #: This process's requests (server.Guard adds each).
 TALLY = Tally()
+
+
+class Pauses:
+    """How long the garbage collector stopped this process (homepage/server.py puts it in gc.callbacks): per
+    generation how often, how long in all, and the longest."""
+
+    def __init__(self) -> None:
+        self._began = 0.0
+        self.rows = [[0, 0.0, 0.0] for _ in gc.get_stats()]
+
+    def __call__(self, phase: str, info: dict) -> None:
+        if phase == "start":
+            self._began = time.perf_counter()
+            return
+        row, took = self.rows[info["generation"]], time.perf_counter() - self._began
+        row[0], row[1], row[2] = row[0] + 1, row[1] + took, max(row[2], took)
+
+    def report(self) -> list[dict]:
+        return [
+            {"times": times, "seconds": round(total, 3), "longest_ms": round(longest * 1000, 1)}
+            for times, total, longest in self.rows
+        ]
+
+
+PAUSES = Pauses()
 
 
 def _thread_ticks() -> dict[int, int]:

@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
-from homepage import HOME, OWNER_KEY, VISITOR_KEY, App, ops, pages, status
+from homepage import HOME, OWNER_KEY, VISITOR_KEY, App, ops, pages, status, web
 
 FOLDER = HOME / "instance"
 KEY = FOLDER / "split.key"
@@ -108,8 +108,8 @@ def write_info(app: App, folder: Path = INFO) -> None:
 
 def read_info(mount: str, folder: Path = INFO) -> dict:
     try:
-        value = json.loads(_info_path(mount, folder).read_text(encoding="utf-8"))
-    except OSError, ValueError:
+        value = json.loads(web.read(_info_path(mount, folder)))  # from the disk only when it changed
+    except ValueError:
         return {}
     return value if isinstance(value, dict) else {}
 

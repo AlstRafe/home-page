@@ -17,14 +17,13 @@ Caddy がどのプロセスへ渡しても同じになる。入れるもの:
 
 from __future__ import annotations
 
-import hashlib
 import html
 import json
 import re
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
-from homepage import find, i18n, ogcard, push, web
+from homepage import find, i18n, ogcard, packed, push, web
 from homepage.phrases import mark
 
 PACKAGE_FILES = Path(__file__).resolve().parent / "common"
@@ -45,6 +44,8 @@ TWITTER_CARD = re.compile(rb'<meta\s+name="twitter:card"\s+content="[^"]*"\s*/?>
 TOP = re.compile(r"^/(?:[a-z0-9-]+/?)?$")
 #: 部品を足す答え: ふつうのページと、見つからない・失敗したページ（文字の大きさと、どこへでも移れる検索がいる）
 PAGE = re.compile(r"200|4\d\d|5\d\d")
+#: 作ったばかりのページ（部品を足して圧縮したもの）を覚えておく量（バイト）
+RECENT_BYTES = 1536 * 1024
 #: CSP に 'self' を足す指示
 WIDEN = ("script-src", "style-src", "connect-src", "img-src", "worker-src", "manifest-src")
 
@@ -92,10 +93,14 @@ def _document(environ) -> bool:
 
 
 class Layer:
-    """WSGI: 共通のファイルを配り、HTML のページに共通の部品を足す（一覧も各サイトも同じ）。"""
+    """WSGI: 共通のファイルを配り、HTML のページに共通の部品を足す（一覧も各サイトも同じ）。
+
+    サイトから受けたページが前と同じ中身なら、足して圧縮したものを使い回す（中身で見分けるので、古いページは出ない）。"""
 
     def __init__(self, app) -> None:
         self.app = app
+        #: サイトから受けた中身と依頼の違い -> (ETag の中身, 送る中身（None: 304 で済み、まだ作っていない）, その圧縮)
+        self._made = packed.Recent(RECENT_BYTES)
 
     def __call__(self, environ, start_response):
         path = environ.get("PATH_INFO", "")
@@ -126,9 +131,9 @@ class Layer:
             first = [next(chunks, b"")]
         headers = seen.get("headers", [])
         kind = next((value for name, value in headers if name.lower() == "content-type"), "")
-        packed = any(name.lower() == "content-encoding" for name, _ in headers)
+        encoded = any(name.lower() == "content-encoding" for name, _ in headers)
         code = seen.get("status", "")[:3]
-        if not PAGE.fullmatch(code) or "text/html" not in kind or packed:
+        if not PAGE.fullmatch(code) or "text/html" not in kind or encoded:
             start_response(seen["status"], headers, seen.get("exc"))
             return _rest(seen.get("written", []) + first, chunks, answer)
         try:
@@ -137,15 +142,20 @@ class Layer:
             close = getattr(answer, "close", None)
             if close:
                 close()
-        body = self._add(body, environ, code)
-        tag = ""
-        if code == "200" and any(name.lower() == "etag" for name, _ in headers):
-            tag = hashlib.blake2b(body, digest_size=12).hexdigest()
-        same = bool(tag) and tag in had
-        if wanted and len(body) >= web.GZIP_MIN and not same:
-            body = web.pack(body, wanted)
-        else:
-            wanted = ""
+        tagged = code == "200" and any(name.lower() == "etag" for name, _ in headers)
+        had = had if tagged else ""
+        parts, card = tags(), ogcard.ready()
+        where = [environ.get(name, "") for name in ("wsgi.url_scheme", "HTTP_HOST", "SCRIPT_NAME", "PATH_INFO")]
+        key = (packed.digest(body), code, wanted, parts, card, *where)
+        tag, made, how = self._made.get(key) or ("", None, "")
+        if made is None and not (tag and tag in had):
+            body = self._add(body, environ, code, parts, card)
+            tag = packed.digest(body)
+            if tag not in had:
+                how = wanted if len(body) >= web.GZIP_MIN else ""
+                made = web.pack(body, how)
+            self._made.put(key, (tag, made, how), len(made or b"") + 500)
+        same = made is None or tag in had
         out = []
         for name, value in headers:
             low = name.lower()
@@ -154,25 +164,24 @@ class Layer:
             if low == "content-security-policy":
                 value = widen(value)
             out.append((name, value))
-        if tag:
+        if tagged:
             out.append(("ETag", f'W/"{tag}"'))
         if not any(name.lower() == "vary" and "accept-encoding" in value.lower() for name, value in out):
             out.append(("Vary", "Accept-Encoding"))
         if same:
             start_response("304 Not Modified", out)
             return [b""]
-        out.append(("Content-Length", str(len(body))))
-        if wanted:
-            out.append(("Content-Encoding", wanted))
+        out.append(("Content-Length", str(len(made))))
+        if how:
+            out.append(("Content-Encoding", how))
         start_response(seen["status"], out, seen.get("exc"))
-        return [body]
+        return [made]
 
-    def _add(self, body: bytes, environ, code: str) -> bytes:
+    def _add(self, body: bytes, environ, code: str, parts: str, card: bool) -> bytes:
         if MARK in body or b"</head>" not in body:  # 2 度足さない（一覧のプロセスがサイトのプロセスから受けたもの）
             return body
-        parts = tags()
         if code == "200":
-            body = self._card(body, environ)
+            body = self._card(body, environ) if card else body
         else:  # common.js へ: 最近見たものに残さず、初めての案内も出さない
             parts = f'<meta name="common-error" content="{code}">' + parts
         return body.replace(b"</head>", parts.encode() + b"</head>", 1)
@@ -183,7 +192,7 @@ class Layer:
         if TOP.match(path) and OG_IMAGE.search(body):
             return body
         found = TITLE.search(body)
-        if not found or not ogcard.ready():
+        if not found:
             return body
         title = html.unescape(found.group(1).decode("utf-8", "replace")).strip()
         if not title:
@@ -209,10 +218,11 @@ class Layer:
 
     def _file(self, environ, start_response, path: str):
         name, kind = FILES[path]
-        current = environ.get("QUERY_STRING", "") == f"v={web.version(PACKAGE_FILES / name)}"
-        body = web.read(PACKAGE_FILES / name)
-        packed = web.packing(environ) if len(body) >= web.GZIP_MIN else ""
-        body = web.pack(body, packed)
+        file = PACKAGE_FILES / name
+        current = environ.get("QUERY_STRING", "") == f"v={web.version(file)}"
+        body = web.read(file)
+        how = web.packing(environ) if len(body) >= web.GZIP_MIN else ""
+        body = packed.small(file, web.stamp(file), lambda: web.read(file), how)
         cache = web.IMMUTABLE if current and path != "/sw.js" else "no-cache"
         headers = [
             ("Content-Type", kind),
@@ -221,8 +231,8 @@ class Layer:
             ("Vary", "Accept-Encoding"),
             ("X-Content-Type-Options", "nosniff"),
         ]
-        if packed:
-            headers.append(("Content-Encoding", packed))
+        if how:
+            headers.append(("Content-Encoding", how))
         if path == "/sw.js":
             headers.append(("Service-Worker-Allowed", "/"))
         start_response("200 OK", headers)

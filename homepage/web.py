@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import time
 from email.utils import formatdate
 from pathlib import Path
 from urllib.parse import quote
@@ -43,6 +44,9 @@ def stamp(path: Path) -> tuple:
 
 
 _files: dict[Path, tuple[tuple, bytes]] = {}
+#: A file that changed this short a time ago is read again the next time, as git does: a second change within one
+#: step of the clock (16 ms on Windows) keeps its time, and the name of a commit is always equally long.
+YOUNG_NS = 1_000_000_000
 
 
 def read(path: Path) -> bytes:
@@ -55,7 +59,8 @@ def read(path: Path) -> bytes:
         body = path.read_bytes()
     except OSError:
         body = b""
-    _files[path] = (now, body)
+    if not now or time.time_ns() - now[0] > YOUNG_NS:
+        _files[path] = (now, body)
     return body
 
 
@@ -141,13 +146,21 @@ def packing(environ) -> str:
     return "gzip" if "gzip" in taken or "*" in taken else ""
 
 
-def pack(body: bytes, how: str, kept: bool = False) -> bytes:
-    """``body`` in the encoding ``packing()`` chose. ``kept``: the result is kept and sent many times (a
-    file, a bundle: made once per change), so the small size is worth its time (zstd 17: a 2 MB bundle in about a second); else fast for one answer."""
+#: How hard ``pack`` tries: "fast" for the first answer with a big file, "page" for one made for this request, "small" for
+#: what is kept and sent many times (homepage/packed.py makes it in the background: CoreLab's 2.8 MB take the VM 4 s).
+LEVELS = {
+    "fast": {"zstd": 3, "gzip": 1},
+    "page": {"zstd": 6, "gzip": 6},
+    "small": {"zstd": 17, "gzip": 9},
+}
+
+
+def pack(body: bytes, how: str, level: str = "page") -> bytes:
+    """``body`` in the encoding ``packing()`` chose (LEVELS)."""
     if how == "zstd":
-        return zstd.compress(body, level=17 if kept else 6)
+        return zstd.compress(body, level=LEVELS[level][how])
     if how == "gzip":
-        return gzip.compress(body, compresslevel=9 if kept else 6, mtime=0)
+        return gzip.compress(body, compresslevel=LEVELS[level][how], mtime=0)
     return body
 
 

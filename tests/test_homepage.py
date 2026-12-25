@@ -13,10 +13,11 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import homepage
-from homepage import find, web
+from homepage import find, packed, web
 from homepage.previews import Previews
 
 H = "localhost"
@@ -750,9 +751,10 @@ name = "Gone"
         self.assertEqual((status, headers["Content-Encoding"]), (200, "gzip"))
         self.assertIn(b'content="http://localhost/infra/og.png"', gzip.decompress(body))
         self.assertNotEqual(call(self.portal, "/infra/", host=PUBLIC)[1]["ETag"], headers["ETag"].replace("-gz", ""))
-        for name in range(homepage.StaticFiles.GZIP_KEPT + 5):  # any *.ts.net name reaches the server
-            call(self.portal, "/infra/", host=f"n{name}.ts.net", HTTP_ACCEPT_ENCODING="gzip")
-        self.assertLessEqual(len(self.portal.sites[1].files._gzipped), homepage.StaticFiles.GZIP_KEPT)
+        with mock.patch.object(packed, "_pages", packed.Recent(4000)):  # any *.ts.net name reaches the server
+            for name in range(40):
+                call(self.portal, "/infra/", host=f"n{name}.ts.net", HTTP_ACCEPT_ENCODING="gzip")
+            self.assertLessEqual(packed._pages.size, 4000)
 
     def test_every_answer_says_what_the_browser_may_not_do(self):
         for path in ("/", "/portal.css", "/og.png", "/infra/", "/infra/js/app.js"):

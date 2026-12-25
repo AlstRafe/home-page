@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urljoin
 
-from homepage import i18n, web
+from homepage import i18n, packed, web
 from homepage.pages import not_found
 from homepage.status import JST
 
@@ -70,8 +70,11 @@ class StaticFiles:
     NEWEST_FILES, NEWEST_SECONDS = 2000, 60.0
     #: Types sent gzipped (the rest are compressed already), from this size up.
     GZIP_TYPES = (".html", ".css", ".js", ".json", ".svg", ".wasm")
-    #: Compressed answers kept at most (any *.ts.net name reaches the server, so their number has a limit).
-    GZIP_KEPT = 512
+    #: Bundles remembered at most.
+    BUNDLES = 512
+    #: How long a page's assets count as unchanged once they were looked at (0: every request looks, so an edit shows at
+    #: once). CoreLab's page names 80 files; the server sets it (homepage/server.py).
+    LOOK_SECONDS = 0.0
     #: A page's own scripts and styles: ``<script src="...">`` and ``<link href="...">`` with a relative address.
     ASSET = re.compile(
         rb"""(<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*)(["'])([^"'?#:<>\s/][^"'?#:<>\s]*)\2""", re.I
@@ -89,10 +92,10 @@ class StaticFiles:
         self.allowed_hosts = allowed_hosts
         self.home_link = home_link
         self._newest: tuple[float, datetime | None] = (0.0, None)
-        #: (path, home) -> (what it was made from, gzipped body): compressed once per change of the file.
-        self._gzipped: dict[tuple[Path, str], tuple[tuple, bytes]] = {}
         #: HTML path -> (stamp, [(asset, its stamp)], page with versions, the versions in one word).
         self._pages: dict[Path, tuple[tuple, list, bytes, str]] = {}
+        #: HTML path -> when its assets were last looked at.
+        self._looked: dict[Path, float] = {}
         #: Address parts of a bundle (``[..., "_bundle", "<version>.js"]`` joined by "/") -> its scripts, in order.
         self._bundles: dict[str, list[Path]] = {}
 
@@ -125,8 +128,8 @@ class StaticFiles:
             web.address(environ) if page is not None and self.SHARE.search(page) else "",
         )
         home = "\n".join(made) if any(made) else ""
-        packed = web.packing(environ) if file.suffix.lower() in self.GZIP_TYPES and stamp[1] >= web.GZIP_MIN else ""
-        tag = '"' + hashlib.sha1(f"{stamp}{home}{versions}".encode()).hexdigest()[:16] + self._tag_end(packed)
+        how = web.packing(environ) if file.suffix.lower() in self.GZIP_TYPES and stamp[1] >= web.GZIP_MIN else ""
+        tag = '"' + hashlib.sha1(f"{stamp}{home}{versions}".encode()).hexdigest()[:16] + self._tag_end(how)
         current = not is_page and environ.get("QUERY_STRING", "") == f"v={web.short(stamp)}"
         headers = [
             ("Content-Type", kind),
@@ -141,9 +144,12 @@ class StaticFiles:
         if tag in environ.get("HTTP_IF_NONE_MATCH", ""):
             start_response("304 Not Modified", headers)
             return [b""]
-        body = self._packed(file, (stamp, versions), home, page, packed) if packed else self._body(file, home, page)
-        if packed:
-            headers.append(("Content-Encoding", packed))
+        if how:  # a page differs by the name it is asked under (any *.ts.net one): only in memory
+            keep = packed.kept if page is not None else packed.small
+            body = keep((file, home), (stamp, versions), lambda: self._body(file, home, page), how)
+            headers.append(("Content-Encoding", how))
+        else:
+            body = self._body(file, home, page)
         start_response("200 OK", [*headers, ("Content-Length", str(len(body)))])
         return [body]
 
@@ -160,8 +166,8 @@ class StaticFiles:
             scripts = self._bundles.get(address)
         if scripts is None:
             return not_found(environ, start_response, environ.get("homepage.site", ""))
-        packed = web.packing(environ)
-        tag = '"' + address.rsplit("/", 1)[-1][:-3] + self._tag_end(packed)
+        how = web.packing(environ)
+        tag = '"' + address.rsplit("/", 1)[-1][:-3] + self._tag_end(how)
         headers = [
             ("Content-Type", self.TYPES[".js"]),
             ("Cache-Control", web.IMMUTABLE),
@@ -173,19 +179,16 @@ class StaticFiles:
         if tag in environ.get("HTTP_IF_NONE_MATCH", ""):
             start_response("304 Not Modified", headers)
             return [b""]
-        stamps = tuple(web.stamp(script) for script in scripts)
-        kept = self._gzipped.get((Path(address), packed))
-        if kept and kept[0] == stamps:
-            body = kept[1]
-        else:
-            try:
-                body = b"".join(script.read_bytes().rstrip(b"\n") + b"\n" for script in scripts)
-            except OSError:
-                return not_found(environ, start_response, environ.get("homepage.site", ""))
-            body = web.pack(body, packed, kept=True)  # once per change of the scripts
-            self._gzipped[(Path(address), packed)] = (stamps, body)
-        if packed:
-            headers.append(("Content-Encoding", packed))
+
+        def joined() -> bytes:
+            return b"".join(script.read_bytes().rstrip(b"\n") + b"\n" for script in scripts)
+
+        try:
+            body = packed.small((self.root, address), tuple(web.stamp(script) for script in scripts), joined, how)
+        except OSError:
+            return not_found(environ, start_response, environ.get("homepage.site", ""))
+        if how:
+            headers.append(("Content-Encoding", how))
         start_response("200 OK", [*headers, ("Content-Length", str(len(body)))])
         return [body]
 
@@ -209,9 +212,13 @@ class StaticFiles:
     def _page(self, file: Path, stamp: tuple) -> tuple[bytes, str]:
         """An HTML page with its own scripts and styles addressed with their versions, and those
         versions in one word (for the page's ETag); made again when the page or one of them changed."""
-        kept = self._pages.get(file)
-        if kept and kept[0] == stamp and all(web.stamp(asset) == was for asset, was in kept[1]):
-            return kept[2], kept[3]
+        kept, now = self._pages.get(file), time.monotonic()
+        if kept and kept[0] == stamp:
+            if self.LOOK_SECONDS and now - self._looked.get(file, -self.LOOK_SECONDS) < self.LOOK_SECONDS:
+                return kept[2], kept[3]
+            if all(web.stamp(asset) == was for asset, was in kept[1]):
+                self._looked[file] = now
+                return kept[2], kept[3]
         assets: list[tuple[Path, tuple]] = []
         folder = list(file.parent.relative_to(self.root).parts)
 
@@ -232,7 +239,7 @@ class StaticFiles:
                 scripts.append(script)
             assets.extend((script, web.stamp(script)) for script in scripts)
             name = web.short(tuple(was for _, was in assets[-len(scripts) :]) + tuple(map(str, scripts))) + ".js"
-            if len(self._bundles) >= self.GZIP_KEPT:
+            if len(self._bundles) >= self.BUNDLES:
                 self._bundles.clear()
             self._bundles["/".join([*folder, "_bundle", name])] = scripts
             return f'<script src="_bundle/{name}" defer></script>\n'.encode()
@@ -259,19 +266,9 @@ class StaticFiles:
         return self._with_home_link(body, back, lang) if back else body
 
     @staticmethod
-    def _tag_end(packed: str) -> str:
+    def _tag_end(how: str) -> str:
         """The ETag's end: each encoding of the same file is a different body."""
-        return {"gzip": '-gz"', "zstd": '-zst"'}.get(packed, '"')
-
-    def _packed(self, file: Path, made_from: tuple, home: str, page: bytes | None, packed: str) -> bytes:
-        kept = self._gzipped.get((file, home + "\n" + packed))
-        if kept and kept[0] == made_from:
-            return kept[1]
-        body = web.pack(self._body(file, home, page), packed, kept=True)
-        if len(self._gzipped) >= self.GZIP_KEPT:  # a page's copies differ by the name it was asked under
-            self._gzipped.clear()
-        self._gzipped[(file, home + "\n" + packed)] = (made_from, body)
-        return body
+        return {"gzip": '-gz"', "zstd": '-zst"'}.get(how, '"')
 
     def _with_home_link(self, body: bytes, home: str, lang: str) -> bytes:
         link = self.HOME_LINK.format(
