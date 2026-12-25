@@ -1,6 +1,7 @@
 // どのサイトのページにも <head> で最初に読まれる小さなスクリプト（homepage/common.py が足す）。最初の描画の前に:
 // - 設定ページ（/settings）で選んだ文字の大きさを <html data-text-size> へ。
 // - Firefox だけ: flex と grid の中の <wbr> で切れた文を 1 つにまとめる。
+// - キーボードで進んだ先を、全部見える所に置く（ブラウザごとの足りないところ）。
 (function () {
   try {
     var size = localStorage.getItem("text-size");
@@ -76,5 +77,46 @@
   addEventListener("resize", function () {
     clearTimeout(wait);
     wait = setTimeout(() => joinAll(new Set(Array.from(document.querySelectorAll("wbr"), (m) => m.parentNode))), 150);
+  });
+})();
+
+// キーボードで進んだ先。ブラウザに任せると困ることが 2 つある
+// 1. 進んだ先が少しでも見えていれば動かさない（横に動く列はどのブラウザも、ページの上下は Firefox）。端や、画面に
+//    残る帯（ヘッダー、下のタブ）で切れたまま読めない
+// 2. 残る帯の中へ進むと、帯の高さを空けよう（各サイトの scroll-padding）として、ページが半画面ずつ動く（Chrome）
+// ブラウザが自分で動かしたあとに、全体が見える所まで動かし、帯の中ならページは元の所へ戻す。画面の半分より高いもの
+// （本文など）と、キーを押したからではなくスクリプトが動かした先には触らない。
+(function () {
+  var byKey = false;
+  var before = 0;
+  function noKey() {
+    byKey = false;
+  }
+  document.addEventListener(
+    "keydown",
+    function (event) {
+      byKey = /^(Tab|Arrow)/.test(event.key);
+      before = window.scrollY;
+    },
+    true,
+  );
+  document.addEventListener("keyup", noKey, true);
+  document.addEventListener("pointerdown", noKey, true);
+  window.addEventListener("blur", noKey);
+  document.addEventListener("focusin", function (event) {
+    var el = event.target;
+    var box = byKey && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    noKey();
+    if (!box || box.height > innerHeight / 2) return;
+    var bar = el;
+    while (bar && !/fixed|sticky/.test(getComputedStyle(bar).position)) bar = bar.parentElement;
+    var stays = bar && box.top >= 0 && box.bottom <= innerHeight;
+    requestAnimationFrame(function () {
+      if (document.activeElement !== el) return;
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (stays) window.scrollTo({ top: before, behavior: "instant" });
+      // 帯の、画面の外へ出ている段（NewsBridge のヘッダーの上の段）は、ページの一番上でだけ見える
+      else if (bar && el.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: "instant" });
+    });
   });
 })();

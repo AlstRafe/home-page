@@ -604,46 +604,6 @@
     true,
   );
 
-  // --- キーボードで進んだ先 -----------------------------------------------------------------------------
-  // ブラウザに任せると困ることが 2 つある
-  // 1. 進んだ先が少しでも見えていれば動かさない（横に動く列はどのブラウザも、ページの上下は Firefox）。端や、画面に
-  //    残る帯（ヘッダー、下のタブ）で切れたまま読めない
-  // 2. 残る帯の中へ進むと、帯の高さを空けよう（各サイトの scroll-padding）として、ページが半画面ずつ動く（Chrome）
-  // ブラウザが自分で動かしたあとに、全体が見える所まで動かし、帯の中ならページは元の所へ戻す。画面の半分より高いもの
-  // （本文など）と、キーを押したからではなくスクリプトが動かした先には触らない
-  var byKey = false;
-  var before = 0;
-  function noKey() {
-    byKey = false;
-  }
-  d.addEventListener(
-    "keydown",
-    function (event) {
-      byKey = /^(Tab|Arrow)/.test(event.key);
-      before = window.scrollY;
-    },
-    true,
-  );
-  d.addEventListener("keyup", noKey, true);
-  d.addEventListener("pointerdown", noKey, true);
-  window.addEventListener("blur", noKey);
-  d.addEventListener("focusin", function (event) {
-    var el = event.target;
-    var box = byKey && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-    noKey();
-    if (!box || box.height > innerHeight / 2) return;
-    var bar = el;
-    while (bar && !/fixed|sticky/.test(getComputedStyle(bar).position)) bar = bar.parentElement;
-    var stays = bar && box.top >= 0 && box.bottom <= innerHeight;
-    requestAnimationFrame(function () {
-      if (d.activeElement !== el) return;
-      el.scrollIntoView({ block: "nearest", inline: "nearest" });
-      if (stays) window.scrollTo({ top: before, behavior: "instant" });
-      // 帯の、画面の外へ出ている段（NewsBridge のヘッダーの上の段）は、ページの一番上でだけ見える
-      else if (bar && el.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: "instant" });
-    });
-  });
-
   // --- 印刷と PDF ---------------------------------------------------------------------------------------
   // 背景の色は紙に出ないので、ダークモードのままだと明るい文字だけが薄い灰色で残る。印刷の間だけライトの色にする
   var printing = false;
