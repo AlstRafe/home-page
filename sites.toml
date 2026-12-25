@@ -61,11 +61,12 @@ moved_to = "haruxera.duckdns.org" # 公開の名前のうちこれ以外（Funne
 # takes_only = true                # サイトの検索が takes の形しか受け取らないとき: ほかの言葉では「このサイトで検索」を出さない
 # called = "メモ帳, ノート"         # 全サイトの検索で、名前と同じに扱うほかの呼び名（間に「, 」。ほかの言語にも）
 # links = [["使い方", "/help"]]     # カードの「よく使うページ」: [["文", "/サイト内のパス"], ...]
+# owner_links = [["設定", "/settings"]] # 持ち主だけが開けるページ: 持ち主のページ（/owner）に並ぶ。形は links と同じ
 # aliases = { "/changes" = "/#/changes" } # ファイルの無いアドレスをサイト内の別のアドレスへ（folder のサイトだけ）
 #
-# [site.en-GB]                     # ほかの言語での name・subtitle・description・open・search_hint・links（ko / en-GB / zh-TW）
+# [site.en-GB]                     # ほかの言語での name・subtitle・description・open・search_hint・links・owner_links（ko / en-GB / zh-TW）
 # description = "One or two sentences for a first-time visitor"
-# links = ["How to use"]           # links は文だけを同じ順に
+# links = ["How to use"]           # links と owner_links は文だけを同じ順に
 #
 # Python の Web アプリ（WSGI）は folder の代わりに python と entry を書く（サーバーの起動時に読み込む）:
 # python = "../MyApp"              # sys.path に足すフォルダ（requirements.txt があれば launcher が入れる）
@@ -85,6 +86,7 @@ search = "/?q={q}"
 search_hint = "記事を検索（日本語も可）"
 called = "ニュース, 新聞, 記事, 時事"
 links = [["今日のまとめ", "/digest"], ["読み比べ一覧", "/stories"], ["媒体くらべ", "/outlets"]]
+owner_links = [["翻訳の設定", "/translation-settings"], ["収集の状態", "/status"], ["単語帳", "/words"]]
 
 [site.ko]
 subtitle = "번역해서 비교해 읽는 뉴스"
@@ -92,6 +94,7 @@ description = "7개 매체의 기사를 1시간마다 모읍니다. 같은 일�
 search_hint = "기사 검색 (한국어도 가능)"
 called = "뉴스, 신문, 기사, 시사"
 links = ["오늘의 요약", "비교 읽기 목록", "매체 비교"]
+owner_links = ["번역 설정", "수집 상태", "단어장"]
 
 [site.en-GB]
 subtitle = "The news, translated and compared"
@@ -99,6 +102,7 @@ description = "Collects articles from seven outlets every hour and puts what eac
 search_hint = "Search articles (any language)"
 called = "news, newspaper, articles, headlines"
 links = ["Today's digest", "All comparisons", "Compare outlets"]
+owner_links = ["Translation settings", "Collection status", "Word list"]
 
 [site.zh-TW]
 subtitle = "翻譯後比較閱讀的新聞"
@@ -106,6 +110,7 @@ description = "每小時收集 7 家媒體的報導。同一件事各家怎麼�
 search_hint = "搜尋文章（可用中文）"
 called = "新聞, 報紙, 報導, 時事"
 links = ["今日摘要", "比較閱讀列表", "媒體比較"]
+owner_links = ["翻譯設定", "收集狀態", "單字簿"]
 
 [[site]]
 mount = "/infra"
@@ -158,6 +163,7 @@ takes = '^[^#]{2,20}#[^#\s]{2,6}$' # Riot ID
 search_hint = "Riot ID（名前#タグ）"
 called = "VALORANT, ヴァロラント, ヴァロ, 戦績, 成績"
 links = [["ランキング", "/leaderboard"], ["エージェント", "/agents"], ["パッチノート", "/news"], ["eスポーツ", "/esports"], ["ツール", "/tools"]]
+owner_links = [["ライブ", "/live"], ["所持品", "/collection"], ["進行状況", "/progress"], ["設定", "/settings"]]
 
 [site.ko]
 subtitle = "VALORANT 전적 트래커"
@@ -165,6 +171,7 @@ description = "Riot ID로 랭크, 경기, 요원별·맵별 성적을 조회합�
 search_hint = "Riot ID (이름#태그)"
 called = "VALORANT, 발로란트, 발로, 전적, 성적"
 links = ["리더보드", "요원", "패치 노트", "e스포츠", "도구"]
+owner_links = ["라이브", "컬렉션", "진행 상황", "설정"]
 
 [site.en-GB]
 subtitle = "VALORANT stats tracker"
@@ -172,6 +179,7 @@ description = "Look up rank, matches and results by agent and map from a Riot ID
 search_hint = "Riot ID (Name#tag)"
 called = "VALORANT, Valo, stats, match history"
 links = ["Leaderboard", "Agents", "Patch notes", "Esports", "Tools"]
+owner_links = ["Live", "Collection", "Progress", "Settings"]
 
 [site.zh-TW]
 subtitle = "VALORANT 戰績查詢"
@@ -179,6 +187,7 @@ description = "用 Riot ID 查詢牌位、對戰，以及各特務與各地圖�
 search_hint = "Riot ID（名稱#標籤）"
 called = "VALORANT, 特戰英豪, 特戰, 戰績"
 links = ["排行榜", "特務", "更新說明", "電競", "工具"]
+owner_links = ["即時", "收藏", "進度", "設定"]
 
 [[site]]
 mount = "/y2"

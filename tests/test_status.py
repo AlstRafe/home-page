@@ -72,6 +72,8 @@ class StatusTests(unittest.TestCase):
         if Path("/proc/meminfo").exists():  # Linux (the VM); Windows has no /proc
             self.assertLessEqual(found["memory"][0], found["memory"][1])
             self.assertGreater(found["process"], 0)
+        if Path("/proc/pressure/cpu").exists():
+            self.assertTrue(0 <= found["waiting"] <= 1, found["waiting"])
         self.assertEqual(
             [status.size(n) for n in (512, 2048, 954 * 1024**2, 1.94 * 1024**3, 60 * 1024**3)],
             ["512 B", "2.0 KB", "954 MB", "1.9 GB", "60 GB"],

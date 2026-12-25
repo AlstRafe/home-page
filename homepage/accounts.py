@@ -291,7 +291,7 @@ class Store:
         self.sweep(now)
         with self.lock:
             con = self.db()
-            if con.execute("SELECT COUNT(*) FROM users").fetchone()[0] >= USERS_MAX:
+            if self.count() >= USERS_MAX:
                 return "full"
             code, user_id = new_code(), secrets.token_hex(5)
             con.execute(
@@ -380,6 +380,10 @@ class Store:
     def user(self, user_id: str):
         with self.lock:
             return self.db().execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+
+    def count(self) -> int:
+        with self.lock:
+            return self.db().execute("SELECT COUNT(*) FROM users").fetchone()[0]
 
     def users(self) -> list[sqlite3.Row]:
         """owner の一覧: 最後に使った順に、端末の数とデータの大きさも。"""

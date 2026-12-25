@@ -183,22 +183,26 @@ class Owner:
 
     def signed_in(self, environ, now: float | None = None) -> bool:
         """Whether this request carries a cookie this server gave (for the password set now)."""
+        return self.since(environ, now) > 0
+
+    def since(self, environ, now: float | None = None) -> int:
+        """When this device signed in (seconds since 1970), 0 when it is not."""
         raw = environ.get("HTTP_COOKIE", "")
         if COOKIE not in raw:
-            return False
+            return 0
         data = self._read()
         if data is None:
-            return False
+            return 0
         issued, _, signature = read_cookie(raw, COOKIE).partition(".")
         when, _, tag = issued.partition("-")
         if not (when.isascii() and when.isdecimal()) or not issued.isascii():
-            return False
+            return 0
         now = time.time() if now is None else now
         if not -60 <= now - int(when) <= SECONDS:
-            return False
+            return 0
         if not hmac.compare_digest(signature.encode(), self._sign(data["key"], issued).encode()):
-            return False
-        return not tag or tag not in self.revoked()
+            return 0
+        return 0 if tag and tag in self.revoked() else int(when)
 
     def revoked(self) -> frozenset[str]:
         """The tags signed out (read again whenever the file changes)."""

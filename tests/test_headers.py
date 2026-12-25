@@ -14,7 +14,7 @@ import headers as audit
 from test_homepage import call
 
 import homepage
-from homepage import server
+from homepage import owner, server
 from homepage.owner import Owner
 
 PUBLIC = "sites.duckdns.org"
@@ -28,13 +28,23 @@ class HeaderAuditTests(unittest.TestCase):
         config = folder / "sites.toml"
         config.write_text('[[site]]\nmount = "/infra"\nname = "CoreLab"\nfolder = "lab"\n', encoding="utf-8")
         portal = homepage.build([], allowed_hosts=lambda host: True, config=config)
-        self.app = server.Public(portal, server.Hosts(["haruxera"], [PUBLIC]).visitor, owner=Owner(folder / "o.json"))
+        self.owner = Owner(folder / "o.json")
+        names = server.Hosts(["haruxera"], [PUBLIC])
+        self.app = server.Public(portal, names.visitor, owner=self.owner, overview=portal.overview)
 
     def test_every_page_passes(self):
         for path in ("/", "/changes", "/status", "/survey", "/app", "/owner", "/nowhere", "/infra/"):
             status, headers, _ = call(self.app, path, host=PUBLIC, HTTP_ACCEPT="text/html")
             self.assertIn(status, (200, 404), path)
             self.assertEqual(audit.problems(headers), [], path)
+
+    def test_the_owners_page_passes(self):
+        owner.write("correct horse battery", self.owner.path)
+        cookie = self.owner.cookie()[1].partition(";")[0]
+        status, headers, page = call(self.app, "/owner", host=PUBLIC, HTTP_ACCEPT="text/html", HTTP_COOKIE=cookie)
+        self.assertEqual((status, audit.problems(headers), headers["Cache-Control"]), (200, [], "no-store"))
+        self.assertIn('<ul class="tiles">', page)
+        self.assertNotRegex(page, r'<[^>]* style="')
 
     def test_the_audit_catches_loose_policies(self):
         good = {
