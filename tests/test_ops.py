@@ -225,6 +225,17 @@ class DiagTests(unittest.TestCase):
         with mock.patch.object(diag, "read", return_value="b2"), mock.patch.object(diag, "run", return_value="x"):
             self.assertEqual(diag.previous_boot(kept)["boot_id"], "b2")
 
+    def test_what_apt_changed_last(self):
+        file = Path(tempfile.mkdtemp()) / "history.log"
+        self.assertEqual(diag.upgrades(file), [])
+        runs = [
+            f"Start-Date: 2026-12-{day}  18:40:02\nUpgrade: libc6:amd64 (1, 2)\nEnd-Date: x" for day in range(10, 20)
+        ]
+        file.write_text("\n" + "\n\n".join(runs) + "\n", encoding="utf-8")
+        found = diag.upgrades(file)
+        self.assertEqual(len(found), 5)
+        self.assertEqual(found[-1], "Start-Date: 2026-12-19  18:40:02 | Upgrade: libc6:amd64 (1, 2) | End-Date: x")
+
     def test_the_journal_is_read_from_the_last_cursor_only(self):
         now = 1_800_000_000.0
         stamp = diag.time.strftime("%Y-%m-%dT%H:%M:%S+00:00", diag.time.gmtime(now - 60))

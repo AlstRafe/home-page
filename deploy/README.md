@@ -111,6 +111,7 @@ VM.Standard.E2.1.Micro は 1/8 OCPU・メモリ 952 MB・ネットワーク越�
 - **トップページはサーバーが毎分自分で開く**（`homepage/warm.py`）: 間が空くと、ページに要るコードとデータがメモリから追い出されていて、一覧が 0.3 秒かかった。起動直後は 4 言語とスクリプト・スタイルも開いておく
 - **ページを描くたびに見るファイルは少なく**: 更新の確認（全ファイルの日時と sites.toml の読み直し）は一覧を描く時間の半分だった。`web.read` は変わったときだけ読む
 - **更新のときにサイトを閉じない**（`homepage/handover.py`）: 再起動は 5〜15 秒の停止と、冷えた最初の 1 回だった。いまは次の版が横で起動し、ページを作っておいてから替わる。メモリが 2 版ぶん要るので、1 度に 1 サイト（`instance/handover.lock`）、`MemoryHigh` と `MemoryMax` もその分を見込む。サイトは、最初のページができるまで待たせられる（`hosting.site` の `ready(seconds)`）。`systemctl restart` は今も閉じる
+- **毎日・毎週の仕事は日本の夜 3〜5 時に**（`tune.sh` の `at_night`、バックアップは `sites-backup.timer`）: VM の時計は UTC で、Ubuntu の「毎日」は 9 時、自動更新は 15〜16 時だった。ライブラリが新しくなると Ubuntu は全サービスを一斉に再起動するので、サイトのサーバーは外し、サーバーが自分で気づいて 1 つずつ替わる（`server.py` の `libraries_replaced`）。何が新しくなったかは `/_ops` の `diag.upgrades`
 - **制限だけの変更は再起動しない**: `setup.sh` の `needs_start`。`MemoryLow` や `CPUWeight` は動いているサービスにそのまま入る
 
 ## うまくいかないとき

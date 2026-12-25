@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import http.client
 import importlib.util
 import io
@@ -166,6 +167,20 @@ entry = "nothing:site"
             self.assertEqual(server.packages_stamp(), "")
             (self.tmp / "requirements").write_text("ab12\n", encoding="utf-8")
             self.assertEqual(server.packages_stamp(), "ab12")
+
+    def test_a_library_ubuntu_replaced_is_taken_up_by_the_servers_themselves(self):
+        # 2026-12-25 15:20: Ubuntu's updates restarted all four of them at once, in the afternoon
+        maps = self.tmp / "maps"
+        ours = "7f1 r-xp 0 08:01 9 /srv/sites/venv/lib/python3.15/x.so\n7f2 r--p 0 08:01 8 /usr/lib/x86_64-linux-gnu/libm.so.6\n"
+        maps.write_text(ours + "7f3 rw-s 0 00:05 7 /dev/zero (deleted)\n7f4 r--s 0 08:01 6 /tmp/lib/x (deleted)\n")
+        self.assertFalse(server.libraries_replaced(maps))
+        self.assertFalse(server.libraries_replaced(self.tmp / "none"))
+        looks = functools.partial(server.libraries_replaced, maps)
+        with mock.patch.object(server, "libraries_replaced", looks):
+            replaced = ours + "7f5 r-xp 0 08:01 5 /usr/lib/x86_64-linux-gnu/libc.so.6 (deleted)\n"
+            said = self.reasons(lambda: maps.write_text(replaced), 2)
+        self.assertIsNone(said[0])  # others may still be coming in
+        self.assertIn("ライブラリ", said[1])
 
     def test_new_code_restarts_the_sites_own_processes_one_after_another(self):
         for only, turn in (("/shop", 3), ("/broken", 5)):
