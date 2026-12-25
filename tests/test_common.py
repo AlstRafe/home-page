@@ -7,6 +7,7 @@ import gzip
 import io
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -153,6 +154,25 @@ class LayerTests(unittest.TestCase):
         current = common.asset("common.js").partition("?")[2]
         _, headers, _ = call(layer, "/_common/common.js?" + current, raw=True)
         self.assertIn("immutable", headers["Cache-Control"])
+
+
+#: The shared service worker, newly installed on a device that has the pages of NewsBridge's own worker too.
+NEW_WORKER = """
+  const names = new Set(["pages", "assets-0", "assets-1", "nb-kept", "nb-pages", "nb-shell"]), on = {};
+  globalThis.caches = { keys: async () => [...names], delete: async (name) => names.delete(name) };
+  globalThis.self = { addEventListener: (name, act) => (on[name] = act), registration: {}, clients: { claim() {} } };
+  require(process.argv[1]);
+  on.activate({ waitUntil: (work) => work.then(() => console.log(JSON.stringify([...names]))) });
+"""
+
+
+class WorkerTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node がない")
+    def test_a_new_worker_leaves_what_a_site_keeps_on_the_device(self):
+        """The caches of an address are one store for all its workers: NewsBridge keeps its saved articles there."""
+        run = ["node", "-e", NEW_WORKER, str(ROOT / "homepage" / "common" / "sw.js")]
+        left = json.loads(subprocess.run(run, capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(left, ["pages", "assets-1", "nb-kept", "nb-pages", "nb-shell"])
 
 
 @unittest.skipUnless(ogcard.ready(), "Pillow か CJK フォントが無い")

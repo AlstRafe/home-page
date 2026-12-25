@@ -100,10 +100,10 @@ PASSED = (
     "HTTP_X_CSRF_TOKEN",
     "HTTP_SEC_FETCH_SITE",
 )
-#: The cookies that go to NewsBridge: the language, the reader's time zone, NewsBridge's own session (its scripts' POSTs
-#: need it) and what the reader chose there (``newsbridge-topics``, ``-sections``, ``-mute``). VAL Tracker's session
-#: (``val_session``) stays here.
-COOKIES = re.compile(rf"{i18n.COOKIE}|tz|session|newsbridge-[a-z-]+")
+#: The cookies that go to NewsBridge: the language, NewsBridge's own session (its scripts' POSTs need it), the reader's
+#: time zone (``newsbridge-zone``) and what the reader chose there (``newsbridge-topics``, ``-sections``, ``-mute``).
+#: VAL Tracker's (``val_session``, ``tz``) stay here.
+COOKIES = re.compile(rf"{i18n.COOKIE}|session|newsbridge-[a-z-]+")
 #: Answer headers that belong to one connection or to the public name, not to the app's window.
 DROPPED = {"connection", "keep-alive", "transfer-encoding", "strict-transport-security", "alt-svc", "set-cookie"}
 OFFLINE = {

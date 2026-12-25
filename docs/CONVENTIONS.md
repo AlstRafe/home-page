@@ -260,6 +260,7 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
 - `/settings`・`/survey`・`/sw.js`・`/_common/*`・`/push/*`・`/_corelab/*`（CoreLab の同期コードと解き方の比較、homepage/corelab.py）は一覧の持ち物（サイトのアドレスにしない）。Service Worker はページを電波がないとき用に取っておく: 個人のデータを返すページは `Cache-Control: no-store` か `private` で返す
 - 共有カード: トップ以外のページは `<title>` から描いた og:image（[`homepage/ogcard.py`](../homepage/ogcard.py)）に置き換わる。題名は「ページ名 · サイト名」「ページ名 | サイト名」の形にすると、サイト名が左上に分かれて入る。地の色と印はサイトの顔（`ogcard.FACES`、最初の道 `/news`・`/infra`・`/val`・`/y2`・`/survey` で決まる）
 - 電波がないときのページ（`sw.js` の `offlinePage`）、サーバーが止まっているときのページ（`deploy/fallback`・`deploy/mirror`）、PC アプリの設定（`homepage/shell/settings.css`）の色も Hangar の表と同じ。表の色を変えたら 5 か所ともそろえる
+- クッキー、localStorage、キャッシュ（Service Worker の `caches`）の置き場は、全サイトで 1 つ（同じオリジン）。共通のもの（`lang`、`theme`、`text-size`、`survey`、`recent`）のほかは、サイトの名前を前に付ける（`newsbridge-zone`、`corelab.sync`、`y2.choice`、`nb-kept`）。消すときも自分の名前のものだけにする（2026-12-25: `tz` を NewsBridge と VAL が別の形で書き合っていた。共通の Service Worker は、更新のたびに NewsBridge の保存した記事を消していた）
 
 ### 設問診断（2026-12-24）
 

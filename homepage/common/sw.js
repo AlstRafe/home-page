@@ -26,7 +26,8 @@ self.addEventListener("activate", function (event) {
         return Promise.all(
           names
             .filter(function (name) {
-              return name !== PAGES && name !== ASSETS;
+              // 自分の古いものだけ: 置き場は全サイトで 1 つで、NewsBridge の保存した記事（nb-…）も入っている
+              return /^assets-/.test(name) && name !== ASSETS;
             })
             .map(function (name) {
               return caches.delete(name);
