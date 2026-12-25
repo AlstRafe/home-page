@@ -416,6 +416,11 @@ sync_changes() {
   if [ "$(cat "$STATE/tune" 2>/dev/null)" != "$(sha256sum "$ROOT/Home Page/deploy/tune.sh" | cut -d' ' -f1)" ]; then
     bash "$ROOT/Home Page/deploy/tune.sh" && sha256sum "$ROOT/Home Page/deploy/tune.sh" | cut -d' ' -f1 > "$STATE/tune"
   fi
+  if [ "$(cat "$STATE/bench" 2>/dev/null)" != "$(sha256sum "$ROOT/Home Page/deploy/vmbench.py" | cut -d' ' -f1)" ]; then
+    # once per change of it, in the background (40 s): what the VM's CPU and disk really give (/_ops: diag.bench)
+    systemd-run --quiet --collect --unit=sites-bench "$PYTHONS/python3" "$ROOT/Home Page/deploy/vmbench.py" &&
+      sha256sum "$ROOT/Home Page/deploy/vmbench.py" | cut -d' ' -f1 > "$STATE/bench"
+  fi
   if [ "$(cat "$STATE/keepalive" 2>/dev/null)" != "$(keepalive_stamp)" ]; then
     systemctl try-restart sites-keepalive.service  # runs the new keepalive.py; the server is left alone
     keepalive_stamp > "$STATE/keepalive"
