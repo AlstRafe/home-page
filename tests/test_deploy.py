@@ -260,6 +260,17 @@ class LivecheckTest(unittest.TestCase):
             self.assertEqual(livecheck.parts_problems("https://x", limit=60, step=0), [])
         self.assertEqual((asked.count("https://x/val/"), asked.count("https://x/news/")), (6, 2))
 
+    def test_the_page_for_a_site_that_is_down_is_looked_at(self):
+        page = livecheck.DOWN_PAGE.encode()
+        # Caddy gets its new settings a moment after the servers
+        answers = [(502, {}, b"", 0.1), (503, {}, b"", 0.1), (503, {}, page, 0.1)]
+        with mock.patch.object(livecheck, "fetch", side_effect=answers):
+            self.assertEqual(livecheck.down_page_problems("https://x", limit=60, step=0), [])
+        with mock.patch.object(livecheck, "fetch", side_effect=answers[1:2]):
+            problems = livecheck.down_page_problems("https://x", limit=0)
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("/_down: "), problems)
+
     def test_the_portals_pages_have_what_it_looks_for(self):
         config = Path(tempfile.mkdtemp()) / "sites.toml"
         self.addCleanup(shutil.rmtree, config.parent, ignore_errors=True)
@@ -334,6 +345,21 @@ class UnitsTest(unittest.TestCase):
         times["sites-backup"] = backup.removesuffix(" Asia/Tokyo")
         for name, when in times.items():
             self.assertRegex(when, r"^(Mon )?\*-\*-\* 0[34]:\d\d$", name)
+
+    def test_caddy_can_read_what_it_serves_itself(self):
+        # /srv/sites is closed to its account: it has only what a mount shows it (until 2026-12-25 it had nothing)
+        setup = (ROOT / "deploy" / "setup.sh").read_text("utf-8")
+        shown = {}
+        for file in self.UNITS.glob("*.mount"):
+            what, where, options = (self.values(file.read_text("utf-8"), n)[0] for n in ("What", "Where", "Options"))
+            shown[where] = what
+            self.assertEqual(file.stem, where.strip("/").replace("/", "-"), "systemd wants the unit named after it")
+            self.assertEqual(options, "bind,ro")
+            self.assertIn(file.name, setup)
+        caddy = (ROOT / "deploy" / "Caddyfile").read_text("utf-8")
+        self.assertEqual(set(re.findall(r"^\s*root \* (.+)$", caddy, re.M)), set(shown))
+        page = shown["/run/sites/fallback"].removeprefix("/srv/sites/Home Page/") + "/index.html"
+        self.assertIn(livecheck.DOWN_PAGE, (ROOT / page).read_text("utf-8"))
 
     @unittest.skipIf(sys.platform == "win32", "bash")
     def test_only_what_a_service_starts_with_restarts_it(self):

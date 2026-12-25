@@ -148,6 +148,15 @@ class SplitTest(unittest.TestCase):
         split.write_info(App("/val", "/val", echo, "VAL", "stats"), self.folder / "info")
         self.assertNotEqual(split.listing_stamp(["/val"], self.folder / "info"), before)
 
+    def test_the_sites_process_knows_its_picture_on_the_list(self):
+        site = App("/val", "/val", echo, "VAL", preview=lambda lang: {"image": f"/art/{lang}.webp", "items": []})
+        child = split.FromMain(echo, echo, [site], self.secret)
+        self.assertEqual(child.preview("ko")["image"], "/art/ko.webp")
+        self.assertEqual(list(child.shown.values()), ["/val/art/ko.webp"])
+        site.preview = lambda lang: {}
+        child.preview("ko")
+        self.assertEqual(len(child.shown), 1)  # the list keeps the last one too
+
     def test_the_sites_process_measures_itself_for_ops(self):
         answer = json.loads(self.remote.ops("profile=1&memory=1"))
         self.assertIn("pid", answer["server"])

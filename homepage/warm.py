@@ -3,7 +3,8 @@
 Right after its start it opens them in every language, with their scripts and styles in both encodings, so that the
 first visitor does not pay for imports, templates, caches and compression. After that it opens the tops again every
 minute: a small site's last visitor was hours ago, and what a page needs was put away to the disk meanwhile (on the VM
-the list then took 0.3 s instead of 0.02, 2026-12-25).
+the list then took 0.3 s instead of 0.02, 2026-12-25). The pictures on them are opened with them, which leaves them in
+memory (homepage/pictures.py): from the disk, a page's twenty took longer than the page.
 
 It calls the app itself, not over the network: no request is counted, and no listener is needed. So a new version does
 all of the first round before it takes over from the one that runs (homepage/handover.py).
@@ -18,7 +19,7 @@ import re
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from urllib.parse import urljoin
 
 from homepage import OWNER_KEY, VISITOR_KEY, i18n, web
@@ -33,16 +34,32 @@ ENCODINGS = ("gzip, deflate, br, zstd", "gzip, deflate, br")
 #: What a page loads under an address that names its content: kept by browsers for a year, compressed once here.
 ASSET = re.compile(rb'(?:src|href)="([^"\s]+(?:\?v=[^"\s]+|/_bundle/[^"\s]+|(?<=_bundle/)[^"\s]+))"')
 TEXT = (".css", ".js", ".svg", ".json")
+PICTURE = re.compile(rb'<img\b[^>]*?\ssrc="(/[^"\s]+)"')
+#: How many pictures one round opens, and how long it takes over them, at most: one that its site has yet to make (it
+#: usually has it: News Site's collector, VAL Tracker's media) costs up to a second.
+PICTURES, PICTURE_SECONDS = 80, 10.0
 
 
 class Warmer:
     """``app``: what Public hands its requests to (homepage/server.py), ``host``: the name visitors use ("" for none),
-    ``tops``: the pages kept ready, ``others``: opened at the start only, ``own(path)``: whether this process answers it.
+    ``tops``: the pages kept ready, ``others``: opened at the start only, ``own(path)``: whether this process answers it,
+    ``shown()``: the addresses of this process's pictures on another one's pages (a site's on the list).
     Only the list is opened as the owner too: a site may ask others for something when the owner comes (VAL Tracker)."""
 
-    def __init__(self, app, host: str, tops: list[str], others=(), own: Callable[[str], bool] = lambda path: True):
+    def __init__(
+        self,
+        app,
+        host: str,
+        tops: list[str],
+        others=(),
+        own: Callable[[str], bool] = lambda path: True,
+        shown: Callable[[], Iterable[str]] = lambda: (),
+    ):
         self.app, self.host, self.tops, self.others, self.own = app, host, list(tops), list(others), own
+        self.shown = shown
         self._assets: set[str] = set()
+        #: The pictures on the pages of this round, in their order.
+        self._pictures: dict[str, None] = {}
         #: Pages that raised or answered 5xx, and what they said first.
         self._failed: dict[str, str] = {}
 
@@ -112,6 +129,20 @@ class Warmer:
                 for encoding in ENCODINGS if text else ENCODINGS[:1]:
                     self.open(address, encoding=encoding)
         self._assets |= named
+        self._pictures |= dict.fromkeys(html.unescape(name.decode("latin-1")) for name in PICTURE.findall(body))
+
+    def pictures(self) -> None:
+        """Opens the pictures of this round's pages, with a rest after each as after a page."""
+        until = time.monotonic() + PICTURE_SECONDS
+        for address in [a for a in {**self._pictures, **dict.fromkeys(self.shown())} if self.own(a)][:PICTURES]:
+            began = time.monotonic()
+            if began >= until:
+                return
+            try:
+                self.open(address)
+            except Exception:  # a visitor's browser shows the page without it
+                pass
+            time.sleep(min(time.monotonic() - began, 1.0))
 
     def first(self) -> list[str]:
         """Everything once, in every language; the pages that failed."""
@@ -125,7 +156,8 @@ class Warmer:
         return list(self._failed)
 
     def again(self, everything: bool = False) -> None:
-        """The tops once more."""
+        """The tops once more, and their pictures."""
+        self._pictures = {}
         for path in self.tops:
             for encoding in ENCODINGS:
                 self.page(path, encoding=encoding)
@@ -133,6 +165,7 @@ class Warmer:
                     self.page(path, encoding=encoding, owner=True)
             for lang in i18n.LANGS if everything else ():
                 self.page(path, lang)
+        self.pictures()
 
     def start(
         self, ready: Callable[[], None] | None = None, first: bool = True, delay: float = DELAY, every: float = EVERY

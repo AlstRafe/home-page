@@ -70,6 +70,7 @@ from homepage import (
 )
 from homepage import owner as owner_history
 from homepage.owner import Owner, without_cookie
+from homepage.pictures import Pictures
 from homepage.previews import Previews
 
 RESTART_EXIT_CODE = 75
@@ -827,13 +828,15 @@ def main(argv: list[str] | None = None) -> int:
         gc.callbacks.append(ops.PAUSES)
         packed.folder = config.parent / "instance" / "packed"
         portal.front_seconds = FRONT_SECONDS
+        portal.pictures = Pictures()
         StaticFiles.LOOK_SECONDS = 2.0
         away = tuple(site.mount + "/" for site in portal.sites if hasattr(site.app, "ops"))  # in their own process
         tops = [] if only else ["/"]
         tops += [f"{site.mount}/" for site in portal.sites if not f"{site.mount}/".startswith(away)]
         others = [] if only else ["/changes", "/status"]
         host = settings.moved_to or next(iter(settings.public), "")
-        warmer = warm.Warmer(layered, host, tops, others, lambda path: not path.startswith(away))
+        shown = from_main.shown.values if from_main is not None else tuple
+        warmer = warm.Warmer(layered, host, tops, others, lambda path: not path.startswith(away), shown)
         if taken:  # what the first visitors would wait for, while the version before this one still answers
             broken = [path for path in warmer.first() if path in tops]
             if broken:
