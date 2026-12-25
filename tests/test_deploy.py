@@ -333,11 +333,15 @@ class UnitsTest(unittest.TestCase):
         unit = (self.UNITS / "homepage-news.service").read_text("utf-8")
         for name, text in {
             "same": unit,
-            "limits": unit.replace("MemoryHigh=250M", "MemoryHigh=240M\nCPUQuota=90%").replace("# ", "# x "),
+            "limits": unit.replace("MemoryHigh=360M", "MemoryHigh=240M\nCPUQuota=90%").replace("# ", "# x "),
+            "handover": unit.replace("NotifyAccess=main\n", ""),
             "port": unit.replace("HOME_PORT=5001", "HOME_PORT=5009"),
         }.items():
             (folder / name).write_text(text, encoding="utf-8", newline="\n")
-        script = function + "for name in same limits port missing; do needs_start same $name && echo $name; done; true"
+        script = (
+            function
+            + "for name in same limits handover port missing; do needs_start same $name && echo $name; done; true"
+        )
         done = subprocess.run(["bash", "-c", script], cwd=folder, capture_output=True, text=True, check=True)
         self.assertEqual(done.stdout.split(), ["port", "missing"], done.stderr)
 

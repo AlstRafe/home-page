@@ -12,6 +12,7 @@ sites.toml            サーバー設定（[server]）と、一覧に並べる�
 launcher.py           起動役: 仮想環境の準備、ログオン時の自動起動、サーバーの見張りと再起動
 start.bat             launcher.py をダブルクリックで動かす
 homepage/server.py    サーバー本体（waitress）: 待ち受け、ホスト名の確認、テスト公開の https/noindex、自動再起動
+homepage/handover.py  VM での版の交代: 次の版を横で起動し、準備ができてから替わる（サイトを閉じない）
 homepage/__init__.py  ポータル（WSGI）: 振り分け、sites.toml、一覧ページ、区画の検索（/search?site=…）、/version.json、/portal.webmanifest
 homepage/find.py      全サイトの検索（/search?q=…、Ctrl+K の中身 /_common/find.json、404 の欄）
 homepage/static.py    フォルダのサイトの配信（ETag・gzip・?v= の版・戻るリンク・og:image の補完）
@@ -63,6 +64,9 @@ GitHub に push すると Actions（`.github/workflows/ci.yml`）がテスト（
 - sites.toml の `[server]` か Python サイトの指定（mount・python・entry）が変わった
 - Python サイトの版が変わった（News Site は配備で `VERSION` が書き換わる）。requirements.txt が変わっていればパッケージも入れ直す
 - 起動後に Tailscale や LAN のアドレスが使えるようになった
+- VM で、新しいパッケージが入った（`deploy/setup.sh` が書く `state/requirements`）
+
+VM ではサイトを閉じずに替わる（`homepage/handover.py`）。動いている版が次の版を横に起動して待ち受けを渡し、よく開くページの準備が終わるまで自分が答え続ける。できたら交代して、処理中の要求を返してから終わる。起動できない版、最初のページが開けない版、4 分たっても準備の終わらない版には替わらない（今の版のまま動き、10 分後か次の push でもう一度試す。理由は journal）。PC では launcher.py が起動し直す（終了コード 75）。
 
 ## サイトの足し方
 

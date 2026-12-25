@@ -344,16 +344,15 @@ install_python_packages() {
     fill_venv "$VENV" || return 1
     requirements_stamp > "$STATE/requirements"
     "$VENV/bin/python" --version
-    LOAD_AGAIN=1
   fi
 }
 
-# The server loads the Python sites and their packages once, at its start (a site's new commit restarts it by
-# itself, possibly before its new packages are in): after a new repository or new packages, start it again.
+# The servers load the Python sites once, at their start. They see new code and new packages ($STATE/requirements)
+# themselves and take turns with their next version (homepage/handover.py); a new repository starts them all again.
 reload_server() {
   if [ -n "$LOAD_AGAIN" ] && systemctl is-active --quiet homepage.service; then
     systemctl restart "${SITE_UNITS[@]}"
-    echo "サーバーを再起動しました（新しいリポジトリかパッケージを読み込むため）"
+    echo "サーバーを再起動しました（新しいリポジトリを読み込むため）"
   fi
   LOAD_AGAIN=""
 }
@@ -375,9 +374,10 @@ units_stamp() {
 }
 
 # Whether a unit file differs from the installed one in anything its service has to start again for: not in the
-# comments, nor in the limits systemd puts on a running service when it reads the file again (daemon-reload).
+# comments, nor in the limits systemd puts on a running service when it reads the file again (daemon-reload), nor in
+# NotifyAccess (it came with server code that starts the service again, one server after another).
 needs_start() {
-  local limits='^([#;]|$|(CPUWeight|CPUQuota|IOWeight|Memory(Low|High|Max|SwapMax))=)'
+  local limits='^([#;]|$|(CPUWeight|CPUQuota|IOWeight|Memory(Low|High|Max|SwapMax)|NotifyAccess)=)'
   [ -f "$2" ] || return 0
   ! cmp -s <(grep -vE "$limits" "$1") <(grep -vE "$limits" "$2")
 }

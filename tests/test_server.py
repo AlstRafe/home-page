@@ -45,6 +45,7 @@ class ServerTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         (self.tmp / "Shop" / "shopsite").mkdir(parents=True)
         (self.tmp / "Shop" / "shopsite" / "__init__.py").write_text(FACTORY, encoding="utf-8")
+        self.code, self.packages = ["a"], ""
         self.config = self.tmp / "sites.toml"
         self.config.write_text(
             """title = "x"
@@ -110,7 +111,9 @@ entry = "nothing:site"
         """What a started server says about restarting, one round after another (``change()`` runs first)."""
         said = []
 
-        def serve(app, hosts, port, supervised, reason):
+        def serve(app, hosts, port, supervised, reason, taken, started):
+            self.assertEqual(taken, [])
+            started()
             change()
             said.extend(reason(number) for number in range(1, rounds + 1))
             return 0
@@ -119,6 +122,7 @@ entry = "nothing:site"
             mock.patch.object(server, "serve", serve),
             mock.patch.object(server.push, "watch"),
             mock.patch.object(server, "code_stamp", lambda: tuple(self.code)),
+            mock.patch.object(server, "packages_stamp", lambda: self.packages),
         ):
             self.assertEqual(server.main(["--config", str(self.config)]), 0)
         return said
@@ -148,6 +152,20 @@ entry = "nothing:site"
         self.assertEqual(self.reasons(lambda: self.code.append("b"), 3)[0], None)  # still being written
         self.code = ["a"]
         self.assertIn("Home Page", self.reasons(lambda: self.code.append("b"), 2)[1])
+
+    def test_new_packages_restart_the_servers_like_new_code(self):
+        def install(name: str):
+            return lambda: setattr(self, "packages", name)
+
+        self.packages = "old"
+        self.assertEqual(self.reasons(install("new"), 3)[0], None)
+        self.packages = "old"
+        self.assertIn("パッケージ", self.reasons(install("new"), 2)[1])
+        self.assertEqual(self.reasons(install(""), 3), [None] * 3)  # being installed: nobody says which these are
+        with mock.patch.object(server, "PACKAGES", self.tmp / "requirements"):
+            self.assertEqual(server.packages_stamp(), "")
+            (self.tmp / "requirements").write_text("ab12\n", encoding="utf-8")
+            self.assertEqual(server.packages_stamp(), "ab12")
 
     def test_new_code_restarts_the_sites_own_processes_one_after_another(self):
         for only, turn in (("/shop", 3), ("/broken", 5)):
