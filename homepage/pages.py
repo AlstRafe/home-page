@@ -1,12 +1,11 @@
-"""The portal's own small pages (404, the owner's login) and what every page of it carries:
-the light/dark script and button."""
+"""The portal's own small pages (404, 500) and what every page of it carries: the frame, the light/dark script and
+button."""
 
 from __future__ import annotations
 
 import base64
 import hashlib
 import html
-import time
 
 from homepage import i18n, packed, web
 from homepage.phrases import mark
@@ -34,12 +33,6 @@ THEME_SCRIPT = (
     'addEventListener("storage",function(e){if(e.key==="theme"||e.key===null)set(get())})})();'
 )
 THEME_HASH = "'sha256-" + base64.b64encode(hashlib.sha256(THEME_SCRIPT.encode()).digest()).decode() + "'"
-#: What the login page says after a try (homepage.owner.Owner.login), and its status.
-SIGN_IN_PROBLEMS = {
-    "wrong": ("401 Unauthorized", "パスワードが違います。"),
-    "busy": ("429 Too Many Requests", "試した回数が多すぎます。少し待ってからもう一度どうぞ。"),
-    "off": ("403 Forbidden", "ログインはまだ設定されていません。"),
-}
 
 
 def headers(
@@ -175,152 +168,10 @@ def shell(
 
 
 def small_page(lang: str, home: str, title: str, main: str, brand: str = "") -> bytes:
-    """A page of the portal besides the index (404, 500, the owner's login): the common frame, not indexed."""
-    return shell(
-        lang, home, title, main, brand=brand, body="missing", head='<meta name="robots" content="noindex">'
-    ).encode()
-
-
-#: 操作履歴 (homepage.owner.record) の言葉.
-HISTORY_WORDS = {
-    "login": "ログイン",
-    "wrong": "パスワード違い",
-    "busy": "試行が多すぎて拒否",
-    "logout": "ログアウト",
-    "ops-token": "保守用の合言葉を作成",
-    "heartbeat": "死活通知の URL を保存",
-    "heartbeat-off": "死活通知をオフ",
-}
-
-
-def heartbeat_form(lang: str, heartbeat: dict | None) -> str:
-    """死活通知: healthchecks.io などの ping URL。VM が 5 分ごとに送り、途絶えるとそのサービスがメールする。"""
-    if heartbeat is None:
-        return ""
-    e = html.escape
-    now = (
-        e(
-            i18n.text(
-                lang, "送信先: {host}（最後の結果: {last}）", host=heartbeat["host"], last=heartbeat["last"] or "-"
-            )
-        )
-        if heartbeat["host"]
-        else e(i18n.text(lang, "まだ設定されていません。"))
-    )
-    return (
-        f'<h2>{e(i18n.text(lang, "死活通知"))}</h2><p class="lead">'
-        + mark(
-            i18n.text(
-                lang,
-                "VM が 5 分ごとにこの URL へ合図を送ります。合図が途絶えるか問題があると、"
-                "そのサービス（healthchecks.io など）からメールが届きます。空にして保存するとオフ。",
-            ),
-            lang,
-        )
-        + f'</p><p>{now}</p><form method="post" action="/owner" class="signin">'
-        '<input type="hidden" name="do" value="heartbeat">'
-        f'<label for="hb">{e(i18n.text(lang, "ping URL（https://）"))}</label>'
-        '<input id="hb" name="url" type="url" inputmode="url" placeholder="https://hc-ping.com/…" autocomplete="off">'
-        f'<button class="back" type="submit">{e(i18n.text(lang, "保存"))}</button></form>'
-    )
-
-
-def history_table(lang: str, history) -> str:
-    """/owner の操作履歴: いつ（日本時間）・何を・どこから・どの端末で。"""
-    if not history:
-        return ""
-    e = html.escape
-    rows = "".join(
-        f"<tr><td>{e(time.strftime('%m/%d %H:%M', time.gmtime(item['at'] + 9 * 3600)))}</td>"
-        f"<td>{e(i18n.text(lang, HISTORY_WORDS.get(item['do'], item['do'])))}</td>"
-        f"<td><code>{e(item['from'])}</code></td><td>{e(item['device'])}</td></tr>"
-        for item in history
-    )
-    return (
-        f'<h2>{e(i18n.text(lang, "操作履歴"))}</h2><table class="history"><thead><tr>'
-        f"<th>{e(i18n.text(lang, '日時（日本時間）'))}</th><th>{e(i18n.text(lang, '操作'))}</th>"
-        f"<th>{e(i18n.text(lang, '接続元'))}</th><th>{e(i18n.text(lang, '端末'))}</th></tr></thead>"
-        f"<tbody>{rows}</tbody></table>"
-    )
-
-
-def owner_page(
-    environ, start_response, state: str, problem: str = "", extra=(), token: str = "", history=(), heartbeat=None
-):
-    """持ち主のログイン (/owner under a public name, answered by homepage.server.Public): state
-    "form" (the password), "in" (this device is the owner's: sign out) or "off" (no password set);
-    problem: a SIGN_IN_PROBLEMS key, after a try. token: a maintenance token just made (homepage/ops.py),
-    shown this once. history: the newest operations (homepage.owner.history), shown when signed in."""
-    lang = i18n.chosen(environ)
-
-    def say(ja: str) -> str:
-        return html.escape(i18n.text(lang, ja))
-
-    status, message = SIGN_IN_PROBLEMS.get(problem, ("200 OK", ""))
-    if state == "off":
-        message = SIGN_IN_PROBLEMS["off"][1]
-    alert = f'<p class="problem" role="alert">{say(message)}</p>' if message else ""
-    if state == "in":
-        lead = mark(
-            i18n.text(lang, "この端末は持ち主としてログインしています。公開中のページでも、すべての機能が使えます。"),
-            lang,
-        )
-        form = (
-            '<form method="post" action="/owner"><input type="hidden" name="do" value="logout">'
-            f'<button class="open" type="submit">{say("ログアウト")}</button></form>'
-        )
-        if token:
-            host = html.escape(environ.get("HTTP_HOST", ""))
-            form += (
-                f'<h2>{say("保守用の合言葉")}</h2><p class="lead">'
-                + mark(
-                    i18n.text(
-                        lang,
-                        "クラウド環境の Network secrets に保存してください。この画面を閉じると二度と表示されません。",
-                    ),
-                    lang,
-                )
-                + f'</p><dl class="token"><dt>Host</dt><dd><code>{host}</code></dd><dt>Header</dt><dd><code>Authorization</code></dd>'
-                f"<dt>Value</dt><dd><code>Bearer {html.escape(token)}</code></dd></dl>"
-            )
-        else:
-            form += (
-                '<form method="post" action="/owner"><input type="hidden" name="do" value="ops-token">'
-                f'<button class="back" type="submit">{say("保守用の合言葉を作る")}</button></form>'
-            )
-    elif state == "form":
-        lead = mark(
-            i18n.text(
-                lang, "このサイトの持ち主だけが使うページです。ログインすると、この端末ではすべての機能が使えます。"
-            ),
-            lang,
-        )
-        form = (
-            '<form method="post" action="/owner" class="signin">'
-            '<input type="hidden" name="username" value="owner" autocomplete="username">'
-            f'<label for="password">{say("パスワード")}</label>'
-            '<input id="password" name="password" type="password" autocomplete="current-password" required autofocus>'
-            f'<button class="open" type="submit">{say("ログイン")}</button></form>'
-        )
-    else:
-        lead, form = "", ""
-    if state == "in":
-        form += heartbeat_form(lang, heartbeat) + history_table(lang, history)
-    lead = f'<p class="lead">{lead}</p>' if lead else ""
-    heading = say("持ち主のログイン")
-    back = f'<p class="go"><a class="back" href="/"><span class="arrow-back" aria-hidden="true">←</span>{say("サイト一覧")}</a></p>'
-    body = small_page(lang, "/", heading, f"<h1>{heading}</h1>{lead}{alert}{form}{back}")
-    return send(
-        start_response,
-        "text/html; charset=utf-8",
-        body,
-        "no-store",
-        vary=True,
-        status=status,
-        environ=environ,
-        extra=extra,
-        form=True,
-    )
+    """A page of the portal besides the index (404, 500, the owner's login): the common frame, not indexed. Its main
+    part ends with the way back, so the frame's foot does not say it again."""
+    head = '<meta name="robots" content="noindex">'
+    return shell(lang, home, title, main, brand=brand, body="missing", head=head, foot=False).encode()
 
 
 #: The two answers for when something went wrong on our side: (heading, what to do).

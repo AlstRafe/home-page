@@ -959,9 +959,31 @@
     });
   }
 
+  // --- コピーのボタン（持ち主のページの合言葉）: data-copy の id の文字を写し、できたら data-done と言う --------------
+  function copying(button) {
+    var from = d.getElementById(button.getAttribute("data-copy"));
+    if (!from || !navigator.clipboard) return; // ボタンは hidden のまま（文字は 1 度押すと全部選ばれる）
+    var words = button.textContent;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      navigator.clipboard.writeText(from.textContent).then(
+        function () {
+          button.textContent = button.getAttribute("data-done");
+          setTimeout(function () {
+            button.textContent = words;
+          }, 2000);
+        },
+        function () {
+          window.getSelection().selectAllChildren(from);
+        },
+      );
+    });
+  }
+
   // --- 始める ----------------------------------------------------------------------------------
   function begin() {
     record();
+    d.querySelectorAll("button[data-copy]").forEach(copying);
     window.addEventListener("hashchange", function () {
       setTimeout(record, 400); // CoreLab の画面は # で変わり、題名はそのあとで書き換わる
     });

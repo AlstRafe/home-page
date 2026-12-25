@@ -26,6 +26,7 @@ import argparse
 import functools
 import gc
 import hashlib
+import http.client
 import importlib
 import ipaddress
 import json
@@ -40,9 +41,10 @@ import threading
 import time
 import tomllib
 import traceback
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import parse_qs, quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 from homepage import (
     CONFIG,
@@ -60,7 +62,6 @@ from homepage import (
     handover,
     i18n,
     ops,
-    owner_page,
     packed,
     pages,
     push,
@@ -68,9 +69,11 @@ from homepage import (
     split,
     status,
     warm,
+    web,
 )
 from homepage import owner as owner_history
 from homepage.owner import Owner, without_cookie
+from homepage.ownerpage import done, owner_page
 from homepage.pictures import Pictures
 from homepage.previews import Previews
 
@@ -94,8 +97,8 @@ LAST_SECONDS, STAY_SECONDS = 1.0, 60.0
 #: How long a successor waits for a site's own preparations (``ready`` of its factory).
 READY_SECONDS = 150.0
 FUNNEL_SUFFIX = ".ts.net"
-#: The login form's size at most.
-FORM_BYTES = 4096
+#: The size at most of what /owner is sent, and how long its test ping may take.
+FORM_BYTES, PING_SECONDS = 4096, 8.0
 TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 LOOPBACK = "127.0.0.1"
 
@@ -354,6 +357,8 @@ class Public:
     def __init__(self, app, visitor, moved_to: str = "", owner: Owner | None = None):
         self.app, self.visitor, self.moved_to = app, visitor, host_without_port(moved_to)
         self.owner = owner
+        #: /owner with the parts every page has (the search, the text size), as the sites have theirs from ``app``
+        self.door = common.Layer(self._sign_in, keep=False)
 
     def __call__(self, environ, start_response):
         host = environ.get("HTTP_HOST", "")
@@ -377,26 +382,26 @@ class Public:
             return start_response(status, [*headers, *self.HEADERS], exc_info)
 
         signed_in = self.owner is not None and self.owner.signed_in(environ)
-        if environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "") == "/owner":
-            return self._sign_in(dict(environ, **{"wsgi.url_scheme": "https"}), start, signed_in)
         environ = dict(environ, **{"wsgi.url_scheme": "https", VISITOR_KEY: not signed_in, OWNER_KEY: signed_in})
+        if environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "") in ("/owner", "/owner/"):
+            return self.door(environ, start)
         if "HTTP_COOKIE" in environ:
             environ["HTTP_COOKIE"] = without_cookie(environ["HTTP_COOKIE"])
         return self.app(environ, start)
 
-    def _sign_in(self, environ, start_response, signed_in: bool):
-        """``/owner``: the login page (GET), a password or a sign-out sent from it (POST)."""
-        owner = self.owner if self.owner is not None and self.owner.ready else None
-        state = "in" if signed_in else "form" if owner else "off"
+    def _sign_in(self, environ, start_response):
+        """``/owner``: the login, and the owner's page on a device that is signed in (GET); a password or one of that
+        page's buttons (POST)."""
         method = environ.get("REQUEST_METHOD", "GET")
         if method in ("GET", "HEAD"):
-            shown = (
-                owner_history.history(path=self.owner.path.with_name(owner_history.HISTORY.name))
-                if signed_in and self.owner is not None
-                else ()
-            )
-            heartbeat = owner_heartbeat(self.owner.path.with_name("heartbeat-url")) if shown != () else None
-            return owner_page(environ, start_response, state, history=shown, heartbeat=heartbeat)
+            asked = i18n.asked(environ)
+            if asked:  # ?lang=ko, as on every other page (homepage.Portal)
+                return web.redirect(
+                    start_response, "/owner", dict(environ, QUERY_STRING=asked[1]), [i18n.set_cookie(asked[0], True)]
+                )
+            if environ.get("PATH_INFO", "").endswith("/"):
+                return web.redirect(start_response, "/owner", environ)
+            return self._owner_page(environ, start_response)
         if method != "POST":
             return _answer(start_response, "405 Method Not Allowed", [("Allow", "GET, HEAD, POST")])
         # Only this page may send it (a page elsewhere cannot sign a device in or out).
@@ -404,44 +409,77 @@ class Public:
         if environ.get("HTTP_SEC_FETCH_SITE", "same-origin") not in ("same-origin", "none") or (
             origin is not None and origin != f"https://{environ.get('HTTP_HOST', '')}"
         ):
-            return _answer(start_response, "403 Forbidden")
+            return self._owner_page(environ, start_response, "refused")
         try:
             length = int(environ.get("CONTENT_LENGTH") or 0)
         except ValueError:
             length = -1
         if not 0 <= length <= FORM_BYTES:
-            return _answer(start_response, "413 Content Too Large")
+            return self._owner_page(environ, start_response, "refused")
         form = parse_qs(environ["wsgi.input"].read(length).decode("utf-8", "replace")) if length else {}
-        log = self.owner.path.with_name(owner_history.HISTORY.name) if self.owner is not None else None
-        if form.get("do") == ["logout"]:
-            if signed_in and log is not None:
-                owner_history.record("logout", environ, log)
+        do = (form.get("do") or [""])[0]
+        if self.owner is None or not self.owner.ready:
+            return self._owner_page(environ, start_response, "off")
+        if do == "logout":
+            if environ[OWNER_KEY]:
+                self._record("logout", environ)
             return _answer(start_response, "303 See Other", [("Location", "/owner"), Owner.forget()])
-        if form.get("do") == ["ops-token"] and signed_in:  # 保守用の合言葉（homepage/ops.py）: 1 度だけ見せる
-            owner_history.record("ops-token", environ, log)
-            return owner_page(
-                environ, start_response, "in", token=ops.new_token(), history=owner_history.history(path=log)
-            )
-        if form.get("do") == ["heartbeat"] and signed_in and self.owner is not None:  # 死活通知の URL (deploy/diag.py)
-            url = (form.get("url") or [""])[0].strip()
-            target = self.owner.path.with_name("heartbeat-url")
-            if url and not (url.startswith("https://") and len(url) <= 300 and not any(c.isspace() for c in url)):
-                return _answer(start_response, "303 See Other", [("Location", "/owner?heartbeat=bad")])
-            if url:
-                target.write_text(url + "\n", encoding="utf-8")
-                target.chmod(0o600)
-            else:
-                target.unlink(missing_ok=True)
-            owner_history.record("heartbeat" if url else "heartbeat-off", environ, log)
-            return _answer(start_response, "303 See Other", [("Location", "/owner")])
-        if owner is None:
-            return owner_page(environ, start_response, "off", "off")
-        result = owner.login((form.get("password") or [""])[0])
+        if do and not environ[OWNER_KEY]:  # the page was open when its sign-in ended (a new password): no wrong try
+            return self._owner_page(environ, start_response, "expired")
+        if do:
+            return self._do(do, form, environ, start_response)
+        result = self.owner.login((form.get("password") or [""])[0])
+        self._record("login" if result == "ok" else result, environ)  # 知らない試行も履歴に残る
         if result != "ok":
-            owner_history.record(result, environ, log)  # "wrong" / "busy": 知らない試行も履歴に残る
-            return owner_page(environ, start_response, "form", result)
-        owner_history.record("login", environ, log)
-        return _answer(start_response, "303 See Other", [("Location", "/"), owner.cookie()])
+            return self._owner_page(environ, start_response, result)
+        return _answer(start_response, "303 See Other", [("Location", "/owner"), self.owner.cookie()])
+
+    def _do(self, do: str, form: dict, environ, start_response):
+        """A button of the owner's page: does it and goes back to the page, which says what came of it."""
+        target = self.owner.path.with_name("heartbeat-url")
+        if do == "ops-token":  # 保守用の合言葉（homepage/ops.py）: 使用中のものは、新しいものが使われるまで止まらない
+            ops.new_token()
+            said, action = "token", do
+        elif do == "ops-token-end":
+            ops.end_tokens()
+            said, action = "token-end", do
+        elif do == "heartbeat":  # 死活通知の URL (deploy/diag.py が 5 分ごとに送る)
+            typed = (form.get("url") or [""])[0].strip()
+            url = ping_url(typed)
+            if not url:
+                return self._owner_page(environ, start_response, "bad-url", typed=typed)
+            target.write_text(url + "\n", encoding="utf-8")
+            target.chmod(0o600)
+            said, action = "saved" if ping(url) else "saved-lost", do
+        elif do == "heartbeat-test" and target.is_file():
+            said, action = "tested" if ping(target.read_text(encoding="utf-8").strip()) else "tested-lost", ""
+        elif do == "heartbeat-off":
+            target.unlink(missing_ok=True)
+            said, action = "off", do
+        else:
+            return _answer(start_response, "303 See Other", [("Location", "/owner")])
+        if action:
+            self._record(action, environ)
+        return _answer(start_response, "303 See Other", [("Location", done(said))])
+
+    def _record(self, action: str, environ) -> None:
+        owner_history.record(action, environ, self.owner.path.with_name(owner_history.HISTORY.name))
+
+    def _owner_page(self, environ, start_response, problem: str = "", typed: str = ""):
+        """What /owner shows: the owner's page, the login, or that no password is set."""
+        owner = self.owner if self.owner is not None and self.owner.ready else None
+        if owner is None or not environ[OWNER_KEY]:
+            wait = owner.wait() if owner is not None and problem == "busy" else 0
+            return owner_page(environ, start_response, "form" if owner else "off", problem, wait=wait)
+        return owner_page(
+            environ,
+            start_response,
+            "in",
+            problem,
+            history=owner_history.history(path=owner.path.with_name(owner_history.HISTORY.name)),
+            heartbeat=owner_heartbeat(owner.path.with_name("heartbeat-url")),
+            typed=typed,
+        )
 
 
 def as_visitor(app):
@@ -455,16 +493,39 @@ def as_visitor(app):
 
 
 def owner_heartbeat(path: Path) -> dict:
-    """死活通知: the host of the saved URL ("" when none) and what diag.py's last ping got."""
+    """死活通知: the host of the saved URL ("" when none) and what diag.py's last ping got ("" when it sent none to it)."""
     try:
-        url = path.read_text(encoding="utf-8").strip()
+        url, saved = path.read_text(encoding="utf-8").strip(), path.stat().st_mtime
     except OSError:
-        url = ""
+        return {"host": "", "last": ""}
     try:
-        last = str(json.loads(ops.DIAG.read_text(encoding="utf-8")).get("heartbeat", ""))
+        sent = ops.DIAG.stat().st_mtime
+        last = str(json.loads(ops.DIAG.read_text(encoding="utf-8")).get("heartbeat", "")) if sent > saved else ""
     except OSError, ValueError, AttributeError:
         last = ""
-    return {"host": url.split("://", 1)[-1].split("/", 1)[0] if url else "", "last": last}
+    return {"host": url.split("://", 1)[-1].split("/", 1)[0], "last": last}
+
+
+def ping_url(typed: str) -> str:
+    """The address the owner typed for 死活通知, whole (``hc-ping.com/…`` gets its https://), or "" when it is none."""
+    url = typed if "://" in typed else f"https://{typed}"
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return ""
+    good = parts.scheme == "https" and "." in host.strip(".") and len(url) <= 300 and url.isascii()
+    return url if good and not any(char.isspace() for char in url) else ""
+
+
+def ping(url: str) -> bool:
+    """One signal to 死活通知 now, so that a mistake in the address is seen at once: whether it was taken."""
+    request = urllib.request.Request(url, data=b"", method="POST", headers={"User-Agent": "sites-owner"})
+    try:
+        with urllib.request.urlopen(request, timeout=PING_SECONDS) as answer:
+            return 200 <= answer.status < 300
+    except OSError, ValueError, http.client.HTTPException:
+        return False
 
 
 def _answer(start_response, status: str, headers=()):

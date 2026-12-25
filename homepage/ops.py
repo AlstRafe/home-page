@@ -1,10 +1,12 @@
 """``/_ops``: the VM's state for maintenance from outside (a Claude cloud session can reach only HTTPS).
 
 Answers only a request with ``Authorization: Bearer <token>`` whose SHA-256 is in ``TOKEN_FILE``.
-The owner makes the token on /owner (signed in): it is shown once and only its hash is kept on the
-VM, so the token is in no repository and passes through no chat. Anything else is the portal's
-ordinary 404, so the address says nothing about itself. It only reads: what deploy/diag.py (root, every few minutes) last wrote to
-``state/diag.json``, plus this server process's own memory right now. Nothing can be run through it.
+The owner makes the token on /owner (signed in): only its hash is kept on the VM, so the token is in no
+repository and passes through no chat. A new token does not end the one in use: that one goes on until the
+new one is used for the first time, so one press of a button never cuts off whoever watches the VM.
+Anything else is the portal's ordinary 404, so the address says nothing about itself. It only reads: what
+deploy/diag.py (root, every few minutes) last wrote to ``state/diag.json``, plus this server process's own
+memory right now. Nothing can be run through it.
 
 Query (any mix): ``memory=1`` (what this process holds), ``profile=N`` (N seconds, at most 60, of
 which threads burn CPU and where: /proc per thread plus sampled stacks), ``site=/val`` (the same,
@@ -29,6 +31,7 @@ import threading
 import time
 import traceback
 from collections import Counter, defaultdict, deque
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -40,8 +43,14 @@ except ImportError:  # Windows
     resource = None
 
 STATE = Path(__file__).resolve().parents[2] / "state"
-#: SHA-256 of the maintenance token (hex), beside owner.json. No file: /_ops is off.
+#: The maintenance tokens, beside owner.json, one a line: SHA-256 (hex), when it was made and when it was first used
+#: (0: not yet). The one in use first, then those made since. No file: /_ops is off.
 TOKEN_FILE = STATE / "ops-token.sha256"
+#: So many new tokens that nobody has used yet are good at the same time (a second press, a page read again).
+TOKENS_WAITING = 2
+#: How long /owner goes on showing a new token: a phone reads the page again when its owner comes back from the app
+#: the token is saved in.
+SHOWN_SECONDS = 600.0
 #: deploy/backup.py's newest copy, encrypted (only the owner's PC can read it): /_ops/backup hands it out.
 OFFSITE = STATE.parent / "backup" / "offsite.tar.gz.age"
 #: Where deploy/diag.py writes.
@@ -77,32 +86,91 @@ def used() -> tuple[float, int]:
     return now.ru_utime + now.ru_stime, now.ru_majflt
 
 
-def _expected() -> str:
+@dataclass(frozen=True)
+class Token:
+    """A maintenance token as the VM knows it. ``made`` and ``used`` (its first use) in seconds since 1970; a line
+    from before 2026-12-25 is the hash alone: made at -1 (not known), and in use."""
+
+    hash: str
+    made: int = -1
+    used: int = -1
+
+
+_token_lock = threading.Lock()
+#: The newest token itself and until when it is shown (in memory only: a restart forgets it).
+_shown = ("", 0.0)
+
+
+def tokens() -> list[Token]:
+    """The maintenance tokens that work now: the one in use, then those waiting for their first use."""
     try:
-        return TOKEN_FILE.read_text(encoding="ascii").strip()
+        lines = TOKEN_FILE.read_text(encoding="ascii").splitlines()
     except OSError, UnicodeDecodeError:
-        return ""
+        return []
+    found = []
+    for line in lines:
+        known, *times = line.split() or [""]
+        if known:
+            found.append(Token(known, *(int(word) if word.isdecimal() else -1 for word in times[:2])))
+    return found
 
 
-def new_token() -> str:
-    """A new maintenance token (the old one stops working). Only its hash is written."""
-    token = secrets.token_urlsafe(32)
+def _keep(kept: list[Token]) -> None:
     TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
     part = TOKEN_FILE.with_suffix(".part")
-    part.write_text(hashlib.sha256(token.encode()).hexdigest() + "\n", encoding="ascii")
+    part.write_text("".join(f"{one.hash} {one.made} {one.used}\n" for one in kept), encoding="ascii")
     os.chmod(part, 0o600)
     part.replace(TOKEN_FILE)
+
+
+def new_token(now: float | None = None) -> str:
+    """A new maintenance token. Only its hash is written. What is in use goes on until this one is first used."""
+    global _shown
+    now = time.time() if now is None else now
+    token = secrets.token_urlsafe(32)
+    with _token_lock:
+        known = tokens()
+        waiting = [one for one in known if not one.used]
+        waiting.append(Token(hashlib.sha256(token.encode()).hexdigest(), int(now), 0))
+        _keep([*(one for one in known if one.used), *waiting[-TOKENS_WAITING:]])
+        _shown = token, now + SHOWN_SECONDS
     return token
 
 
+def shown_token(now: float | None = None) -> str:
+    """The token just made, for /owner: for ``SHOWN_SECONDS`` or until it is used, then ""."""
+    now = time.time() if now is None else now
+    token, until = _shown
+    if not token or now >= until:
+        return ""
+    made = hashlib.sha256(token.encode()).hexdigest()
+    return token if any(one.hash == made and not one.used for one in tokens()) else ""
+
+
+def end_tokens() -> None:
+    """No token works from now on."""
+    global _shown
+    with _token_lock:
+        TOKEN_FILE.unlink(missing_ok=True)
+        _shown = "", 0.0
+
+
 def allowed(environ) -> bool:
-    """Whether the request carries the maintenance token."""
-    expected = _expected()
+    """Whether the request carries a maintenance token. The first use of a new one ends all the others."""
+    global _shown
     header = environ.get("HTTP_AUTHORIZATION", "")
-    if not expected or not header.startswith("Bearer "):
+    if not header.startswith("Bearer "):
         return False
     given = hashlib.sha256(header[7:].strip().encode("utf-8", "replace")).hexdigest()
-    return hmac.compare_digest(given, expected)
+    with _token_lock:
+        found = next((one for one in tokens() if hmac.compare_digest(given, one.hash)), None)
+        if found is not None and not found.used:
+            try:
+                _keep([Token(found.hash, found.made, int(time.time()))])
+            except OSError:
+                pass  # the token is right all the same
+            _shown = "", 0.0
+    return found is not None
 
 
 def _process() -> dict:
