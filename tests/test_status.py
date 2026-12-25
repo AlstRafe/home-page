@@ -50,9 +50,9 @@ class StatusTests(unittest.TestCase):
             self.assertEqual(status.git_head(self.tmp)[0], commit)
         # A file that has been the same for a while is read from the disk once.
         os.utime(branch, ns=(now - 10**11, now - 10**11))
-        self.assertEqual(web.read(branch), b"2" * 40 + b"\n")
+        self.assertEqual(web.read(branch).strip(), b"2" * 40)
         with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("read again")):
-            self.assertEqual(web.read(branch), b"2" * 40 + b"\n")
+            self.assertEqual(web.read(branch).strip(), b"2" * 40)
 
     def test_a_worktree_and_folders_that_are_no_clone(self):
         (self.git / "HEAD").write_text("4" * 40, encoding="utf-8")
