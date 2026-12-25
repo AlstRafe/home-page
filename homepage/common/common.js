@@ -183,20 +183,6 @@
     if (text !== undefined) el.textContent = text;
     return el;
   }
-  function svg(paths) {
-    var ns = "http://www.w3.org/2000/svg";
-    var icon = d.createElementNS(ns, "svg");
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.setAttribute("aria-hidden", "true");
-    paths.forEach(function (shape) {
-      var el = d.createElementNS(ns, shape[0]);
-      Object.keys(shape[1]).forEach(function (name) {
-        el.setAttribute(name, shape[1][name]);
-      });
-      icon.append(el);
-    });
-    return icon;
-  }
   function ago(time) {
     var minutes = Math.max(0, Math.round((Date.now() - time) / 60000));
     if (minutes < 1) return w.ago.now;
@@ -553,28 +539,14 @@
     d.body.append(box);
     return box;
   }
+  // ヘッダーの虫眼鏡。サーバーがダークモードのボタンの前に入れてある（homepage/common.py）ので、言葉と動きを付ける
   function findButton() {
-    var button = make("button", "common-find");
-    button.type = "button";
+    var button = d.querySelector("header .common-find");
+    if (!button) return null;
     button.title = w.find + (ownCtrlK ? " (Ctrl+Shift+K)" : " (Ctrl+K)");
     button.setAttribute("aria-label", w.find);
     button.setAttribute("aria-keyshortcuts", ownCtrlK ? "Control+Shift+K" : "Control+K");
-    button.append(
-      svg([
-        ["circle", { cx: "10.5", cy: "10.5", r: "6.5" }],
-        ["path", { d: "m15.5 15.5 5 5" }],
-      ]),
-    );
     button.addEventListener("click", palette);
-    return button;
-  }
-  // ヘッダーのダークモードのボタンの前に虫眼鏡（どのサイトもヘッダーにそのボタンを持つ）
-  function placeButton() {
-    var header = d.querySelector("body > header, .site > header, header.topbar, header.top, header.ln");
-    var theme = header && header.querySelector("#theme, #theme-toggle, #themeBtn");
-    if (!theme || d.querySelector(".common-find")) return null;
-    var button = findButton();
-    theme.parentNode.insertBefore(button, theme);
     // ヘッダーに入りきらない幅（320 px の NewsBridge など）では出さない: ページを横にはみ出させない
     var fit = function () {
       var page = d.documentElement;
@@ -986,7 +958,7 @@
     window.addEventListener("hashchange", function () {
       setTimeout(record, 400); // CoreLab の画面は # で変わり、題名はそのあとで書き換わる
     });
-    var button = placeButton();
+    var button = findButton();
     var page = d.getElementById("common-settings");
     if (page) settingsPage(page);
     tour(button);

@@ -65,6 +65,12 @@ html[data-text-size="xl"] {
 .common-find[hidden] {
   display: none;
 }
+/* スクリプトを止めているブラウザでは開けない */
+@media (scripting: none) {
+  .common-find {
+    display: none;
+  }
+}
 .common-find svg {
   width: 1.15rem;
   height: 1.15rem;

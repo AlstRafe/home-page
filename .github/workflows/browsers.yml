@@ -38,9 +38,11 @@ jobs:
       - run: npm ci
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
       - run: npx playwright install --with-deps ${{ matrix.engine }}
-      - run: node tests/ui/browsers.js ${{ matrix.engine }} --shots=shots $PAGES
+      - run: node tests/ui/browsers.js ${{ matrix.engine }} --shots=shots ${EXPECT:+--expect=$EXPECT} $PAGES
         env:
           PAGES: ${{ inputs.pages }}
+          # a push to master is on its way to the public site: look at that version, not at the one before it
+          EXPECT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.sha || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

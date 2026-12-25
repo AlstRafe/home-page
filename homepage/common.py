@@ -40,6 +40,13 @@ TITLE = re.compile(rb"<title[^>]*>(.*?)</title>", re.S | re.I)
 OG_IMAGE = re.compile(rb'<meta\s+property="og:image"\s+content="[^"]*"\s*/?>', re.I)
 OG_EXTRA = re.compile(rb'<meta\s+(?:property="og:image:(?:width|height|alt|type)"|name="twitter:image")[^>]*>', re.I)
 TWITTER_CARD = re.compile(rb'<meta\s+name="twitter:card"\s+content="[^"]*"\s*/?>', re.I)
+#: 全サイトの検索の虫眼鏡と、その前に入れる相手（ヘッダーのダークモードのボタン）。common.js が言葉と動きを付ける。
+#: スクリプトが入れると、遅い回線では開いて 1〜2 秒後にヘッダーのほかのボタンが横へずれる
+THEME = re.compile(rb'<button\b[^>]*\bid="(?:theme|theme-toggle|themeBtn)"')
+FIND = (
+    b'<button type="button" class="common-find"><svg viewBox="0 0 24 24" aria-hidden="true">'
+    b'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>'
+)
 #: 一覧の HTML の中で、題名から作ったカードにしないページ（トップは各サイトの og.png のほうが中身を伝える）
 TOP = re.compile(r"^/(?:[a-z0-9-]+/?)?$")
 #: 部品を足す答え: ふつうのページと、見つからない・失敗したページ（文字の大きさと、どこへでも移れる検索がいる）
@@ -184,6 +191,7 @@ class Layer:
             body = self._card(body, environ) if card else body
         else:  # common.js へ: 最近見たものに残さず、初めての案内も出さない
             parts = f'<meta name="common-error" content="{code}">' + parts
+        body = THEME.sub(lambda theme: FIND + theme.group(), body, count=1)
         return body.replace(b"</head>", parts.encode() + b"</head>", 1)
 
     def _card(self, body: bytes, environ) -> bytes:
