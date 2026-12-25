@@ -82,8 +82,9 @@ THREADS = 16
 PACKAGES = ops.STATE / "requirements"
 #: How long a restart waits for the requests being answered.
 DRAIN_SECONDS = 20.0
-#: How long the last connections of a server that handed over may take to ask for something.
-LAST_SECONDS = 1.0
+#: A server that handed over: how long its last connections may take to ask for something, and how long it stays for the
+#: answers it still owes (nobody waits for its end).
+LAST_SECONDS, STAY_SECONDS = 1.0, 60.0
 #: How long a successor waits for a site's own preparations (``ready`` of its factory).
 READY_SECONDS = 150.0
 FUNNEL_SUFFIX = ".ts.net"
@@ -647,9 +648,9 @@ def serve(
             restarting.set()
             listeners[0].trigger.pull_trigger(stop_taking)
             if handing_over:
-                handover.end_soon(RESTART_EXIT_CODE)
+                handover.end_soon(RESTART_EXIT_CODE, STAY_SECONDS + 30)
                 time.sleep(LAST_SECONDS)  # a connection taken a moment ago has yet to say what it wants
-            until = time.monotonic() + drain_seconds
+            until = time.monotonic() + (STAY_SECONDS if handing_over else drain_seconds)
             while time.monotonic() < until and busy():
                 time.sleep(0.05)
             listeners[0].trigger.pull_trigger(finish)

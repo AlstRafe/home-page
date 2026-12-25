@@ -67,14 +67,14 @@ class HandoverTests(unittest.TestCase):
         self.pids: set[int] = set()
         self.systemd = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.systemd.bind(str(self.folder / "notify"))
-        threading.Thread(target=self.listen, daemon=True).start()
+        self.listener = threading.Thread(target=self.listen, daemon=True)
+        self.listener.start()
         self.addCleanup(self.end)
 
     def listen(self):
         while True:
-            try:
-                message, numbers, _, _ = socket.recv_fds(self.systemd, 1024, 4)
-            except OSError:
+            message, numbers, _, _ = socket.recv_fds(self.systemd, 1024, 4)
+            if message == b"end":
                 return
             self.said.append(message.decode())
             for number in numbers:
@@ -86,9 +86,12 @@ class HandoverTests(unittest.TestCase):
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-        self.systemd.close()
         if hasattr(self, "first"):
             self.first.wait(10)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as to:
+            to.sendto(b"end", str(self.folder / "notify"))
+        self.listener.join(10)  # before its socket's number is another test's
+        self.systemd.close()
 
     def version(self, name: str) -> None:
         (self.folder / "version.new").write_text(name, encoding="utf-8")

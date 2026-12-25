@@ -41,11 +41,10 @@ def possible() -> bool:
 
 def taken() -> list[socket.socket]:
     """The listening sockets this server got from the one it takes over from; [] at any other start."""
-    found = []
-    for number in os.environ.pop(SOCKETS, "").split():
-        os.set_inheritable(int(number), False)
-        found.append(socket.socket(fileno=int(number)))
-    return found
+    numbers = os.environ.pop(SOCKETS, "").split()
+    for number in (*numbers, *os.environ.get(READY, "").split()):
+        os.set_inheritable(int(number), False)  # this server's, not of the programs it starts
+    return [socket.socket(fileno=int(number)) for number in numbers]
 
 
 def ready() -> None:
@@ -115,7 +114,7 @@ def _send(message: bytes, *numbers: int) -> None:
         socket.send_fds(systemd, [message], numbers)
 
 
-def end_soon(code: int, seconds: float = 45.0) -> None:
+def end_soon(code: int, seconds: float) -> None:
     """The process that handed over is not the service any more, so nobody would end it if its own end hung."""
 
     def end() -> None:
