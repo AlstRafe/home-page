@@ -1,0 +1,88 @@
+# The public sites in the engines of Safari (an iPhone has no other) and Firefox: tests/ui/browsers.js. Everything else in
+# these repositories runs in Chromium. The pictures of the pages are kept with the run.
+name: Safari and Firefox
+
+on:
+  schedule:
+    - cron: "40 19 * * 0" # Mondays, 04:40 in Japan
+  push:
+    paths: [tests/ui/*.js, .github/workflows/browsers.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browsers
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: Public pages (${{ matrix.engine }})
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: node tests/ui/browsers.js ${{ matrix.engine }} --shots=shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pages-${{ matrix.engine }}
+          path: shots
+          retention-days: 14
+
+  # CoreLab's and VAL Tracker's own browser tests, which play missions and open every page, in the same two engines
+  tests:
+    name: ${{ matrix.repository }} (${{ matrix.engine }})
+    strategy:
+      fail-fast: false
+      matrix:
+        repository: [infra-game, valorant-project]
+        engine: [webkit, firefox]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: home-page
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/${{ matrix.repository }}
+          path: site
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+        working-directory: site
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+        working-directory: site
+      - if: matrix.repository == 'infra-game'
+        run: node -r ../home-page/tests/ui/engine.js tests/run-ui.js ja --quick
+        working-directory: site
+      - if: matrix.repository == 'valorant-project'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - if: matrix.repository == 'valorant-project'
+        run: |
+          python -m pip install -q -r requirements.txt
+          python tests/ui/serve.py 5077 > serve.log 2>&1 &
+          for i in $(seq 40); do curl -sf -o /dev/null http://127.0.0.1:5077/ && break; sleep 1; done
+          node -r ../home-page/tests/ui/engine.js tests/ui/audit.js http://127.0.0.1:5077 --quick --langs=ja --widths=390,1280
+        working-directory: site

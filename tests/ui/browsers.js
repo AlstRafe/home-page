@@ -1,0 +1,234 @@
+// The public sites in the engines of Safari (WebKit) and Firefox: every other check here runs in Chromium, and visitors
+// with an iPhone never have it.
+//
+//   node tests/ui/browsers.js <webkit|firefox|chromium> [--base=https://haruxera.duckdns.org] [--langs=ja] [--shots=dir] [paths…]
+//
+// Each page is opened on a phone and on a computer and read to its end: script errors, answers that fail, pages wider
+// than the screen, words that never show, words over words, pictures that do not load. Exit code 1 when something is found.
+"use strict";
+
+const fs = require("node:fs");
+const playwright = require("playwright");
+
+const [engine, ...rest] = process.argv.slice(2);
+const option = (name, usual) => {
+  const given = rest.find((arg) => arg.startsWith(`--${name}=`));
+  return given ? given.slice(name.length + 3) : usual;
+};
+const base = option("base", "https://haruxera.duckdns.org");
+const langs = option("langs", "ja").split(",");
+const shots = option("shots", "");
+const asked = rest.filter((arg) => !arg.startsWith("--"));
+const PAGES = [
+  "/",
+  "/search?q=docker",
+  "/changes",
+  "/settings",
+  "/survey",
+  "/app",
+  "/nothing-here",
+  "/news/",
+  "/news/?genre=culture",
+  "/news/stories",
+  "/news/stories >> a[href*='/stories/s']",
+  "/news/digest",
+  "/news/outlets",
+  "/news/map",
+  "/news/timeline",
+  "/news/saved",
+  "/news/survey",
+  "/news/ >> a[href*='/a/']",
+  "/infra/",
+  "/infra/#/play/basics-01",
+  "/infra/#/drill",
+  "/infra/#/ref",
+  "/infra/#/make/new",
+  "/val/",
+  "/val/leaderboard",
+  "/val/status",
+  "/val/crosshair",
+  "/val/shop",
+  "/val/tools",
+  "/val/servers",
+  "/val/ranks",
+  "/val/queues",
+  "/val/agents",
+  "/val/agents/stats",
+  "/val/maps",
+  "/val/weapons",
+  "/val/skins",
+  "/val/news",
+  "/val/esports",
+  "/val/sensitivity",
+  "/val/economy",
+  "/val/survey",
+  "/y2/",
+  "/y2/changes",
+  "/y2/survey",
+];
+const { devices } = playwright;
+const JAPAN = { locale: "ja-JP", timezoneId: "Asia/Tokyo" };
+const SCREENS = {
+  phone:
+    engine === "firefox"
+      ? { viewport: { width: 390, height: 780 }, hasTouch: true, deviceScaleFactor: 2 }
+      : { ...devices["iPhone 15"], deviceScaleFactor: 2 },
+  computer: { viewport: { width: 1280, height: 800 } },
+};
+
+/** Runs in the page: what of the words on the screen can be read now (called at each step of the way down). */
+function look() {
+  const kept = (window.lookedAt ||= new Map());
+  for (const el of document.body.querySelectorAll("*")) {
+    if (![...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())) continue;
+    if (el.closest("svg, script, style, template, noscript, [hidden], [aria-hidden=true]")) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2 || box.bottom < 60 || box.top > innerHeight - 60) continue;
+    if (box.right < 1 || box.left > innerWidth - 1 || !el.checkVisibility({ visibilityProperty: true })) continue;
+    let ink = 1;
+    for (let up = el; up; up = up.parentElement) ink *= Number(getComputedStyle(up).opacity);
+    kept.set(el, Math.max(kept.get(el) || 0, ink));
+  }
+}
+
+/** Runs in the page, at its end: {kind, where, text} for each problem. */
+function inspect() {
+  const found = [];
+  const name = (el) => {
+    const parts = [];
+    for (let up = el; up && up !== document.body && parts.length < 3; up = up.parentElement) {
+      const classes = [...up.classList].slice(0, 2).map((word) => `.${word}`);
+      parts.unshift(up.tagName.toLowerCase() + (up.id ? `#${up.id}` : classes.join("")));
+    }
+    return parts.join(" > ");
+  };
+  const words = (el) => (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  if (wide > 1) found.push({ kind: "wider than the screen", where: `${wide}px`, text: "" });
+  for (const [el, ink] of window.lookedAt || [])
+    if (ink < 0.3 && el.isConnected) found.push({ kind: "never shows", where: name(el), text: words(el) });
+  for (const img of document.images)
+    if (img.complete && !img.naturalWidth && img.currentSrc && img.checkVisibility())
+      found.push({ kind: "picture missing", where: name(img), text: img.currentSrc.slice(-60) });
+  // Words over words: the boxes of the text itself, on the part of the page that is on the screen now
+  const fixed = (el) => {
+    for (let up = el; up; up = up.parentElement) if (/fixed|sticky/.test(getComputedStyle(up).position)) return true;
+    return false;
+  };
+  const texts = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const el = node.parentElement;
+    if (!node.textContent.trim() || el.closest("svg, script, style, template, noscript, option, [hidden]")) continue;
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || fixed(el)) continue;
+    let room = { left: 0, right: innerWidth, top: -Infinity, bottom: Infinity };
+    for (let up = el; up && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up);
+      if (style.overflow === "visible" && style.clipPath === "none") continue;
+      const own = up.getBoundingClientRect();
+      room = {
+        left: Math.max(room.left, own.left),
+        right: Math.min(room.right, own.right),
+        top: Math.max(room.top, own.top),
+        bottom: Math.min(room.bottom, own.bottom),
+      };
+    }
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const box of range.getClientRects()) {
+      const seen = {
+        el,
+        left: Math.max(box.left, room.left),
+        right: Math.min(box.right, room.right),
+        top: Math.max(box.top, room.top),
+        bottom: Math.min(box.bottom, room.bottom),
+      };
+      if (seen.right - seen.left > 2 && seen.bottom - seen.top > 2) texts.push(seen);
+    }
+  }
+  texts.sort((a, b) => a.top - b.top);
+  for (let i = 0; i < texts.length; i++) {
+    const a = texts[i];
+    for (let j = i + 1; j < texts.length && texts[j].top < a.bottom - 4; j++) {
+      const b = texts[j];
+      if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (x > 4 && y > Math.min(a.bottom - a.top, b.bottom - b.top) * 0.45)
+        found.push({
+          kind: "words over words",
+          where: `${name(a.el)} × ${name(b.el)}`,
+          text: `${words(a.el)} / ${words(b.el)}`,
+        });
+    }
+  }
+  const once = new Set();
+  return found.filter(({ kind, where }) => !once.has(kind + where) && once.add(kind + where));
+}
+
+async function main() {
+  const browser = await playwright[engine].launch(
+    process.env.HTTPS_PROXY && base.startsWith("https") ? { proxy: { server: process.env.HTTPS_PROXY } } : {},
+  );
+  if (shots) fs.mkdirSync(shots, { recursive: true });
+  const problems = [];
+  let looked = 0;
+  for (const lang of langs)
+    for (const [screen, options] of Object.entries(SCREENS)) {
+      const context = await browser.newContext({ ...options, ...JAPAN });
+      await context.addCookies([{ name: "lang", value: lang, url: base }]);
+      for (const at of asked.length ? asked : PAGES) {
+        const page = await context.newPage();
+        const say = (kind, where, text = "") => problems.push({ kind, where, text, at: `${lang} ${screen} ${at}` });
+        page.on("pageerror", (error) => say("script error", String(error.message).slice(0, 200)));
+        page.on("console", (message) => {
+          if (message.type() === "error") say("console", message.text().slice(0, 200));
+        });
+        page.on("response", (answer) => {
+          if (answer.status() >= 400 && !at.includes("nothing-here"))
+            say("answer", `${answer.status()} ${answer.url()}`);
+        });
+        try {
+          const [path, link] = at.split(" >> ");
+          await page.goto(base + path, { waitUntil: "load", timeout: 60000 });
+          if (link) {
+            const href = await page.locator(link).first().getAttribute("href");
+            await page.goto(new URL(href, page.url()).href, { waitUntil: "load", timeout: 60000 });
+          }
+          await page.waitForTimeout(700);
+          for (let step = 0; step < 14; step++) {
+            await page.evaluate(look);
+            const more = await page.evaluate(() => {
+              const before = scrollY;
+              scrollBy({ top: innerHeight * 0.7, behavior: "instant" });
+              return scrollY > before + 1;
+            });
+            if (!more) break;
+            await page.waitForTimeout(120);
+          }
+          await page.evaluate(look);
+          for (const { kind, where, text } of await page.evaluate(inspect)) say(kind, where, text);
+          if (shots) {
+            await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+            await page.waitForTimeout(250);
+            const file = `${shots}/${at.replace(/\W+/g, "_").slice(0, 60)}-${lang}-${screen}.jpg`;
+            await page.screenshot({ path: file, type: "jpeg", quality: 65, fullPage: at !== "/news/map" });
+          }
+          looked++;
+        } catch (error) {
+          say("could not look", String(error.message).split("\n")[0].slice(0, 200));
+        }
+        await page.close();
+      }
+      await context.close();
+    }
+  await browser.close();
+  const groups = Map.groupBy(problems, ({ kind, where, text }) => `${kind} | ${where}${text ? ` “${text}”` : ""}`);
+  for (const [what, list] of groups)
+    console.log(`${what}\n    ${[...new Set(list.map(({ at }) => at))].slice(0, 6).join("\n    ")}`);
+  console.log(`${engine}: ${looked} pages, ${groups.size} problem(s)`);
+  process.exitCode = groups.size ? 1 : 0;
+}
+
+main();
