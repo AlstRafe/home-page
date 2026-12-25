@@ -1,89 +1,79 @@
 // For one afternoon: why WebKit stops answering on /settings on a computer
 "use strict";
-const { webkit } = require("playwright");
+const { webkit, devices } = require("playwright");
 const base = "https://haruxera.duckdns.org";
-const LOOKS = {
-  "as it is": "",
-  "h2 not animated": ".notes-day h2 { animation: none !important }",
-  "h2 not sticky": ".notes-day h2 { position: static !important }",
-  "h2 without clip-path": "@keyframes uncover { from { transform: translateY(0.6em) } }",
-  "h2 without transform": "@keyframes uncover { from { clip-path: inset(100% -0.3em -0.3em -0.3em) } to { clip-path: inset(-0.3em) } }",
-  "h2 aligned to stretch": ".notes-day h2 { align-self: stretch !important }",
-  "no head animation": ".notes-head > * { animation: none !important }",
-  "no smooth scrolling": "html { scroll-behavior: auto !important }",
-  "no scroll padding": "html { scroll-padding: 0 !important }",
+const INIT = {
+  "no PushManager": () => delete window.PushManager,
+  "no getSubscription": () => (PushManager.prototype.getSubscription = () => Promise.resolve(null)),
+  "no service worker": () => (navigator.serviceWorker.register = () => Promise.resolve()),
+  "no caches": () => Object.defineProperty(window, "caches", { value: undefined }),
+  "no Notification": () => delete window.Notification,
+  "no animations": () =>
+    addEventListener("DOMContentLoaded", () => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync("* { animation: none !important }");
+      document.adoptedStyleSheets = [sheet];
+    }),
 };
 const within = (ms, work) => {
   let timer;
   return Promise.race([work, new Promise((ok) => (timer = setTimeout(() => ok("HANGS"), ms)))]).finally(() => clearTimeout(timer));
 };
-function look() {
-  let n = 0;
-  for (const el of document.body.querySelectorAll("*")) {
-    if (![...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())) continue;
-    const box = el.getBoundingClientRect();
-    if (box.width < 2 || !el.checkVisibility({ visibilityProperty: true })) continue;
-    for (let up = el; up; up = up.parentElement) n += Number(getComputedStyle(up).opacity);
-  }
-  return Math.round(n);
-}
-async function attempt(what, css, way, path, size) {
+async function attempt(what, path, options = {}, before) {
   const browser = await webkit.launch();
-  const context = await browser.newContext({ viewport: size, locale: "ja-JP", bypassCSP: true });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "ja-JP", ...options });
   await context.addCookies([{ name: "lang", value: "ja", url: base }]);
-  if (css)
-    await context.addInitScript((css) => {
-      addEventListener("DOMContentLoaded", () => {
-        const style = document.createElement("style");
-        style.textContent = css;
-        document.head.append(style);
-      });
-    }, css);
+  if (INIT[what]) await context.addInitScript(INIT[what]);
   const said = [];
-  const lap = async (name, work) => {
-    const from = Date.now();
-    const got = await within(15000, work);
-    said.push(`${name} ${got === "HANGS" ? "HANGS" : JSON.stringify(got)} ${Date.now() - from}ms`);
-    return got === "HANGS";
-  };
+  const from = Date.now();
+  const say = (text) => said.push(`${String(Date.now() - from).padStart(5)} ${text}`);
   try {
     const page = await context.newPage();
+    page.on("crash", () => say("CRASH"));
+    page.on("close", () => say("closed"));
+    page.on("framenavigated", (frame) => say(`navigated ${frame.url()}`));
+    page.on("pageerror", (error) => say(`error ${error.message}`));
+    page.on("console", (message) => say(`console ${message.type()} ${message.text().slice(0, 150)}`));
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) say(`asks for ${request.url()}`);
+    });
+    page.on("requestfailed", (request) => say(`failed ${request.url()} ${request.failure()?.errorText}`));
+    page.on("domcontentloaded", () => say("DOMContentLoaded"));
+    page.on("load", () => say("load"));
+    if (before) await page.goto(base + before, { waitUntil: "load", timeout: 30000 });
     await page.goto(base + path, { waitUntil: "load", timeout: 30000 });
-    await page.waitForTimeout(700);
-    for (let i = 0; i < 9; i++) {
-      if (way !== "scroll only" && (await lap("look", page.evaluate(look)))) break;
-      if (way !== "look only") {
-        const hangs = await lap(
-          "scroll",
-          page.evaluate((way) => {
-            const y = scrollY;
-            if (way === "scrollTo") scrollTo(0, y + innerHeight * 0.7);
-            else scrollBy({ top: innerHeight * 0.7, behavior: "instant" });
-            return [Math.round(y), Math.round(scrollY), document.documentElement.scrollHeight];
-          }, way),
-        );
-        if (hangs) break;
-      }
-      await page.waitForTimeout(120);
+    for (let i = 0; i < 12; i++) {
+      const got = await within(
+        8000,
+        page.evaluate(() => {
+          window.told ||= Math.random().toString(36).slice(2, 6);
+          scrollBy({ top: 200, behavior: "instant" });
+          return [window.told, Math.round(scrollY), document.querySelector("#common-push-state")?.textContent];
+        }),
+      ).catch((error) => String(error.message).split("\n")[0]);
+      say(`says ${JSON.stringify(got)}`);
+      if (got === "HANGS") break;
+      await page.waitForTimeout(250);
     }
   } catch (error) {
-    said.push(String(error.message).split("\n")[0]);
+    say(String(error.message).split("\n")[0]);
   }
-  console.log(`## ${what} | ${way} | ${path} | ${size.width}x${size.height}\n   ${said.join("\n   ")}`);
+  console.log(`## ${what} | ${path} | ${JSON.stringify(options).slice(0, 80)} | ${before || ""}\n   ${said.join("\n   ")}`);
   browser.close().catch(() => {});
 }
 (async () => {
-  const big = { width: 1280, height: 800 };
+  const phone = { ...devices["iPhone 15"], deviceScaleFactor: 2 };
   const all = [
-    ...Object.entries(LOOKS).map(([what, css]) => [what, css, "both", "/settings", big]),
-    ["as it is", "", "scroll only", "/settings", big],
-    ["as it is", "", "look only", "/settings", big],
-    ["as it is", "", "scrollTo", "/settings", big],
-    ["as it is", "", "both", "/settings", { width: 1440, height: 900 }],
-    ["as it is", "", "both", "/settings", { width: 1280, height: 720 }],
-    ["as it is", "", "both", "/settings", { width: 1023, height: 800 }],
-    ["as it is", "", "both", "/changes", big],
-    ["as it is", "", "both", "/search?q=docker", big],
+    ["as it is", "/settings"],
+    ["as it is", "/settings", { bypassCSP: true }],
+    ["as it is", "/settings", phone],
+    ["as it is", "/settings", { serviceWorkers: "block" }],
+    ["as it is", "/settings", {}, "/changes"],
+    ...Object.keys(INIT).map((what) => [what, "/settings"]),
+    ["as it is", "/changes"],
+    ["as it is", "/survey"],
+    ["as it is", "/settings", { userAgent: devices["iPhone 15"].userAgent }],
+    ["as it is", "/settings", { ...phone, isMobile: false }],
   ];
   const four = Array.from({ length: 4 }, async () => {
     while (all.length) await attempt(...all.shift());
