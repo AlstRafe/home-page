@@ -3,7 +3,7 @@
     {
       "day": "2026-12-25",
       "kind": "better",
-      "pr": [100],
+      "pr": [101],
       "ja": "サイトを新しくするたびに、数秒のあいだ開けなくなっていました。準備ができてから入れ替わるようにしたので、更新の間もそのまま使えます（全サイト）。",
       "ko": "사이트를 업데이트할 때마다 몇 초 동안 열리지 않았습니다. 이제 준비가 끝난 뒤에 바뀌므로, 업데이트 중에도 그대로 쓸 수 있습니다(모든 사이트).",
       "en-GB": "Each update used to close a site for a few seconds. A new version now gets ready first and then takes over, so every site stays open while it is updated.",
