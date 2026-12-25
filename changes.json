@@ -2,6 +2,24 @@
   "changes": [
     {
       "day": "2026-12-25",
+      "kind": "better",
+      "pr": [99],
+      "ja": "設定の「通知」に、ページを開くとすぐにいまの状態が出るようになりました。「この端末で受け取る」を押すと、待たずに許可を聞きます。",
+      "ko": "설정의 ‘알림’에 지금 상태가 페이지를 열자마자 나옵니다. ‘이 기기에서 받기’를 누르면 기다리지 않고 바로 허용할지 묻습니다.",
+      "en-GB": "The notifications part of Settings now shows its state as soon as the page opens, and “Receive them on this device” asks for permission straight away.",
+      "zh-TW": "設定的「通知」現在一開啟頁面就會顯示目前狀態；按下「在這台裝置接收」後，會立即詢問是否允許。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "better",
+      "pr": [99],
+      "ja": "トップの大きな名前が、一瞬だけ別の書体で出てから変わっていました。はじめから同じ書体で出るようにしました。",
+      "ko": "첫 화면의 큰 이름이 잠깐 다른 글꼴로 나왔다가 바뀌었습니다. 이제 처음부터 같은 글꼴로 나옵니다.",
+      "en-GB": "The large name on the site list used to appear in another typeface for a moment before changing. It now comes up in its own from the start.",
+      "zh-TW": "首頁的大字名稱原本會先以別的字型短暫出現，然後才換過來。現在一開始就會以同一種字型顯示。"
+    },
+    {
+      "day": "2026-12-25",
       "kind": "fix",
       "pr": [95],
       "ja": "ページの途中で、画面に残るヘッダーや VAL Tracker の期間・モードの帯をキーボードで進むと、押すたびにページが上へ動いていました。動かないようにしました（全サイト）。",
