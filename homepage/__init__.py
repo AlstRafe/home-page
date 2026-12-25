@@ -37,7 +37,7 @@ from urllib.parse import parse_qsl, quote
 
 from homepage import appbuild, crawlers, find, health, i18n, notes, ops, status, survey, web
 from homepage import changes as release
-from homepage.pages import PAPER, THEME_HASH, THEME_SCRIPT, not_found, page_links, send, theme_button
+from homepage.pages import PAPER, THEME_HASH, THEME_SCRIPT, not_found, page_links, send, stencil, theme_button
 from homepage.phrases import mark
 from homepage.pictures import Pictures
 from homepage.previews import Previews
@@ -69,7 +69,7 @@ MOUNT = re.compile(r"/[a-z0-9][a-z0-9-]*")
 SEARCH = re.compile(r"/[!#$%&'()*+,\-./0-9:;=?@A-Z\[\]_a-z{}~]*")
 #: What a language table may say (sites.toml ``[ko]`` and so on, and ``[site.ko]`` under a site).
 PAGE_TEXTS = ("title", "headline", "lead", "about")
-SITE_TEXTS = ("name", "subtitle", "description", "open", "search_hint", "called", "links")
+SITE_TEXTS = ("name", "subtitle", "description", "open", "search_hint", "called", "links", "owner_links")
 #: What a site's bay on the list looks like (sites.toml ``bay``, floor.css): a front page, a terminal, a match
 #: broadcast, a tape label, or plain.
 BAYS = ("plain", "paper", "console", "arena", "label")
@@ -79,6 +79,7 @@ FILES = {
     "/portal.css": ("portal.css", "text/css; charset=utf-8"),
     # The list's own: the bays, the name in stencil letters (Big Shoulders Stencil, OFL) and today's tasks
     "/floor.css": ("floor.css", "text/css; charset=utf-8"),
+    "/ownerpage.css": ("ownerpage.css", "text/css; charset=utf-8"),
     "/floor.js": ("floor.js", "text/javascript; charset=utf-8"),
     "/fonts/stencil.woff2": ("fonts/stencil.woff2", "font/woff2"),
     "/favicon.svg": ("favicon.svg", "image/svg+xml"),
@@ -214,8 +215,9 @@ class Site:
     takes_only: bool = False
     #: Other words people look for the site by, commas between them ("ニュース, 新聞").
     called: str = ""
-    #: The card's shortcuts: (text, path in the site).
+    #: The card's shortcuts: (text, path in the site), and the pages only the owner has (homepage/ownerpage.py).
     links: tuple = ()
+    owner_links: tuple = ()
     #: lang -> {"name": ..., "subtitle": ..., "description": ..., "tags": (...), "open": ..., ...} from sites.toml.
     texts: dict = field(default_factory=dict)
     #: Seconds a preview is shown before it is made again (0: made for every request).
@@ -240,10 +242,12 @@ class Site:
         }[key]
         return self.texts.get(lang, {}).get(key, default)
 
-    def shortcuts(self, lang: str) -> list[tuple[str, str]]:
-        """The card's shortcuts in ``lang`` (sites.toml ``[site.ko] links`` names them in the same order)."""
-        names = self.texts.get(lang, {}).get("links") or [text for text, _ in self.links]
-        return [(name, path) for name, (_, path) in zip(names, self.links)]
+    def shortcuts(self, lang: str, key: str = "links") -> list[tuple[str, str]]:
+        """The card's shortcuts in ``lang`` (sites.toml ``[site.ko] links`` names them in the same order), or the
+        owner's (``owner_links``)."""
+        links = getattr(self, key)
+        names = self.texts.get(lang, {}).get(key) or [text for text, _ in links]
+        return [(name, path) for name, (_, path) in zip(names, links)]
 
     def now(self, lang: str = i18n.DEFAULT) -> dict:
         """The site's preview, or {} when it has none or it failed (the index never fails because of it).
@@ -472,11 +476,14 @@ class Portal:
             takes = re.compile(text["takes"]) if text["takes"] else None
         except re.error as exc:
             raise ValueError(f"takes は正規表現です（{exc}）。") from exc
-        links = _links(entry.get("links", []))
+        links = {key: _links(entry.get(key, []), key) for key in ("links", "owner_links")}
         texts = _translations(entry, SITE_TEXTS)
         for lang, said in texts.items():
-            if "links" in said and len(said["links"]) != len(links):
-                raise ValueError(f"[{lang}] の links は、links と同じ数の名前を同じ順に並べます（{len(links)} 個）。")
+            for key, pairs in links.items():
+                if key in said and len(said[key]) != len(pairs):
+                    raise ValueError(
+                        f"[{lang}] の {key} は、{key} と同じ数の名前を同じ順に並べます（{len(pairs)} 個）。"
+                    )
         common = {
             "bay": bay,
             "icon": icon,
@@ -488,7 +495,7 @@ class Portal:
             "takes": takes,
             "takes_only": _flag(entry, "takes_only", False),
             "called": text["called"],
-            "links": links,
+            **links,
             "texts": texts,
         }
         if "app" in entry or "python" in entry:
@@ -1120,6 +1127,30 @@ class Portal:
             )
         return rows
 
+    def overview(self, environ) -> dict:
+        """What the owner's page (homepage/ownerpage.py) says of the whole: ``rows`` (the lines of /status), ``pages``
+        (the sites with pages of the owner's own: name, address, bay, their links), ``machine``, ``problems`` (what in
+        sites.toml is wrong), ``notes`` (the deploy scripts', as HTML) and ``pending`` (new code waits)."""
+        self.refresh()
+        lang, outer = i18n.chosen(environ), environ.get("SCRIPT_NAME", "")
+        return {
+            "rows": self._health_rows(environ, visitor=False),
+            "pages": [
+                (
+                    site.say(lang, "name"),
+                    f"{outer}{site.mount}/",
+                    site.bay,
+                    [(text, outer + site.mount + path) for text, path in site.shortcuts(lang, "owner_links")],
+                )
+                for site in self.sites
+                if site.owner_links
+            ],
+            "machine": status.machine(HOME),
+            "problems": list(self.problems),
+            "notes": [self._left_note(text) for text in self._left_notes()],
+            "pending": self._pending(),
+        }
+
     def _title(self, environ) -> str:
         """What the front page is, for the ways back to it: 「サイト一覧」 (sites.toml ``title``)."""
         lang = i18n.chosen(environ)
@@ -1265,7 +1296,9 @@ class Portal:
         problems = f'<ul class="problems" role="status">{problems}</ul>' if problems else ""
         problems += "".join(self._left_note(text) for text in self._left_notes())
         signed = (
-            f'<p><a href="/owner">{say("持ち主のページ（操作履歴・通知・ログアウト）")}</a></p>' if signed_in else ""
+            f'<p><a href="/owner">{say("持ち主のページ（全サイトの状態・利用者・操作履歴）")}</a></p>'
+            if signed_in
+            else ""
         )
         return (
             f'<div class="owner"><h2>{say("持ち主向け")}</h2>{problems}{self._running(lang)}{signed}'
@@ -1378,7 +1411,7 @@ def _clean_preview(value, say=lambda text: text) -> dict:
     }
 
 
-def _links(value) -> tuple:
+def _links(value, key: str = "links") -> tuple:
     """sites.toml ``links``: [["文", "/サイト内のパス"], ...] as (text, path) pairs."""
     if not isinstance(value, list) or not all(
         isinstance(item, list)
@@ -1387,7 +1420,7 @@ def _links(value) -> tuple:
         and item[1].startswith("/")
         for item in value
     ):
-        raise ValueError('links は [["文", "/サイト内のパス"], …] の並びです。')
+        raise ValueError(f'{key} は [["文", "/サイト内のパス"], …] の並びです。')
     return tuple((text.strip(), path.strip()) for text, path in value)
 
 
@@ -1405,7 +1438,7 @@ def _translations(entry: dict, keys: tuple) -> dict:
             if key not in table:
                 continue
             value = table[key]
-            if key == "links":
+            if key.endswith("links"):
                 if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
                     raise ValueError(f'[{lang}] の {key} は文字列の並び（["…", "…"]）です。')
             elif not isinstance(value, str):
@@ -1416,17 +1449,10 @@ def _translations(entry: dict, keys: tuple) -> dict:
 
 
 def _wordmark(text: str, lang: str = i18n.DEFAULT) -> str:
-    """The list's name across the whole page. A short Latin name is drawn in stencil letters stretched to the
-    page's width (an SVG text: any window, no script); any other name is plain big type. The box is the letters
-    themselves: capitals 0.8 em tall fill its height (floor.css: 245px), and the text starts a little to the left
-    and runs a little over, by the blank that its first and last letters carry, so that the ink meets the margins."""
+    """The list's name across the whole page: a short Latin name in stencil letters, any other in plain big type."""
     if not re.fullmatch(r"[A-Za-z0-9 .&-]{2,12}", text):
         return f"<h1>{mark(text, lang)}</h1>"
-    drawn = (
-        '<svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">'
-        f'<text x="-16" y="198" textLength="1024" lengthAdjust="spacingAndGlyphs">{html.escape(text.upper())}</text></svg>'
-    )
-    return f'<h1 class="wordmark"><span class="words">{html.escape(text)}</span>{drawn}</h1>'
+    return f'<h1 class="wordmark"><span class="words">{html.escape(text)}</span>{stencil(text)}</h1>'
 
 
 def _anchor(site: Site) -> str:

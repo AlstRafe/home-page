@@ -361,11 +361,13 @@ class Public:
     #: What a proxy says of the visitor. Only ``address`` reads it; nothing after this sees it.
     FORWARDED = ("FORWARDED", *(f"X_FORWARDED_{name}" for name in ("FOR", "BY", "HOST", "PORT", "PROTO")))
 
-    def __init__(self, app, visitor, moved_to: str = "", owner: Owner | None = None, store=None):
+    def __init__(self, app, visitor, moved_to: str = "", owner: Owner | None = None, store=None, overview=None):
         self.app, self.visitor, self.moved_to = app, visitor, host_without_port(moved_to)
         self.owner = owner
         #: The accounts and the history (homepage.accounts.Store); the main server's only.
         self.store = store
+        #: What the owner's page says of the sites and the machine (homepage.Portal.overview)
+        self.overview = overview or (lambda environ: {})
         #: /owner with the parts every page has (the search, the text size), as the sites have theirs from ``app``
         self.door = common.Layer(self._sign_in, keep=False)
 
@@ -487,14 +489,18 @@ class Public:
         if owner is None or not environ[OWNER_KEY]:
             wait = owner.wait() if owner is not None and problem == "busy" else 0
             return owner_page(environ, start_response, "form" if owner else "off", problem, wait=wait)
+        store = self.store
         return owner_page(
             environ,
             start_response,
             "in",
             problem,
-            history=self.store.log(limit=HISTORY_SHOWN) if self.store is not None else (),
+            history=store.log(limit=HISTORY_SHOWN) if store is not None else (),
             heartbeat=owner_heartbeat(owner.path.with_name("heartbeat-url")),
             typed=typed,
+            since=owner.since(environ),
+            overview=self.overview(environ),
+            users=(store.count(), store.open) if store is not None else None,
         )
 
 
@@ -514,11 +520,8 @@ def owner_heartbeat(path: Path) -> dict:
         url, saved = path.read_text(encoding="utf-8").strip(), path.stat().st_mtime
     except OSError:
         return {"host": "", "last": ""}
-    try:
-        sent = ops.DIAG.stat().st_mtime
-        last = str(json.loads(ops.DIAG.read_text(encoding="utf-8")).get("heartbeat", "")) if sent > saved else ""
-    except OSError, ValueError, AttributeError:
-        last = ""
+    checked = ops.last_check()
+    last = checked["heartbeat"] if checked and checked["at"] > saved else ""
     return {"host": url.split("://", 1)[-1].split("/", 1)[0], "last": last}
 
 
@@ -904,7 +907,7 @@ def main(argv: list[str] | None = None) -> int:
     login = Owner()
     if not only:  # the accounts are the main server's; a site's own process needs only the owner's cookie
         portal.accounts = accounts.Store(login.path.with_name(accounts.FILE.name), login, names=True)
-    app = Public(layered, names.visitor, settings.moved_to, login, portal.accounts)
+    app = Public(layered, names.visitor, settings.moved_to, login, portal.accounts, portal.overview)
     from_main = split.FromMain(app, layered, apps, secret) if only else None
     app = Guard(from_main or app)
 

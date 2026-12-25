@@ -117,10 +117,10 @@ TEXTS = {
     "{name} のトップへ": {"ko": "{name} 첫 화면으로", "en-GB": "{name} home", "zh-TW": "前往 {name} 首頁"},
     # 持ち主向けの欄（一覧の下、訪問者には出ない）
     "持ち主向け": {"ko": "소유자용", "en-GB": "For the owner", "zh-TW": "擁有者專用"},
-    "持ち主のページ（操作履歴・通知・ログアウト）": {
-        "ko": "소유자 페이지(작업 기록·알림·로그아웃)",
-        "en-GB": "Owner’s page (activity log, alerts, sign out)",
-        "zh-TW": "擁有者頁面（操作紀錄、通知、登出）",
+    "持ち主のページ（全サイトの状態・利用者・操作履歴）": {
+        "ko": "소유자 페이지(모든 사이트의 상태·사용자·작업 기록)",
+        "en-GB": "Owner’s page (every site’s state, users, activity log)",
+        "zh-TW": "擁有者頁面（所有網站的狀態、使用者、操作紀錄）",
     },
     "サイトを足すには sites.toml に [[site]] を1つ書き足します（VM へは master に push して約 1 分）。": {
         "ko": "사이트를 추가하려면 sites.toml에 [[site]]를 하나 덧붙입니다 (VM에는 master에 push하면 약 1분).",

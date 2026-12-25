@@ -150,13 +150,14 @@ class Page:
         head = "".join(f'<th scope="col">{self.say(words)}</th>' for words in heads)
         return f'<table class="history"><thead><tr>{head}</tr></thead><tbody>{"".join(lines)}</tbody></table>'
 
-    def own_log(self, user_id: str) -> str:
-        """本人に見せる履歴。owner がしたことは、したことだけ（owner の IP アドレスと端末は見せない）。"""
+    def own_log(self, user_id: str, since: float) -> str:
+        """本人に見せる履歴。owner がしたことは、したことだけ（owner の IP アドレスと端末は見せない）。``since``: この端末が
+        ログインした時刻。"""
         rows = [
             {**row, "ip": "", "host": "", "device": "owner"} if row["do"].startswith("admin-") else row
             for row in map(dict, self.store.log(user_id, LOG_SHOWN))
         ]
-        return ownerpage.log(self.lang, rows)
+        return ownerpage.log(self.lang, rows, since, self.environ)
 
 
 def _whole(text: str | None) -> int:
@@ -339,7 +340,8 @@ def _signed_in(page: Page, user, device, visitor: bool):
     admin = ""
     if not visitor:
         links = (
-            f'<p class="settings-row"><a class="button quiet" href="/owner/users">{say("利用者の管理")}</a>'
+            f'<p class="settings-row"><a class="button quiet" href="/owner">{say("持ち主のページ")}</a>'
+            f'<a class="button quiet" href="/owner/users">{say("利用者の管理")}</a>'
             f'<a class="button quiet" href="/owner/log">{say("全員の履歴")}</a></p>'
         )
         if owner:
@@ -359,7 +361,8 @@ def _signed_in(page: Page, user, device, visitor: bool):
         + page.part("ログイン中の端末", f'<ul class="devices">{rows}</ul>')
         + page.part(
             "自分の履歴",
-            page.lead("心当たりのないログインがあれば、新しいコードを作ってください。") + page.own_log(user["id"]),
+            page.lead("心当たりのないログインがあれば、新しいコードを作ってください。")
+            + page.own_log(user["id"], device["made"]),
         )
         + page.part("合言葉コード", code)
         + page.part("名前", rename)
@@ -507,8 +510,8 @@ def _users(page: Page, asked: dict):
     )
     main = (
         f'<div class="notes-head"><h1>{say("利用者の管理")}</h1>'
-        f'<p class="settings-row"><a class="button quiet" href="/owner/log">{say("全員の履歴")}</a>'
-        f'<a class="button quiet" href="/owner">{say("持ち主のログイン")}</a></p></div><div class="notes-days">'
+        f'<p class="settings-row"><a class="button quiet" href="/owner">{say("持ち主のページ")}</a>'
+        f'<a class="button quiet" href="/owner/log">{say("全員の履歴")}</a></p></div><div class="notes-days">'
         + page.part(
             "利用者",
             f"<p>{say('{n} 人（上限 {most} 人）', n=len(people), most=accounts.USERS_MAX)}</p>"
@@ -668,7 +671,8 @@ def _log(page: Page, asked: dict):
         + page.lead(
             "日時は秒まで、IP アドレスは全桁です。IP アドレスが「-」の行は、正しく取れていなかったころの分です。1 年たったものは自動で消えます。"
         )
-        + f'<p class="settings-row"><a class="button quiet" href="/owner/users">{say("利用者の管理")}</a>{newest}</p></div>{table}'
+        + f'<p class="settings-row"><a class="button quiet" href="/owner">{say("持ち主のページ")}</a>'
+        f'<a class="button quiet" href="/owner/users">{say("利用者の管理")}</a>{newest}</p></div>{table}'
     )
     return page.send(title, main)
 

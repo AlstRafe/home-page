@@ -51,13 +51,18 @@ def _changed(path: Path) -> datetime | None:
 
 
 def machine(folder: Path) -> dict:
-    """The machine now: ``load`` (1 minute), ``memory`` and ``swap`` (used, total bytes), ``disk``
-    (free, total bytes where ``folder`` is), ``process`` (this server's resident bytes). What a
-    system does not tell (Windows has no /proc) is left out."""
+    """The machine now: ``load`` (1 minute), ``waiting`` (the part of the last minute, 0 to 1, in which work waited
+    for the CPU), ``memory`` and ``swap`` (used, total bytes), ``disk`` (free, total bytes where ``folder`` is),
+    ``process`` (this server's resident bytes). What a system does not tell (Windows has no /proc) is left out."""
     found: dict = {}
     try:
         found["load"] = os.getloadavg()[0]
     except AttributeError, OSError:
+        pass
+    try:
+        first = Path("/proc/pressure/cpu").read_text(encoding="ascii")  # some avg10=0.00 avg60=1.25 avg300=...
+        found["waiting"] = float(first.split("avg60=", 1)[1].split(None, 1)[0]) / 100
+    except OSError, ValueError, IndexError:
         pass
     info = _proc_numbers("/proc/meminfo")
     if "MemTotal" in info and "MemAvailable" in info:
