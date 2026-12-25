@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import sys
 import tempfile
 import threading
@@ -18,9 +20,29 @@ import vmbench
 from test_homepage import PUBLIC, H, call
 
 import homepage
-from homepage import ops
+from homepage import ops, ownerpage
 
 TOKEN = "test-token"
+
+
+def every_alert() -> list[str]:
+    """A warning of each kind that deploy/diag.py writes, by its own code."""
+    unit = "homepage-val.service"
+    first = {"collected": "2026-12-17T10:00:00+0900", "system": {"unit_cpu": {unit: {"CPUUsageNSec": "0"}}}}
+    second = {
+        "collected": "2026-12-17T10:05:00+0900",
+        "memory": {"MemAvailable": "30000 kB"},
+        "disk_free_gb": 1.4,
+        "units": {unit: {"MemoryCurrent": str(390 * 2**20), "MemoryHigh": str(400 * 2**20)}},
+        "system": {
+            "unit_cpu": {unit: {"CPUUsageNSec": str(60 * 10**9)}},
+            "pressure": {"cpu": ["some avg10=1.00 avg60=1.00 avg300=55.00 total=1"]},
+        },
+    }
+    with mock.patch.object(diag, "STRIKES", 1):
+        alerts = diag.budgets(second, first)[0]
+    with mock.patch.object(diag.urllib.request, "urlopen", side_effect=TimeoutError):
+        return [*alerts, f"サイトのプロセスが答えません: {diag.local_sites()[2]}"]
 
 
 class OpsTests(unittest.TestCase):
@@ -186,6 +208,19 @@ class OpsTests(unittest.TestCase):
             ops.end_tokens()
             self.assertEqual((asks(second), ops.tokens(), ops.shown_token()), (404, [], ""))
 
+    def test_the_last_check_for_the_owners_page(self):
+        self.assertEqual(ops.last_check()["alerts"], [])
+        self.diag.write_text(json.dumps({"alerts": ["x"], "backups": ["y 1 KB"], "heartbeat": "200", "units": {}}))
+        os.utime(self.diag, (5000, 5000))
+        self.assertEqual(ops.last_check(), {"at": 5000, "alerts": ["x"], "backups": ["y 1 KB"], "heartbeat": "200"})
+        with mock.patch.object(Path, "read_text", side_effect=AssertionError("read again")):
+            self.assertEqual(ops.last_check()["at"], 5000)
+        for broken in ("[]", "{", '{"alerts": 5}'):
+            self.diag.write_text(broken)
+            self.assertEqual(ops.last_check(), {}, broken)
+        self.diag.unlink()
+        self.assertEqual(ops.last_check(), {})
+
     def test_a_missing_state_file_is_said(self):
         self.diag.unlink()
         answer = json.loads(call(self.portal, "/_ops", HTTP_AUTHORIZATION=f"Bearer {TOKEN}")[2])
@@ -216,6 +251,18 @@ class DiagTests(unittest.TestCase):
         self.assertEqual(len(alerts), 4, alerts)
         self.assertTrue(any("homepage-val.service の CPU 20%" in text for text in alerts))
         self.assertEqual(diag.budgets(state("x", 0), {})[0], [])
+
+    def test_the_owners_page_says_every_alert_in_every_language(self):
+        source = Path(diag.__file__).read_text(encoding="utf-8")
+        alerts = every_alert()
+        self.assertEqual(len(alerts), len(ownerpage.ALERTS), alerts)
+        self.assertIn(alerts[-1].partition(": ")[0], source)
+        for text in alerts:
+            for lang in ("ko", "en-GB", "zh-TW"):
+                said = ownerpage._alert(lang, text, {"homepage-val.service": "VAL Tracker"})
+                self.assertNotRegex(said, "[ぁ-ヿ]|homepage-val", text)
+                self.assertEqual(sorted(re.findall(r"\d[\d.]*", said)), sorted(re.findall(r"\d[\d.]*", text)), said)
+        self.assertEqual(ownerpage._alert("ko", "新しい警告", {}), "新しい警告")
 
     def test_the_heartbeat_pings_and_says_fail_with_the_alerts(self):
         url = Path(tempfile.mkdtemp()) / "heartbeat-url"

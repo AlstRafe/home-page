@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import io
+import itertools
 import json
 import re
 import shutil
@@ -25,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "deploy"))
 from test_health import NOW, history  # noqa: E402
 from test_homepage import PUBLIC, call  # noqa: E402
+from test_ops import every_alert  # noqa: E402
 
 import homepage  # noqa: E402
 from homepage import health, i18n, ops, ownerpage, server, split  # noqa: E402
@@ -246,13 +248,21 @@ class LeakTests(unittest.TestCase):
         said = [f"/owner?done={code}&at={int(NOW)}" for code in ownerpage.SAID]
         looks = [([], "", []), ([old], "off", log), ([used], "200", log), ([new], "200 fail", log)]
         looks += [([used, new], "404", log)] * (len(said) - len(looks))
-        for path, (tokens, last, rows) in zip(said, looks, strict=True):
+        checks = [{}, {"at": NOW, "alerts": every_alert(), "backups": []}]
+        checks += [
+            {"at": NOW - 3600, "backups": [f"news-instance-2026{day}-030000.tar.gz 9 KB"]} for day in (1101, 1206)
+        ]
+        for path, (tokens, last, rows), checked in zip(said, looks, itertools.cycle(checks)):
 
             def answer(environ, start_response, last=last, rows=rows):
                 heartbeat = {"host": "hc-ping.com" if last else "", "last": last}
-                return ownerpage.owner_page(environ, start_response, "in", "", rows, heartbeat)
+                overview = {**self.portal.overview(environ), "problems": [], "pending": True}
+                return ownerpage.owner_page(
+                    environ, start_response, "in", "", rows, heartbeat, since=NOW, overview=overview
+                )
 
             with (
+                mock.patch.object(ops, "last_check", return_value=checked),
                 mock.patch.object(ops, "tokens", return_value=tokens),
                 mock.patch.object(ops, "shown_token", return_value="secret" if new in tokens else ""),
             ):

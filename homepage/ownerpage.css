@@ -1,0 +1,690 @@
+/* 持ち主のページとログイン（/owner、homepage/ownerpage.py）だけの見た目。floor.css の上に重ねる: 区画（.bay）と各サイトの色、
+   ステンシルの数字、シャッターの色はそちら。ログインはシャッターの下りた格納庫に掛けた札（.sign）、ログインすると計器盤
+   （.board: サイトとサーバーの灯りが並ぶ）と、持ち主だけのページへの入口、合言葉と死活通知の区画、操作履歴。 */
+.board,
+.sign {
+  --face: #141614;
+  --ink: #e7eae7;
+  --soft: #a7aea9;
+  --line: #333a36;
+  --edge: #7a837d;
+  --screen: #202422;
+  --link: #e7eae7;
+  --on-link: #141614;
+  --warn: #f4b95a;
+  --up: #46bf6c;
+  --minor: #f4b95a;
+  --down: #ff6a5e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.board, .sign) {
+    --face: #0c0e0d;
+  }
+}
+:root[data-theme="dark"] :is(.board, .sign) {
+  --face: #0c0e0d;
+}
+/* 立入禁止の縞 */
+:is(.board, .sign)::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.6rem;
+  background: repeating-linear-gradient(-45deg, #f0b400 0 0.7rem, #141614 0.7rem 1.4rem);
+  content: "";
+}
+
+/* 灯り: 緑（動いている）、黄（確かめる）、赤（止まっている）、消えている（まだない） */
+.lamp {
+  display: inline-block;
+  flex: none;
+  width: 0.7em;
+  height: 0.7em;
+  border: 1px solid var(--edge);
+}
+.lamp.up {
+  border-color: var(--up);
+  background: var(--up);
+}
+.lamp.minor {
+  border-color: var(--minor);
+  background: var(--minor);
+}
+.lamp.down {
+  border-color: var(--down);
+  background: var(--down);
+}
+
+/* 並べ方は窓ではなく中身の幅で決める（文字を大きくすると、同じ窓でも入る字が減る） */
+.owner-page main {
+  max-width: none;
+  container-type: inline-size;
+}
+
+.one {
+  display: inline-block;
+  vertical-align: top;
+}
+
+/* 名前とログアウト */
+.own-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  padding: clamp(1rem, 0.5rem + 2vw, 2.25rem) 0 1.25rem;
+}
+.own-head h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 1.2rem + 2.4vw, 3rem);
+  line-height: 1.25;
+}
+.own-head .lead {
+  order: 3;
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 1rem;
+}
+
+/* 計器盤 */
+.owner-page .board {
+  padding: 0.6rem 0 0;
+}
+.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  padding: 0.9rem 1.35rem 0.6rem;
+}
+.board-head h2 {
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0;
+  font-size: clamp(1.25rem, 1.05rem + 0.9vw, 1.75rem);
+}
+.board-head p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.1rem;
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+.board-head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--ink);
+}
+.findings {
+  margin: 0;
+  padding: 0 1.35rem 1rem;
+  list-style: none;
+}
+.findings > li {
+  padding: 0.6rem 0 0.6rem 1.1rem;
+  border-top: 1px solid var(--line);
+  color: var(--minor);
+  font-weight: 600;
+  text-indent: -1.1rem;
+}
+.findings > li::before {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.6rem;
+  background: currentColor;
+  content: "";
+}
+.findings .left-note {
+  color: var(--ink);
+  font-weight: 400;
+  text-indent: 0;
+}
+.findings .copy {
+  background: var(--screen);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 -1px -1px 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.tile {
+  position: relative;
+  min-width: 0;
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+}
+.tile::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--lamp, var(--line));
+  content: "";
+}
+.tile.up {
+  --lamp: var(--up);
+}
+.tile.minor {
+  --lamp: var(--minor);
+}
+.tile.down {
+  --lamp: var(--down);
+}
+.tile > * {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0.85rem 0.8rem 0.8rem;
+  color: inherit;
+  text-decoration: none;
+}
+/* 名前・数字・ただし書き・帯が、隣の灯りと同じ高さに並ぶ */
+@supports (grid-template-rows: subgrid) {
+  .tile,
+  .tile > * {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    height: auto;
+  }
+  .t-note {
+    grid-row: 3;
+  }
+  .strip {
+    grid-row: 4;
+  }
+}
+.t-name {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.t-value {
+  align-self: end;
+  color: var(--soft);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.t-value b {
+  color: var(--ink);
+  font:
+    900 2.25rem/0.95 "Stencil",
+    Impact,
+    sans-serif;
+}
+.t-value strong {
+  color: var(--ink);
+  white-space: normal;
+}
+.tile.minor .t-value :is(b, strong) {
+  color: var(--minor);
+}
+.tile.down .t-value :is(b, strong) {
+  color: var(--down);
+}
+.t-note {
+  color: var(--soft);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.strip {
+  display: block;
+  width: 100%;
+  height: 0.4rem;
+  margin-top: 0.6rem;
+  fill: var(--line);
+}
+.strip .lit {
+  fill: var(--ink);
+}
+.strip .ok {
+  fill: var(--up);
+}
+.strip .minor {
+  fill: var(--minor);
+}
+.strip .major {
+  fill: var(--down);
+}
+.tile a:hover .t-name {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.tile a:focus-visible {
+  outline-offset: -4px;
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* 計器盤の下: 区画と、床に直接書いた操作履歴 */
+.own-parts {
+  display: grid;
+  gap: 2.25rem 1.5rem;
+  margin-top: 0.875rem;
+}
+/* 赤い帯のある区画も、見出しは隣とそろえる */
+.own-bays .paper {
+  padding-top: calc(1.25rem - 7px);
+}
+.own-bays h2 {
+  padding: 0;
+}
+.own-bays h2 a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.own-bays .bay:not(.plain) h2 {
+  margin: -0.6rem 0;
+}
+.own-bays,
+.own-sites {
+  display: grid;
+  gap: 0.875rem;
+}
+.own-bays {
+  align-content: start;
+}
+.own-bays > * {
+  min-width: 0;
+}
+.own-sites {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.owner-page .links-now {
+  margin-top: 0.5rem;
+}
+.owner-page .links-now ul {
+  margin: 0;
+}
+.owner-page .bay :is(p, form) {
+  margin-bottom: 0;
+}
+.owner-page .bay .state {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  margin: 0.9rem 0 0;
+  font-weight: 700;
+}
+.owner-page .bay.plain > p,
+.owner-page .bay.plain > form {
+  margin-top: 0.9rem;
+}
+.owner-page .bay .hint {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+.owner-page .bay .button.quiet {
+  border-color: var(--edge);
+}
+/* 押したボタンの結果 */
+.owner-page :is(.done, .problem) {
+  margin: 0.9rem 0 0;
+  padding: 0.6rem 0.9rem;
+  border-left: 5px solid currentColor;
+  background: var(--screen);
+  font-weight: 700;
+}
+.owner-page .done {
+  color: var(--up);
+}
+.owner-page .problem {
+  color: var(--warn);
+}
+
+/* 欄のあるフォーム: ログインと死活通知の URL */
+.signin {
+  display: grid;
+  gap: 0.45rem;
+}
+.signin label {
+  font-weight: 700;
+}
+.signin input {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--screen);
+  color: var(--ink);
+  font: inherit;
+}
+.signin input::placeholder {
+  color: var(--soft);
+}
+/* 輪は枠の所に（すき間をあけると、区画の端からはみ出す） */
+.signin input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
+.signin input[aria-invalid] {
+  border-color: var(--warn);
+}
+.signin :is(.open, .button) {
+  justify-self: start;
+  margin-top: 0.35rem;
+}
+
+/* 新しい合言葉: 何をどこに貼るか、1 つずつコピーのボタン付き */
+.token {
+  margin: 0;
+}
+.token dt {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.token dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+}
+.token code {
+  flex: 1 1 11rem;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--edge);
+  background: var(--screen);
+  font: 0.875rem/1.5 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.token .button {
+  flex: none;
+}
+.more-in {
+  margin-top: 0.4rem;
+}
+.more-in summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--soft);
+  font-weight: 600;
+  cursor: pointer;
+}
+.more-in summary::before {
+  width: 1.2em;
+  content: "+";
+}
+.more-in[open] summary::before {
+  content: "−";
+}
+.more-in summary::-webkit-details-marker {
+  display: none;
+}
+.more-in p {
+  margin: 0 0 0.75rem;
+}
+
+/* 操作履歴: 日ごとに、時刻・したこと・端末と接続元 */
+.own-log {
+  padding-top: 1rem;
+  border-top: 5px solid var(--ink);
+}
+.own-log h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.own-log .desc {
+  max-width: 40rem;
+  margin: 0.4rem 0 0;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+}
+.own-log h3 {
+  margin: 1.25rem 0 0.35rem;
+  font-size: 1rem;
+}
+.own-log ol {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+.own-log li {
+  display: flex;
+  gap: 1rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+}
+.own-log time {
+  flex: none;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.own-log p {
+  margin: 0;
+}
+.own-log p + p,
+.own-log b + span {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+.own-log code {
+  margin-left: 0.5rem;
+  font: 0.8125rem/1.7 var(--mono);
+}
+.own-log .refused b {
+  color: var(--warn);
+}
+.own-log .this {
+  margin-left: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+/* ログイン: シャッターの下りた格納庫と、そこに掛けた札 */
+.shut {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh / var(--view-zoom, 1));
+}
+.shut main {
+  position: relative;
+  flex: 1;
+  padding: clamp(1.25rem, 10vh, 7rem) var(--gutter) 4rem;
+  border-bottom: 0.6rem solid var(--paint);
+  background: repeating-linear-gradient(var(--door-a) 0 0.7rem, var(--door-b) 0.7rem 1.4rem);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 扉いっぱいにペンキで書いた名前（一覧の先頭と同じ字）。段の筋が字の上にも通る */
+.painted {
+  position: absolute;
+  inset: auto var(--gutter) 1.75rem;
+  line-height: 0;
+}
+.painted::after {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, transparent 0 0.7rem, var(--door-b) 0.7rem 1.4rem);
+  opacity: 0.16;
+  content: "";
+}
+.painted svg {
+  width: 100%;
+  height: clamp(5.5rem, 17vw, 15.5rem);
+  fill: var(--paint);
+}
+.painted text {
+  font:
+    900 245px/1 "Stencil",
+    Impact,
+    "Arial Narrow",
+    sans-serif;
+}
+.sign {
+  position: relative;
+  z-index: 1;
+  max-width: 26rem;
+  padding: 2.25rem 1.5rem 0.75rem;
+  background: var(--face);
+  color: var(--ink);
+}
+.sign h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+.sign .lead {
+  margin: 0.5rem 0 0;
+  color: var(--soft);
+  font-size: 1rem;
+}
+.sign .problem {
+  margin: 1rem 0 0;
+}
+.sign .signin {
+  margin-top: 1.25rem;
+}
+.sign .open {
+  justify-self: stretch;
+  justify-content: center;
+  min-height: 3rem;
+  margin-top: 0.75rem;
+  background: var(--link);
+  color: var(--on-link);
+}
+.sign .go {
+  margin: 0.75rem 0 0;
+}
+.sign .back {
+  color: inherit;
+}
+
+@container (max-width: 19.5rem) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .own-sites {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 45rem) {
+  .tile > * {
+    padding-inline: 0.65rem;
+  }
+  .own-bays .bay:not(.plain) {
+    padding: 1rem 1rem 1.1rem;
+  }
+  .own-bays .paper:not(.plain) {
+    padding-top: calc(1rem - 7px);
+  }
+  .own-bays .bay:not(.plain) h2 {
+    font-size: 1.2rem;
+  }
+}
+/* サイトの灯りを 1 段に、サーバーの灯りを次の段に */
+@container (min-width: 36rem) and (max-width: 63.99rem) {
+  .tiles {
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+  }
+  .tile {
+    grid-column: span 5;
+  }
+  .tile.site {
+    grid-column: span 4;
+  }
+}
+@container (min-width: 45rem) {
+  .own-bays {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .own-sites {
+    grid-column: 1 / -1;
+  }
+}
+@container (min-width: 64rem) {
+  .tiles {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-template-columns: none;
+  }
+  .tile > * {
+    padding-top: 1rem;
+  }
+  .t-value b {
+    font-size: 2.75rem;
+  }
+  .own-parts {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+@container (min-width: 100rem) {
+  .own-parts {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  }
+  .own-bays {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .own-sites {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 動き: 計器盤のシャッターが巻き上がり、灯りが一度そろって黄色に点いてから、いまの色に変わる（灯りの点検）。ボタンの結果を
+   見に戻ったとき（.still）は動かさない。ほかの区画のシャッターは一覧だけ */
+.owner-page .bay:not(.board)::after,
+.still .board::after {
+  content: none;
+}
+:root:has(.still) {
+  scroll-behavior: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .owner-page .board::after {
+    border-color: var(--paint);
+    animation: shutter 0.9s var(--settle) backwards;
+    animation-timeline: auto;
+  }
+  .owner-page:not(.still) .tile::before {
+    animation: lamp-test 1.5s steps(1) backwards;
+  }
+  .owner-page:not(.still) .tile .strip {
+    animation: sweep 0.9s var(--settle) 0.35s backwards;
+  }
+}
+@keyframes lamp-test {
+  from {
+    background: var(--line);
+  }
+  30% {
+    background: var(--minor);
+  }
+  85% {
+    background: var(--lamp, var(--line));
+  }
+}
+@keyframes sweep {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}

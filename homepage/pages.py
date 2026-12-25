@@ -127,6 +127,17 @@ def page_links(lang: str, home: str, here: str = "") -> str:
     return f'<nav class="pages" aria-label="Hangar"><ul>{rows}</ul></nav>'
 
 
+def stencil(text: str) -> str:
+    """A short Latin name in stencil letters stretched to the width of its box (an SVG text: any window, no script;
+    floor.css has the font). The box is the letters themselves: capitals 0.8 em tall fill its height (245px), and the
+    text starts a little to the left and runs a little over, by the blank that its first and last letters carry, so
+    that the ink meets the margins."""
+    return (
+        '<svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">'
+        f'<text x="-16" y="198" textLength="1024" lengthAdjust="spacingAndGlyphs">{html.escape(text.upper())}</text></svg>'
+    )
+
+
 def shell(
     lang: str,
     home: str,
@@ -139,12 +150,13 @@ def shell(
     foot: bool = True,
     here: str = "",
     colours: tuple[str, str] = PAPER,
+    styles: tuple[str, ...] = (),
 ) -> str:
     """Every portal page besides the index (release notes, status, 404, 500, the owner's login) in one frame: the
     bar with the list's name, the theme and the language; the main part; the way back at the foot. ``title``,
     ``main`` and ``head`` (more of ``<head>``) are HTML already; ``brand`` is the list's name (else 「サイト一覧」);
     ``here`` is the page's own address among the bar's links (page_links); ``colours``: its background, light and
-    dark, for the phone's toolbar;
+    dark, for the phone's toolbar; ``styles``: its own stylesheets (files of this package), after the common one;
     ``foot``: False for pages whose main part ends with the way back already (404, 500, login)."""
     e = html.escape
     back = e(i18n.text(lang, "サイト一覧"))
@@ -154,8 +166,11 @@ def shell(
         f'<meta name="color-scheme" content="light dark">{theme_colours(*colours)}<script>{THEME_SCRIPT}</script>'
         f"<title>{title}</title>{head}"
         f'<link rel="icon" href="{e(home)}favicon.svg" type="image/svg+xml">'
-        f'<link rel="stylesheet" href="{e(web.asset("portal.css", home))}" integrity="{web.integrity("portal.css")}"></head>'
-        f'<body class="{body}"><header class="ln"><a class="brand" href="{e(home)}">{e(brand) or back}</a>{page_links(lang, home, here)}'
+        + "".join(
+            f'<link rel="stylesheet" href="{e(web.asset(name, home))}" integrity="{web.integrity(name)}">'
+            for name in ("portal.css", *styles)
+        )
+        + f'</head><body class="{body}"><header class="ln"><a class="brand" href="{e(home)}">{e(brand) or back}</a>{page_links(lang, home, here)}'
         f'<div class="tools">{theme_button(lang)}{i18n.menu(lang)}</div></header><main>{main}</main>'
         + (
             f'<footer class="foot"><div><p><a class="back" href="{e(home)}"><span class="arrow-back" aria-hidden="true">'

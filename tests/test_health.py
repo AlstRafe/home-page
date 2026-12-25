@@ -78,7 +78,7 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(health.why("ja", "inactive"), "サーバーが止まっていました")
         self.assertEqual(health.why("ja", "URLError: refused"), "つながりませんでした")
         self.assertEqual(health.length("ja", 3 * 3600 + 120), "3 時間 2 分")
-        self.assertEqual(health._percent(0.99999), "99.99%")
+        self.assertEqual(health.percent(0.99999), "99.99%")
 
     def test_broken_files_are_no_record(self):
         folder = Path(tempfile.mkdtemp())

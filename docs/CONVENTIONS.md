@@ -208,10 +208,12 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 | `--sv-now`            | `#ffe38f`             | `#3b3413`             | 診断の「今日」の行（なければ `--alt`）         |
 | `--sv-aim`            | `#d3201f`             | `#ff6b63`             | 診断の棒の目標の線（なければ `--ink`）         |
 
-Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけの [`homepage/floor.css`](../homepage/floor.css)）の決まり:
+Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけの [`homepage/floor.css`](../homepage/floor.css)、持ち主のページだけの [`homepage/ownerpage.css`](../homepage/ownerpage.css)）の決まり:
 
-- 名前は SVG の文字を窓の幅まで伸ばす（`_wordmark`）。書体は Big Shoulders Stencil 900 の英大文字・数字だけ（[`homepage/fonts/`](../homepage/fonts/)、4 KB）。ほかの見出しは言語ごとの `--sans` の 800
+- 名前は SVG の文字を窓の幅まで伸ばす（`pages.stencil`）。書体は Big Shoulders Stencil 900 の英大文字・数字だけ（[`homepage/fonts/`](../homepage/fonts/)、4 KB）。ほかの見出しは言語ごとの `--sans` の 800
 - 区画（`.bay`）の中身の順: 番号と名前 → 1〜2 行の説明 → いまの中身（`preview`。1 本目を大きく）→ 検索欄 → よく使うページ → 入口のボタン。中身がないときは、よく使うページを行にして出す
+- 持ち主のページ（`/owner`）は格納庫の計器盤: 黒い盤に灯りを並べ（緑 = 動いている、黄 = 確かめる、赤 = 止まっている）、数字はステンシル、確かめることは灯りの上に文で出す。色だけに意味を持たせない（状態の言葉か数字を必ず添える）。ログインは、シャッターの下りた扉に掛けた札
+- 並べ方を窓でなく中身の幅で決めたいところは `@container` を使う（「文字の大きさ」が大きいと、同じ窓でも入る字が減る。`@media` は変わらない）
 - 角は 0、影・グラデーション・ぼかしは使わない（固定のバーの地だけぼかす）。左右の余白は 1rem / 1.5rem（48rem 以上）/ 2rem（64rem 以上）で、どのページも左ぞろえ
 - 文字: 本文に 0.875rem より小さい文字は使わない。見出しは `text-wrap: balance`
 - 改行: 日本語・中国語は語の途中で折らない。どのブラウザでも同じになるよう、サーバーで文節の間に `<wbr>` を入れ（Home Page は [`homepage/phrases`](../homepage/phrases/__init__.py)。Google BudouX の学習済みモデル。中国語はモデルが確かな位置だけ使い、1 字だけの塊は隣とつなぐ。日本語は漢字と漢字の間で切らない。モデルが語の途中で切るもの（お気に入り、切り替え、重新啟動…）は `WORDS` に、数と単位（6件、6か月、33萬人、同一個）は `NUMBER` に入れてひとまとまりに。10 字を超える文節は、次に確かな位置でもう一度切る）、CSS は `word-break: keep-all; overflow-wrap: anywhere`。`word-break: auto-phrase` は Chrome だけなので頼らない。韓国語は `keep-all`、見出しと中央寄せの説明文は `text-wrap: balance`、本文は `pretty`。どのモデルを使うかはページの言語でなく文字で決める（英語のページの日本語の記事名も）。短い英字の名前（「Riot ID」）、英字・数字とその後の語（「Riot ID を」「約 1 分」「60 試験」）はノーブレークスペースで、閉じ括弧とその後の助詞（「）を」「]]를」）は U+2060 でつなぐ。「16 GB」のような値の並びは 1 つずつ `white-space: nowrap`。決まりは 4 つのリポジトリの `phrases/__init__.py` と CoreLab の `js/ui/wrap.js` で同じ（直すときはそろえる）。確かめるときは 360〜1920px × 4 言語で全テキストの改行位置を取り出し、語の途中・1 字だけの行がないことを見る
@@ -231,7 +233,7 @@ Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけ
 
 - `sites.toml` の `[[site]]` に登録する（静的なら `folder`、Python なら `python` と `entry`）。名前・説明・タグは `[site.ko]` などで 4 言語
 - 区画に並べるいまの中身は `preview`（静的サイトは `portal.json`、文は `{"ja": …, "ko": …, "en-GB": …, "zh-TW": …}`）。`items` は `[文, 道]` か `[文, 道, 前に添える短い言葉]`（時刻・媒体・数字）、`image` はサイト内の絵の道（`paper` では記事の写真、`arena` では立ち絵）
-- サイト内の検索があれば `search`（`{q}` 入りのアドレス）と `search_hint` で区画に検索欄を、よく使うページは `links` で並べる（どちらも 4 言語）
+- サイト内の検索があれば `search`（`{q}` 入りのアドレス）と `search_hint` で区画に検索欄を、よく使うページは `links` で並べる（どちらも 4 言語）。持ち主だけが開けるページは `owner_links`（同じ形、4 言語）に書くと、持ち主のページ（`/owner`）に並ぶ
 - 全サイトの検索（`/search?q=`、`Ctrl+K` の欄、404 の欄。[`homepage/find.py`](../homepage/find.py)）に中身を出すには、Python のサイトは `site()` の返す `find(words, lang)` → `[(題名, サイト内の道, ひとこと), …]`（多くて 5 件、訪問者の言語で、2 秒以内に）、静的サイトは `find = "find.json"`（`[{"t": 題名, "p": 道, "n": ひとこと, "k": ほかの言葉}]`。`t` と `n` は `{"ja": …, "ko": …}` でもよい）。決まった形の言葉をそのまま受け取るサイトは `takes`（正規表現。Riot ID → VAL Tracker、YouTube のリンク → Y2 Converter）で、いちばん上に出る。検索がその形しか受け取らないサイトは `takes_only = true`（ほかの言葉では `find` の答えだけを出し、そのサイトの検索へは送らない）。名前のほかの呼び名は `called = "ニュース, 新聞"`（4 言語）。並びは題名の近い順で、同じアドレスは 1 度だけ
 - 区画の顔は `bay`（`paper` / `console` / `arena` / `label` / `plain`。見た目は `homepage/floor.css`）
 - folder のサイトのページで続けて並ぶ自前の `<script src="…" defer></script>` は、ポータルが 1 本（`_bundle/<版>.js`、1 年キャッシュ）にまとめて配る（CoreLab 57 本 → 1 本）。順番は同じなので動きは変わらない。まとめたくないスクリプトは `defer` を外すか、間に別の要素を挟む

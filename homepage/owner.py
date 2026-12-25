@@ -178,23 +178,27 @@ class Owner:
 
     def signed_in(self, environ, now: float | None = None) -> bool:
         """Whether this request carries a cookie this server gave (for the password set now)."""
+        return self.since(environ, now) > 0
+
+    def since(self, environ, now: float | None = None) -> int:
+        """When this device signed in (seconds since 1970), 0 when it is not."""
         raw = environ.get("HTTP_COOKIE", "")
         if COOKIE not in raw:
-            return False
+            return 0
         data = self._read()
         if data is None:
-            return False
+            return 0
         # Read by hand: SimpleCookie drops every cookie after one it cannot parse (a site's own may be such).
         value = next(
             (part.strip()[len(COOKIE) + 1 :] for part in raw.split(";") if part.strip().startswith(COOKIE + "=")), ""
         )
         issued, _, signature = value.partition(".")
         if not issued.isdecimal():
-            return False
+            return 0
         now = time.time() if now is None else now
         if not -60 <= now - int(issued) <= SECONDS:
-            return False
-        return hmac.compare_digest(signature, self._sign(data["key"], int(issued)))
+            return 0
+        return int(issued) if hmac.compare_digest(signature, self._sign(data["key"], int(issued))) else 0
 
 
 _history_lock = threading.Lock()

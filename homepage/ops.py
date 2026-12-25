@@ -173,6 +173,26 @@ def allowed(environ) -> bool:
     return found is not None
 
 
+#: diag.py's last run as last_check() gave it, and the file it was read from.
+_checked: tuple = (None, {})
+
+
+def last_check() -> dict:
+    """What /owner shows of deploy/diag.py's last run: ``at`` (seconds since 1970), ``alerts``, ``backups`` and
+    ``heartbeat``, or {} without one. The file is long: read again only when diag.py wrote it anew."""
+    global _checked
+    try:
+        info = DIAG.stat()
+        stamp = DIAG, info.st_mtime_ns, info.st_size
+        if _checked[0] != stamp:
+            found = json.loads(DIAG.read_text(encoding="utf-8"))
+            lists = {key: [str(one) for one in found.get(key) or []] for key in ("alerts", "backups")}
+            _checked = stamp, {"at": info.st_mtime, "heartbeat": str(found.get("heartbeat", "")), **lists}
+    except OSError, ValueError, AttributeError, TypeError:
+        return {}
+    return _checked[1]
+
+
 def _process() -> dict:
     """This server's own memory and threads (/proc/self/status; empty where there is no /proc)."""
     found: dict = {"pid": os.getpid()}

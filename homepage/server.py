@@ -354,9 +354,11 @@ class Public:
 
     HEADERS = (("Strict-Transport-Security", "max-age=31536000"), ("X-Robots-Tag", "noindex"))
 
-    def __init__(self, app, visitor, moved_to: str = "", owner: Owner | None = None):
+    def __init__(self, app, visitor, moved_to: str = "", owner: Owner | None = None, overview=None):
         self.app, self.visitor, self.moved_to = app, visitor, host_without_port(moved_to)
         self.owner = owner
+        #: What the owner's page says of the sites and the machine (homepage.Portal.overview)
+        self.overview = overview or (lambda environ: {})
         #: /owner with the parts every page has (the search, the text size), as the sites have theirs from ``app``
         self.door = common.Layer(self._sign_in, keep=False)
 
@@ -479,6 +481,8 @@ class Public:
             history=owner_history.history(path=owner.path.with_name(owner_history.HISTORY.name)),
             heartbeat=owner_heartbeat(owner.path.with_name("heartbeat-url")),
             typed=typed,
+            since=owner.since(environ),
+            overview=self.overview(environ),
         )
 
 
@@ -498,11 +502,8 @@ def owner_heartbeat(path: Path) -> dict:
         url, saved = path.read_text(encoding="utf-8").strip(), path.stat().st_mtime
     except OSError:
         return {"host": "", "last": ""}
-    try:
-        sent = ops.DIAG.stat().st_mtime
-        last = str(json.loads(ops.DIAG.read_text(encoding="utf-8")).get("heartbeat", "")) if sent > saved else ""
-    except OSError, ValueError, AttributeError:
-        last = ""
+    checked = ops.last_check()
+    last = checked["heartbeat"] if checked and checked["at"] > saved else ""
     return {"host": url.split("://", 1)[-1].split("/", 1)[0], "last": last}
 
 
@@ -883,7 +884,7 @@ def main(argv: list[str] | None = None) -> int:
     layered = common.Layer(portal)
     if args.visitor:
         layered = as_visitor(layered)
-    app = Public(layered, names.visitor, settings.moved_to, Owner())
+    app = Public(layered, names.visitor, settings.moved_to, Owner(), portal.overview)
     from_main = split.FromMain(app, layered, apps, secret) if only else None
     app = Guard(from_main or app)
 

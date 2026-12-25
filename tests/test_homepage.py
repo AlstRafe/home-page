@@ -889,6 +889,25 @@ public = false
         self.assertIn('<nav class="now links-now" aria-label="Memo: よく使うページ"><ul>', page)
         self.assertIn(row.format("/memo/digest", "今日の<wbr>まとめ"), page)
 
+    def test_the_pages_only_the_owner_has(self):
+        self.search_and_links()
+        own = 'bay = "paper"\nowner_links = [["翻訳の設定", "/settings"]]\n'
+        text = self.config.read_text(encoding="utf-8").replace('app = "news"\n', f'app = "news"\n{own}')
+        self.write(text.replace("[site.ko]\n", '[site.ko]\nowner_links = ["번역 설정"]\n'))
+        name = {"SCRIPT_NAME": "/x"}
+        found = self.portal.overview(name)
+        self.assertEqual(found["pages"], [("NewsBridge", "/x/news/", "paper", [("翻訳の設定", "/x/news/settings")])])
+        self.assertEqual([row.name for row in found["rows"]][1:], ["NewsBridge", "CoreLab"])  # hidden ones as well
+        self.assertEqual((found["problems"], found["notes"]), ([], []))
+        self.assertIn("disk", found["machine"])
+        self.assertEqual(
+            self.portal.overview({"HTTP_COOKIE": "lang=ko"})["pages"][0][3], [("번역 설정", "/news/settings")]
+        )
+        self.assertNotIn("/news/settings", call(self.portal, "/")[2])  # not on the list: a visitor cannot open them
+        self.write(text.replace("[site.ko]\n", "[site.ko]\nowner_links = []\n"))
+        problems = self.portal.overview({})["problems"]
+        self.assertIn("[ko] の owner_links は、owner_links と同じ数の名前を同じ順に並べます（1 個）", problems[0])
+
     def notes(self, entries) -> None:
         """CoreLab's changes.json in the test's folder site, and its GitHub remote."""
         (self.game / "changes.json").write_text(json.dumps({"changes": entries}, ensure_ascii=False), encoding="utf-8")

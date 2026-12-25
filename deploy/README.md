@@ -81,7 +81,7 @@ setup.sh が DuckDNS の名前をこの VM の公開 IP に向け（毎日 `site
 公開アドレスでは、だれでも訪問者として表示される（News Site の設定・取得の状況・保存・単語帳はなく、既読も残らない）。持ち主の端末はパスワードでログインすると、公開アドレスのままで全部使える。
 
 1. PC で `ssh -t ubuntu@haruxera.duckdns.org "sudo bash '/srv/sites/Home Page/deploy/setup.sh' --owner"` → パスワード（10 文字以上）を 2 回。表示されない
-2. 各端末で `https://haruxera.duckdns.org/owner` を開いてログイン（400 日覚えている）。ログインした端末では、同じアドレスが「持ち主のページ」（保守用の合言葉・死活通知・操作履歴・ログアウト）になる
+2. 各端末で `https://haruxera.duckdns.org/owner` を開いてログイン（400 日覚えている）。ログインした端末では、同じアドレスが「持ち主のページ」（全サイトと VM の状態、持ち主だけのページへの入口、保守用の合言葉・死活通知・操作履歴・ログアウト）になる
 
 パスワードは scrypt のハッシュだけが `/srv/sites/state/owner.json` に残る。決め直すと、すべての端末がログアウトされる。やめるときは `--owner off`。パスワードの間違いは全体で 1 分に 5 回・1 時間に 20 回まで。
 
@@ -93,7 +93,7 @@ VM へは鍵の SSH でも入れる（Tailscale がなくてよい）: PC の公
 - **フェイルオーバー**: サイトのプロセスが答えないと、Caddy が CoreLab を自分でフォルダから配り、ほかのページには [`fallback/index.html`](fallback/index.html)（原因・戻る目安・予備のサイト、20 秒ごとに読み直す 503）を返す。Caddy が読めるのは `/run/sites/` に読み取り専用で見せたこの 2 つのフォルダだけ（`systemd/run-sites-*.mount`）。案内ページは `/_down` でいつでも見られ、`livecheck.py` が毎回確かめる
 - **外形監視**: Uptime（15 分ごと、GitHub の都合でよく遅れる）が止まると issue「サイトが答えていません」。`OPS_TOKEN` の Actions secret があると VM の中の警告（CPU・メモリの予算、ディスク、答えないプロセス、この 1 時間の例外）も issue「VM の警告（予算・エラー）」に
 - **死活通知**: `/owner`（ログイン中）に healthchecks.io などの ping URL を入れて「保存して試す」を押すと、すぐに 1 度送って届いたかを表示し、あとは VM が 5 分ごとに合図を送る（問題があれば `/fail`）。合図が途絶えるとそのサービスからメールが来る。GitHub の cron より確実
-- **予算**: `deploy/diag.py` の `CPU_BUDGET`（プロセスごとの CPU、5 分平均）、`MemoryHigh` の 90 %、空きメモリ 60 MB、ディスク 2 GB、CPU 待ち 40 %。2 回続いたら警告（`/_ops` の `diag.alerts`）。keepalive は数えない（Oracle の回収よけで、わざと使っている）
+- **予算**: `deploy/diag.py` の `CPU_BUDGET`（プロセスごとの CPU、5 分平均）、`MemoryHigh` の 90 %、空きメモリ 60 MB、ディスク 2 GB、CPU 待ち 40 %。2 回続いたら警告（`/_ops` の `diag.alerts` と、`/owner` の計器盤）。警告の文を足す・変えるときは `homepage/ownerpage.py` の `ALERTS` にも（ほかの言語のため。テストが見る）。keepalive は数えない（Oracle の回収よけで、わざと使っている）
 - **数字**: `/_ops` の `requests.detail`（アドレスごとの p50/p95/p99 と状態コード、CPU 秒、ディスクから読み戻したページ数）、`requests.cold`（2 分以上だれも来なかった後の最初の 1 回: 小さいサイトの訪問者がいちばん多く当たる待ち）、`diag.services`（サービスごとのメモリ・ディスク・待ち）、`requests.people`（人の要求だけの p50/p95/p99）、`requests.errors`（例外の種類別の数と最後の 20 件）。例外は journal にも 1 行の JSON（`"event": "error"`）
 - **別リージョンへのバックアップ**: 毎日のバックアップの最新を VM が [`backup-recipients.txt`](backup-recipients.txt) の公開鍵で暗号化（age）し、`.github/workflows/offsite-backup.yml` が毎朝 6:10 に `/_ops/backup` から取って Actions の artifact に 90 日残す。開けるのは持ち主の秘密鍵（`Home Page\instance\backup-key.txt`）だけ。戻すとき: `age -d -i backup-key.txt offsite.tar.gz.age > news-instance.tar.gz`
 - **保守用の合言葉**（`/_ops` を読む鍵）: `/owner`（ログイン中）の「合言葉を作る」。作った端末に 10 分だけ表示され、VM に残るのはハッシュだけ。新しく作っても、使用中のものは**新しいものが初めて使われるまで**止まらない（押しただけで見張りが切れないように）。すぐ止めるときは「合言葉を止める」

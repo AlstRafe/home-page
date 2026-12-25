@@ -6,6 +6,8 @@ import functools
 import http.client
 import importlib.util
 import io
+import itertools
+import json
 import os
 import re
 import shutil
@@ -16,6 +18,7 @@ import threading
 import time
 import tomllib
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 from urllib.parse import urlencode
@@ -25,7 +28,8 @@ sys.path.insert(0, str(ROOT))
 from test_homepage import call
 
 import homepage
-from homepage import ops, owner, ownerpage, server
+from homepage import health, ops, owner, ownerpage, server
+from homepage.status import JST
 
 FACTORY = """
 def site(mount, host):
@@ -394,7 +398,8 @@ class RestartTests(unittest.TestCase):
 
 
 def words(page: str) -> str:
-    """The page without the places for a line break (homepage/phrases.py) in its texts."""
+    """The page without the places for a line break in its texts (homepage/phrases.py, ownerpage._sentences)."""
+    page = re.sub(r'</span>(<wbr>| )<span class="one">', lambda found: found[1], page)
     return page.replace("<wbr>", "").replace("\xa0", " ")
 
 
@@ -569,6 +574,25 @@ class OwnerTests(unittest.TestCase):
         kept.write_text('{"at": 1, "do": "login", "device": "curl / ?"}\nnot json\n[]\n')
         self.assertEqual([item["device"] for item in owner.history(path=kept)], ["curl"])
 
+    def test_the_history_shows_this_device_and_folds_the_older_ones(self):
+        cookie = self.sign_in()
+        kept = self.file.with_name("owner-history.jsonl")
+        page = words(self.page(cookie))
+        self.assertEqual(page.count('class="this">この端末<'), 1)
+        self.assertRegex(page, r"この端末は \d+月\d+日 \d\d:\d\d からログインしています。")
+        self.assertNotIn("<details", page.partition('id="log"')[2])
+        now, day = int(time.time()) - 60, 86400
+        lines = [
+            {"at": now - day * (3 - turn // 5), "do": "login", "device": "Edge", "from": "x"} for turn in range(20)
+        ]
+        kept.write_text("".join(json.dumps(line) + "\n" for line in lines))
+        page = words(self.page(cookie))
+        log, _, older = page.partition('id="log"')[2].partition("<details")
+        self.assertEqual((log.count("<time>"), older.count("<time>")), (ownerpage.LOG_OPEN, 20 - ownerpage.LOG_OPEN))
+        self.assertIn("前の 12 件", older)
+        self.assertEqual((log.count("<h3>"), older.count("<h3>")), (2, 2))  # a day begun before the fold: said once
+        self.assertNotIn('class="this"', page)  # not one of these
+
     def test_the_browser_is_named_on_phones_too(self):
         apple, android = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)", "Mozilla/5.0 (Linux; Android 16)"
         for agent, name in (
@@ -623,6 +647,63 @@ class OwnerTests(unittest.TestCase):
             self.assertEqual(server.owner_heartbeat(target), {"host": "hc-ping.com", "last": ""})
             os.utime(target, (900, 900))
             self.assertEqual(server.owner_heartbeat(target), {"host": "hc-ping.com", "last": "404"})
+
+    def test_the_board_says_how_the_sites_and_the_machine_are(self):
+        now, cookie = time.time(), self.sign_in()
+        units = {"homepage.service": "Hangar", "homepage-val.service": "VAL Tracker"}
+        records = {unit: {"last": {"t": now - 30, "ok": True, "ms": 21}, "days": {}} for unit in units}
+        records["homepage.service"]["days"][datetime.now(JST).date().isoformat()] = [999, 1000, 0]
+        overview = {
+            "rows": [health.Row("/", name, "/", unit) for unit, name in units.items()],
+            "pages": [("VAL Tracker", "/val/", "arena", [("ライブ", "/val/live")])],
+            "machine": {"load": 0.5, "waiting": 0.012, "memory": (600, 1000), "disk": (30 * 10**9, 40 * 10**9)},
+        }
+        self.public.overview = lambda environ: overview
+        self.assertNotIn("board", self.page())  # nothing of it before the login
+        uptime, diag = self.tmp / "uptime.json", self.tmp / "diag.json"
+
+        def board(alerts=(), hours=5, checked=now):
+            uptime.write_text(json.dumps({"units": records}))
+            made = datetime.fromtimestamp(now - hours * 3600)  # noqa: DTZ006 - named by this machine's clock
+            backups = [f"news-instance-{made:%Y%m%d-%H%M%S}.tar.gz 41234 KB", "news-instance-x.tar.gz.part 0 KB"]
+            diag.write_text(json.dumps({"alerts": list(alerts), "backups": backups if hours else []}))
+            os.utime(diag, (checked, checked))
+            os.utime(uptime, (now, now + next(turns)))  # another file than the last one, on any disk's clock
+            return words(self.page(cookie))
+
+        turns = itertools.count(1)
+        with mock.patch.object(health, "FILE", uptime), mock.patch.object(ops, "DIAG", diag):
+            page = board()
+            for part in (
+                'class="lamp up" aria-hidden="true"></span><span>すべて動いています</span>',
+                f"点検 {datetime.fromtimestamp(now, JST):%H:%M}",
+                "<b>21</b> ms</span>",
+                "30 日 99.9%",
+                '<b>1</b> %</span><span class="t-note">負荷 0.50',
+                '<b>60</b> %</span><span class="t-note">空き 400 B',
+                '<b>25</b> %</span><span class="t-note">空き 28 GB',
+                '<b>5</b> 時間前</span><span class="t-note">40 MB',
+                '<a href="/val/live"><span>ライブ</span></a>',
+            ):
+                self.assertIn(part, page)
+            self.assertNotIn('class="findings"', page)
+            self.assertNotIn("style=", page)  # the CSP takes none
+            page = board(
+                ["homepage-val.service の CPU 14%（予算 10%）", "何か新しい警告"], hours=60, checked=now - 3600
+            )
+            for part in ("確かめるところが 4 件あります", "VAL Tracker の CPU 14%（予算 10%）", "何か新しい警告"):
+                self.assertIn(part, page)
+            self.assertRegex(page, r"VM の点検が .+ から止まっています。")
+            self.assertRegex(page, r"\d+月\d+日 \d\d:\d\d からバックアップがありません。")
+            self.assertIn("バックアップがありません。", board(hours=0))
+            records["homepage-val.service"]["last"]["t"] = now - 3600  # nobody checked it for an hour
+            page = board()
+            self.assertIn("確かめるところが 1 件あります", page)
+            self.assertIn("いまの記録がありません: VAL Tracker", page)
+            records["homepage-val.service"].update(last={"t": now, "ok": False, "ms": None}, since=now - 600)
+            page = board()
+            self.assertIn('class="lamp down" aria-hidden="true"></span><span>応答していないサイトがあります', page)
+            self.assertRegex(page, r'tile site down"><a href="/"><span class="t-name">VAL Tracker</span>.+?応答なし')
 
     def test_a_ping_tells_whether_it_was_taken(self):
         answer = mock.MagicMock(status=200)

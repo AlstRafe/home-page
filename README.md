@@ -73,7 +73,7 @@ npm run lint               # 整形済みかの確認
 | `homepage/find.py`                                                        | 全サイトの検索（`/search?q=…`、`Ctrl+K` の中身、404 の欄）                                                                   |
 | `homepage/page.html`・`floor.css`・`floor.js`・`portal.css`               | 一覧ページのひな形と見た目（格納庫の床）、ポータルの全ページの見た目。`fonts/` は名前の書体                                  |
 | `homepage/pages.py`・`health.py`・`notes.py`・`changes.py`                | ポータル自身のページ: 404・500、稼働状況（`/status`）、リリースノート（`/changes`）                                          |
-| `homepage/owner.py`・`ownerpage.py`                                       | 持ち主のログインと操作履歴、持ち主のページ（`/owner`）                                                                       |
+| `homepage/owner.py`・`ownerpage.py`・`ownerpage.css`                      | 持ち主のログインと操作履歴、持ち主のページ（`/owner`: 全サイトとサーバーの状態、持ち主だけのページへの入口、設定）           |
 | `homepage/survey.py`・`survey/`                                           | 診断のまとめ（`/survey`）と、5 リポジトリで同じ `survey.js`・`survey.css` の元                                               |
 | `homepage/corelab.py`                                                     | CoreLab が使う小さな保管場所（`/_corelab/*`）: 端末をまたぐ同期コード、解き方の比較                                          |
 | `homepage/push.py`・`previews.py`・`ogcard.py`                            | 通知（Web Push）、区画に出す「いまの中身」の控え、ページごとの共有カード                                                     |
@@ -107,6 +107,7 @@ name = "Memo"
 - `find = "find.json"` で、そのフォルダの一覧（題名・道・ひとこと・ほかの言葉、4 言語）を全サイトの検索に出す。`takes = '正規表現'` は、その形の言葉（Riot ID、YouTube のリンク）をそのサイトがそのまま受け取る印（検索の先頭に出る）。その形しか受け取らないサイトは `takes_only = true`。形は homepage/find.py
 - `called = "ニュース, 新聞"` は、全サイトの検索で名前と同じに扱うほかの呼び名（間に「, 」。`[site.ko]` などにも）
 - `links = [["ランキング", "/leaderboard"], ...]` で区画に「よく使うページ」が並ぶ（中身があれば検索欄の下に、なければ区画の行として）。ほかの言語は `[site.ko]` などに `links = ["리더보드", ...]`（文だけを同じ順に）
+- `owner_links = [["設定", "/settings"], ...]` は持ち主だけが開けるページ。同じ形で書き、持ち主のページ（`/owner`）に並ぶ
 - `public = false` で公開の名前からは隠す。このPC・LAN からは見えるので、公開前の確認に使える
 - 書き間違いや読み込めなかったサイトは、持ち主が一覧を開いたときだけページ下の「持ち主向け」の欄に理由が出る
 - Python の Web アプリは `python = "フォルダ"` と `entry = "モジュール:関数"` で足す。関数は `site(mount=..., host={...})` で `{"app": WSGIアプリ, "name", "subtitle", "preview", "find", "disallow", "legacy", "version"}` を返す（homepage/server.py の説明、news-site の newsreader/hosting.py が実例）

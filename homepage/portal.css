@@ -723,7 +723,7 @@ h1 {
   user-select: all;
 }
 
-/* 404 and the owner's login: one column, a big headline, the way back */
+/* 404 and 500: one column, a big headline, the way back */
 .missing main {
   max-width: 38rem;
   margin: 12vh 0 3rem;
@@ -776,36 +776,6 @@ h1 {
   margin-right: 0.45em;
 }
 
-/* 持ち主のログイン (/owner) */
-.signin {
-  display: grid;
-  gap: 0.45rem;
-  max-width: 22rem;
-  margin-top: 1.2rem;
-}
-.signin label {
-  font-weight: 600;
-}
-.signin input {
-  min-height: 2.75rem;
-  padding: 0 0.8rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--screen);
-  color: var(--ink);
-  font: inherit;
-}
-/* The outline takes the border's place (with a gap it stood out past the page's own edge) */
-.signin input:focus-visible {
-  outline-offset: -1px;
-}
-.signin input[aria-invalid] {
-  border-color: var(--warn);
-}
-.signin :is(.open, .button) {
-  justify-self: start;
-  margin-top: 0.35rem;
-}
 button.open {
   border: 0;
   font: inherit;
@@ -1681,131 +1651,6 @@ button.open {
   .missing main {
     margin-top: 8vh;
   }
-}
-
-/* 持ち主のページ (/owner on a device that is signed in, homepage/ownerpage.py): the parts of /settings. Its headings
-   stand still: a button brings the page back at its own part, where a heading half drawn would look broken. */
-.owner-page .notes-day h2 {
-  animation: none;
-}
-.owner-page .settings-part p {
-  max-width: 40rem;
-}
-.owner-page .state {
-  margin: 0 0 1rem;
-  font-weight: 600;
-}
-.owner-page .hint {
-  margin: 0.75rem 0 0;
-  color: var(--soft);
-  font-size: 0.875rem;
-}
-.owner-page .settings-part > div > form.signin {
-  margin-top: 1.5rem;
-}
-/* What the button just pressed came to */
-.owner-page :is(.done, .problem) {
-  margin: 0 0 1rem;
-  padding: 0.6rem 0.9rem;
-  border-left: 4px solid currentColor;
-  background: var(--screen);
-  font-weight: 600;
-}
-.owner-page .done {
-  color: var(--up);
-}
-/* A new token: what to paste where, each with its button */
-.token {
-  max-width: 44rem;
-  margin: 0;
-}
-.token dt {
-  margin-top: 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.token dd {
-  display: flex;
-  gap: 0.5rem;
-  margin: 0.25rem 0 0;
-}
-.token code {
-  flex: 1;
-  min-width: 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--edge);
-  background: var(--screen);
-  font: 0.875rem/1.5 var(--mono);
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-.token .button {
-  flex: none;
-}
-.more-in {
-  margin-top: 0.75rem;
-}
-.more-in summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  color: var(--soft);
-  font-weight: 600;
-  cursor: pointer;
-}
-.more-in summary::before {
-  content: "+";
-  width: 1.2em;
-}
-.more-in[open] summary::before {
-  content: "−";
-}
-.more-in summary::-webkit-details-marker {
-  display: none;
-}
-.more-in p {
-  margin: 0 0 0.75rem;
-}
-/* The log: what and when on one line, the device and where from under it */
-.log {
-  max-width: 44rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.log li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 1rem;
-  padding: 0.6rem 0;
-  border-top: 1px solid var(--line);
-}
-.log :is(time, p, b span) {
-  color: var(--soft);
-  font-size: 0.875rem;
-}
-.log time {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.log b span {
-  font-weight: 400;
-}
-.log p {
-  display: flex;
-  flex-wrap: wrap;
-  flex-basis: 100%;
-  justify-content: space-between;
-  gap: 0 1rem;
-  margin: 0;
-}
-.log code {
-  font: 0.8125rem/1.7 var(--mono);
-}
-.log .refused b {
-  color: var(--warn);
 }
 
 /* 診断のまとめ（/survey）: ここだけ方眼紙に紺のインク。一覧の「診断」の区画（floor.css .chart）と同じ色 */

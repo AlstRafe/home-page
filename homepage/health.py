@@ -247,7 +247,7 @@ def _when(lang: str, epoch: float) -> str:
     return i18n.moment(lang, datetime.fromtimestamp(epoch, JST))
 
 
-def _percent(value: float | None) -> str:
+def percent(value: float | None) -> str:
     if value is None:
         return "–"
     shown = f"{value * 100:.2f}".rstrip("0").rstrip(".")
@@ -369,7 +369,7 @@ def _row(row: Row, state: dict, data: dict, today: date, lang: str) -> str:
     found = days(data, row.unit, today)
     month = rate(found[-MONTH:])
     if month is not None:
-        facts.append(say("30 日の稼働率 {rate}", rate=_percent(month)))
+        facts.append(say("30 日の稼働率 {rate}", rate=percent(month)))
     if row.commit:
         short = e(row.commit[:7])
         commit = f'<a href="{e(row.repository)}/commit/{e(row.commit)}">{short}</a>' if row.repository else short
@@ -390,25 +390,32 @@ def _row(row: Row, state: dict, data: dict, today: date, lang: str) -> str:
     )
 
 
+def day_look(answered: int, checks: int) -> str:
+    """The colour of a day: "ok", "minor" (under 99.9 %), "major" (under 99 %), "none" without a check."""
+    if not checks:
+        return "none"
+    share = answered / checks
+    return "ok" if share >= 0.999 else "minor" if share >= 0.99 else "major"
+
+
 def _bar(day: date, answered: int, checks: int, lang: str, expected: int = 1440) -> str:
     """One day's bar: green, amber (under 99.9 %), red (under 99 %), grey without a check; paler when the
     record has holes (the watchdog checks once a minute: ``expected`` checks in a whole day)."""
     label = i18n.full_day(lang, day)
     if not checks:
         return f'<span class="d none" title="{html.escape(i18n.text(lang, "{day}: 記録なし", day=label))}"></span>'
-    share = answered / checks
-    look = "ok" if share >= 0.999 else "minor" if share >= 0.99 else "major"
+    share, shade = answered / checks, day_look(answered, checks)
     missing = max(0, expected - checks)
     if missing > max(30, expected * 0.05):
-        look += " gap"
+        shade += " gap"
         tip = i18n.text(
             lang,
             "{day}: {rate}（{checks} 回確認・記録の欠け 約 {hours} 時間）",
             day=label,
-            rate=_percent(share),
+            rate=percent(share),
             checks=checks,
             hours=max(1, round(missing / 60)),
         )
     else:
-        tip = i18n.text(lang, "{day}: {rate}（{checks} 回確認）", day=label, rate=_percent(share), checks=checks)
-    return f'<span class="d {look}" title="{html.escape(tip)}"></span>'
+        tip = i18n.text(lang, "{day}: {rate}（{checks} 回確認）", day=label, rate=percent(share), checks=checks)
+    return f'<span class="d {shade}" title="{html.escape(tip)}"></span>'
