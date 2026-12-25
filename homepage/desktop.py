@@ -312,9 +312,7 @@ UPDATE_PAGE = "/val/settings"
 
 
 #: 公開サーバーがどのページにも足す共通の部品のタグ（homepage/common.py の tags()）。
-COMMON_TAGS = re.compile(
-    rb'<link rel="stylesheet" href="/_common/[^"]*">|<script src="/_common/[^"]*"(?: defer)?></script>'
-)
+COMMON_TAGS = re.compile(rb'<link rel="stylesheet" href="/_common/[^"]*">|<script src="/_common/[^"]*"[^>]*></script>')
 
 
 def _csp_with_self(policy: str) -> str:
@@ -358,6 +356,8 @@ class Served:
             return [body]
         if path == "/settings":  # ブラウザ用の設定（部品の /_common/ はアプリに無い）。アプリの設定は /hangar/
             return web.found(start_response, "/hangar/")
+        if path == "/account":  # アカウントは公開サイトのもの（このアプリの記録はこの PC の中）
+            return web.found(start_response, PUBLIC + "/account")
         environ.pop("HTTP_ACCEPT_ENCODING", None)
         site = self.portal
         if self.hangar is not None and (path == "/hangar" or path.startswith("/hangar/")):

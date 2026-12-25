@@ -336,6 +336,8 @@ class AppTests(unittest.TestCase):
         self.assertEqual((status, headers["Location"]), (302, "/hangar/"))
         self.assertEqual(call(self.app, "/hangar/")[0], 200)
         self.assertIn("hangar-gear", call(self.app, "/hangar/shell.js")[2])
+        # アカウントは公開サイトのもの
+        self.assertEqual(call(self.app, "/account")[1]["Location"], "https://haruxera.duckdns.org/account")
 
     def test_the_public_servers_shared_parts_are_taken_out(self):
         from homepage import common

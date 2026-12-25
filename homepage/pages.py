@@ -118,7 +118,13 @@ def theme_button(lang: str) -> str:
 
 def page_links(lang: str, home: str, here: str = "") -> str:
     """The bar's links: the portal's own pages, the one shown now (``here``) marked."""
-    links = (("changes", "リリースノート"), ("survey", "診断"), ("app", "PC アプリ"), ("status", "稼働状況"))
+    links = (
+        ("account", "アカウント"),
+        ("changes", "リリースノート"),
+        ("survey", "診断"),
+        ("app", "PC アプリ"),
+        ("status", "稼働状況"),
+    )
     rows = "".join(
         f'<li><a href="{html.escape(home)}{path}"{' aria-current="page"' if path == here else ""}>'
         f"{html.escape(i18n.text(lang, words))}</a></li>"

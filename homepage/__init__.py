@@ -118,6 +118,12 @@ OWN = (
     # 全サイト共通の部品（homepage/common.py）: 設定ページ、横断検索のサイト一覧、通知
     "/settings",
     "/survey",
+    # アカウント（homepage/accountpages.py。/owner そのものは homepage.server.Public）
+    "/account",
+    "/account/data.json",
+    "/_account/sync",
+    "/owner/users",
+    "/owner/log",
     "/_common/sites.json",
     "/_common/find.json",
     "/push/key",
@@ -125,6 +131,7 @@ OWN = (
     "/push/unsubscribe",
     "/push/test",
 )
+ACCOUNT_PATHS = tuple(path for path in OWN if "account" in path or path.startswith("/owner/"))
 #: Set by the server (homepage.server.Public) in the WSGI environ of a request under a public name:
 #: VISITOR_KEY True for a visitor's, OWNER_KEY True for the owner's signed-in device. No request can
 #: set them, unlike a header; the sites read them (News Site's public.py).
@@ -306,6 +313,9 @@ class Portal:
         self.apps = {item.key: item for item in apps}
         #: The Python sites' previews over a restart (homepage/previews.py), or None: the first visitor waits for them.
         self.previews: Previews | None = previews
+        #: The visitors' accounts (homepage.accounts.Store), or None: this server keeps none (a site's own process,
+        #: the PC app). Set by the server.
+        self.accounts = None
         #: Each Python site's robots.txt rules (full paths), kept for crawlers (homepage/crawlers.py).
         self.disallow = {item.mount: [item.mount + part for part in item.disallow] for item in apps if item.disallow}
         #: What the server could not do at its start (a Python site that failed to load), for the owner.
@@ -594,6 +604,12 @@ class Portal:
             from homepage import common
 
             return common.push_route(self, environ, start_response, path, visitor)
+        if path in ACCOUNT_PATHS:  # アカウントと、owner の利用者管理・履歴
+            from homepage import accountpages
+
+            if self.allowed_hosts is not None and not self.allowed_hosts(environ.get("HTTP_HOST", "")):
+                return web.plain(start_response, "400 Bad Request", b"Bad Request")
+            return accountpages.route(self, environ, start_response, path, visitor)
         if path in ("/_corelab/sync", "/_corelab/runs"):  # CoreLab's sync codes and solution numbers
             from homepage import corelab
 
@@ -1221,6 +1237,7 @@ class Portal:
         return (
             f'<nav class="foot-nav" aria-label="{say("リリースノートとソースコード")}"><ul>'
             f'<li><a href="{e(home)}app">{say("PC アプリ")}</a></li>'
+            f'<li><a href="{e(home)}account">{say("アカウント")}</a></li>'
             f'<li><a href="{e(home)}survey">{say("診断のまとめ")}</a></li>'
             f'<li><a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></li>'
             f'<li><a href="{e(home)}changes.atom?{i18n.COOKIE}={lang}">{say("フィード（Atom）")}</a></li>'
@@ -1258,7 +1275,9 @@ class Portal:
         problems = f'<ul class="problems" role="status">{problems}</ul>' if problems else ""
         problems += "".join(self._left_note(text) for text in self._left_notes())
         signed = (
-            f'<p><a href="/owner">{say("持ち主のページ（操作履歴・通知・ログアウト）")}</a></p>' if signed_in else ""
+            f'<p><a href="/owner">{say("持ち主のページ（全サイトの状態・利用者・操作履歴）")}</a></p>'
+            if signed_in
+            else ""
         )
         return (
             f'<div class="owner"><h2>{say("持ち主向け")}</h2>{problems}{self._running(lang)}{signed}'

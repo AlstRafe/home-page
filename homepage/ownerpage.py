@@ -1,7 +1,8 @@
 """持ち主のページ (``/owner`` under a public name, answered by homepage.server.Public): the login and, on a device that
 is signed in, the board (every site, the VM and what to look at, at a glance), the ways to the pages of each site that
-only the owner has (sites.toml ``owner_links``) and what only the owner does here: 保守用の合言葉 (homepage/ops.py),
-死活通知 (deploy/diag.py sends it), 操作履歴 (homepage/owner.py) and ログアウト. Its look: ownerpage.css over floor.css.
+only the owner has (sites.toml ``owner_links``) and what only the owner does here: 利用者 and 操作履歴 (homepage/accounts.py;
+managing them is homepage/accountpages.py), 保守用の合言葉 (homepage/ops.py), 死活通知 (deploy/diag.py sends it) and
+ログアウト. Its look: ownerpage.css over floor.css.
 
 Every button says what came of it, in its own part of the page (``SAID``), and its form names that part (``#...``), so a
 phone goes there too. A change is answered with a redirect, so reading the page again never does it twice; only an
@@ -19,7 +20,8 @@ from itertools import groupby
 from urllib.parse import parse_qs
 
 from homepage import health, i18n, ops, status
-from homepage.owner import HISTORY_SHOWN, REFUSED
+from homepage.accounts import REFUSED
+from homepage.owner import HINTS, device
 from homepage.pages import send, shell, stencil
 from homepage.phrases import mark
 from homepage.status import JST
@@ -56,7 +58,9 @@ SAID = {
 }
 #: Said for so long only: a phone that opens its old tab again the next day has saved nothing.
 SAID_SECONDS = 300
-#: 操作履歴 (homepage.owner.record) の言葉.
+#: So many of the newest entries of 操作履歴 are on this page.
+HISTORY_SHOWN = 8
+#: 操作履歴 (homepage.accounts.Store.record) の言葉.
 HISTORY_WORDS = {
     "login": "ログイン",
     "wrong": "パスワード違い",
@@ -66,13 +70,33 @@ HISTORY_WORDS = {
     "ops-token-end": "保守用の合言葉を停止",
     "heartbeat": "死活通知の URL を保存",
     "heartbeat-off": "死活通知をオフ",
+    "account-new": "アカウントを作成",
+    "account-login": "コードでログイン",
+    "account-wrong": "コード違い",
+    "account-stopped": "停止中のコードでログインを拒否",
+    "account-logout": "アカウントからログアウト",
+    "account-code": "コードを作り直し",
+    "account-device": "端末をログアウト",
+    "account-name": "名前を変更",
+    "account-export": "データを書き出し",
+    "account-delete": "退会",
+    "account-owner": "owner に変更",
+    "admin-name": "owner が名前を変更",
+    "admin-stop": "owner が停止",
+    "admin-start": "owner が停止を解除",
+    "admin-signout": "owner が端末をログアウト",
+    "admin-view": "owner がデータを表示",
+    "admin-forget": "owner がデータの一部を削除",
+    "admin-delete": "owner がアカウントを削除",
+    "admin-open": "新規登録を再開",
+    "admin-close": "新規登録を停止",
 }
+#: The ways in: the one of this device is marked in the history.
+ENTERED = ("login", "account-login", "account-new")
 #: The board's lamps: the pieces of a level meter; from when the CPU, the free memory and the free disk space are worth
 #: a look (the budgets of deploy/diag.py); for how long the VM's own check and its last backup are fresh.
 PIECES, BUSY, LEAST_MEMORY, LEAST_DISK = 24, 0.4, 60 * 1024**2, 2 * 1000**3
 CHECK_SECONDS, BACKUP_SECONDS = 15 * 60, 49 * 3600
-#: The operations in sight; the others are folded.
-LOG_OPEN = 8
 #: The forms of diag.py's warnings, for the other languages.
 ALERTS = (
     "{name} の CPU {share}（予算 {most}）",
@@ -130,7 +154,6 @@ TEXTS = {
         "zh-TW": "有 {n} 項需要確認",
     },
     "30 日 {rate}": {"ko": "30일 {rate}", "en-GB": "30 d {rate}", "zh-TW": "30 天 {rate}"},
-    "前の {n} 件": {"ko": "이전 {n}건", "en-GB": "{n} earlier", "zh-TW": "更早的 {n} 筆"},
     "いまの記録がありません: {names}": {
         "ko": "현재 기록이 없습니다: {names}",
         "en-GB": "No current record: {names}",
@@ -322,12 +345,23 @@ TEXTS = {
         "en-GB": "That URL cannot be used. Paste the one the service shows, starting with https://.",
         "zh-TW": "無法使用這個 URL，請貼上服務所顯示、以 https:// 開頭的 URL。",
     },
+    # 利用者（ほかの言葉は i18n.py に）
+    "利用者は {n} 人です。": {
+        "ko": "사용자는 {n}명입니다.",
+        "en-GB": "Accounts: {n}.",
+        "zh-TW": "目前有 {n} 位使用者。",
+    },
     # 操作履歴
     "操作履歴": {"ko": "작업 기록", "en-GB": "Activity log", "zh-TW": "操作紀錄"},
-    "新しい順に {n} 件まで、日本時間です。見覚えのないログインがあれば、サーバーでパスワードを決め直してください。すべての端末がログアウトされます。": {
-        "ko": "최신순으로 {n}건까지, 일본 시간입니다. 모르는 로그인이 있으면 서버에서 비밀번호를 다시 정하세요. 모든 기기가 로그아웃됩니다.",
-        "en-GB": "Newest first, up to {n}, in Japan time. If there is a sign-in you do not know, set a new password on the server: that signs every device out.",
-        "zh-TW": "由新到舊，最多 {n} 筆，時間為日本時間。若有不認得的登入，請在伺服器上重設密碼，所有裝置都會登出。",
+    "全員の操作を、新しい順に {n} 件まで、日本時間で載せています。見覚えのないログインがあれば、サーバーでパスワードを決め直してください。すべての端末がログアウトされます。": {
+        "ko": "모든 사용자의 작업을 최신순으로 {n}건까지, 일본 시간으로 보여 줍니다. 모르는 로그인이 있으면 서버에서 비밀번호를 다시 정하세요. 모든 기기가 로그아웃됩니다.",
+        "en-GB": "What everyone did, newest first, up to {n}, in Japan time. If there is a sign-in you do not know, set a new password on the server: that signs every device out.",
+        "zh-TW": "依新到舊列出所有人的操作，最多 {n} 筆，時間為日本時間。若有不認得的登入，請在伺服器上重設密碼，所有裝置都會登出。",
+    },
+    "すべての履歴（メモ・削除）": {
+        "ko": "전체 기록(메모·삭제)",
+        "en-GB": "All history (notes, delete)",
+        "zh-TW": "所有紀錄（備註、刪除）",
     },
     "まだ記録がありません。": {"ko": "아직 기록이 없습니다.", "en-GB": "Nothing recorded yet.", "zh-TW": "尚無紀錄。"},
     "{n} 回": {"ko": "{n}회", "en-GB": "{n} times", "zh-TW": "{n} 次"},
@@ -657,47 +691,77 @@ def _alive_part(lang: str, say, heartbeat: dict, typed: str, bad: bool) -> str:
     )
 
 
-def _history_part(lang: str, history, since: int) -> str:
-    """操作履歴, a day after the other: 何を・いつ（日本時間）・どの端末で・どこから。``since``: this device's own login."""
+def _users_part(lang: str, say, many: int, anyone: bool) -> str:
+    """利用者: how many have an account, whether anyone can make one, and the way to 利用者の管理."""
+    door = "いまは、だれでもアカウントを作れます。" if anyone else "いまは、owner の端末でだけアカウントを作れます。"
+    words = i18n.text(lang, "利用者は {n} 人です。", n=many) + (" " if lang in ("ko", "en-GB") else "")
+    return (
+        _state("up" if anyone else "off", words + i18n.text(lang, door), lang)
+        + f'<p class="settings-row"><a class="button quiet" href="/owner/users">{say("利用者の管理")}</a></p>'
+    )
+
+
+def _history_part(lang: str, say, history, since: int, environ) -> str:
+    """操作履歴: the newest of everyone's. All of it, with notes and deleting, is on /owner/log."""
+    words = "全員の操作を、新しい順に {n} 件まで、日本時間で載せています。見覚えのないログインがあれば、サーバーでパスワードを決め直してください。すべての端末がログアウトされます。"
+    return (
+        f'<p class="desc">{mark(i18n.text(lang, words, n=HISTORY_SHOWN), lang)}</p>'
+        f"{log(lang, history, since, environ, everyone=True)}"
+        f'<p class="settings-row"><a class="button quiet" href="/owner/log">{say("すべての履歴（メモ・削除）")}</a></p>'
+    )
+
+
+# -- the history, also on the pages of homepage/accountpages.py -------------------------------------------
+
+
+def stamp(at: float, seconds: bool = True) -> str:
+    """日本時間の日時（秒まで）。"""
+    when = datetime.fromtimestamp(at, JST)
+    shown = f"{when:%Y-%m-%d %H:%M:%S}" if seconds else f"{when:%Y-%m-%d %H:%M}"
+    return f'<time datetime="{when.isoformat(timespec="seconds")}">{shown}</time>'
+
+
+def action(lang: str, row) -> str:
+    """履歴の 1 行の「何をしたか」（続けて同じなら、その回数も）。"""
+    name = mark(i18n.text(lang, HISTORY_WORDS.get(row["do"], row["do"])), lang)
+    return name + (
+        f" <span>{html.escape(i18n.text(lang, '{n} 回', n=row['times']))}</span>" if row["times"] > 1 else ""
+    )
+
+
+def _kind(name: str) -> list[str]:
+    """「Chrome 150.0.7339.80 / Windows 11」 -> Chrome と Windows（ログインしたままの端末でも、版は変わる）。"""
+    return [re.split(r"[\d(]", part)[0].strip() for part in name.split(" / ")[:2]]
+
+
+def log(lang: str, rows, since: float, environ, everyone: bool = False) -> str:
+    """履歴（homepage.accounts.Store.log の行）を見るだけの一覧: 日ごとに、時刻（秒まで）・したこと・端末と接続元。``since``:
+    この端末（``environ``）がログインした時刻（その行に「この端末」）。``everyone``: だれのものかと、owner のメモも。"""
     e = html.escape
-    words = "新しい順に {n} 件まで、日本時間です。見覚えのないログインがあれば、サーバーでパスワードを決め直してください。すべての端末がログアウトされます。"
-    part = f'<p class="desc">{mark(i18n.text(lang, words, n=HISTORY_SHOWN), lang)}</p>'
-    if not history:
-        return part + f"<p>{e(i18n.text(lang, 'まだ記録がありません。'))}</p>"
-    seen = LOG_OPEN if len(history) > LOG_OPEN + 2 else len(history)  # no fold for the sake of one or two
-    part += _log_days(lang, history[:seen], since)
-    if history[seen:]:
-        part += (
-            f'<details class="more-in"><summary>{e(i18n.text(lang, "前の {n} 件", n=len(history[seen:])))}</summary>'
-            f"{_log_days(lang, history[seen:], since, history[seen - 1]['at'])}</details>"
-        )
-    return part
-
-
-def _log_days(lang: str, history, since: int, after: float = 0) -> str:
-    """The operations under their days; ``after``: the time of the one before them, whose day is not said again."""
-    e, part = html.escape, ""
-
-    def day_of(at: float):
-        return datetime.fromtimestamp(at, JST).date()
-
-    for day, items in groupby(history, lambda item: day_of(item["at"])):
-        rows = ""
-        for item in items:
-            name = f"<b>{mark(i18n.text(lang, HISTORY_WORDS.get(item['do'], item['do'])), lang)}</b>"
-            if item["times"] > 1:
-                name += f" <span>{e(i18n.text(lang, '{n} 回', n=item['times']))}</span>"
-            if item["do"] == "login" and abs(item["at"] - since) <= 2:
-                name += f' <span class="this">{e(i18n.text(lang, "この端末"))}</span>'
-            refused = ' class="refused"' if item["do"] in REFUSED else ""
-            rows += (
-                f"<li{refused}><time>{datetime.fromtimestamp(item['at'], JST):%H:%M}</time><div><p>{name}</p>"
-                f"<p><span>{e(item['device'])}</span> <code>{e(item['from'])}</code></p></div></li>"
+    if not rows:
+        return f"<p>{e(i18n.text(lang, 'まだ記録がありません。'))}</p>"
+    part, year, mine = "", datetime.now(JST).year, _kind(device(environ))
+    for day, of_day in groupby(rows, lambda row: datetime.fromtimestamp(row["at"], JST).date()):
+        lines = ""
+        for row in of_day:
+            when = datetime.fromtimestamp(row["at"], JST)
+            done = f"<b>{action(lang, row)}</b>"
+            if row["do"] in ENTERED and abs(row["at"] - since) <= 2 and _kind(row["device"]) == mine:
+                done += f' <span class="this">{e(i18n.text(lang, "この端末"))}</span>'
+            who = (row["name"] or row["user"]) if everyone else ""
+            about = [e(" · ".join(filter(None, (who, row["device"]))))]
+            if row["ip"]:
+                about.append(f"<code>{e(row['ip'])}</code> {e(row['host'])}".strip())
+            if everyone and row["memo"]:
+                about.append(f"<strong>{e(row['memo'])}</strong>")
+            refused = ' class="refused"' if row["do"] in REFUSED else ""
+            lines += (
+                f'<li{refused}><time datetime="{when.isoformat(timespec="seconds")}">{when:%H:%M:%S}</time>'
+                f"<p>{done}</p>{''.join(f'<p>{line}</p>' for line in about)}</li>"
             )
-        part += (f"<h3>{e(i18n.month_day(lang, day))}</h3>" if not after or day != day_of(after) else "") + (
-            f"<ol>{rows}</ol>"
-        )
-    return part
+        name = i18n.month_day(lang, day) if day.year == year else i18n.full_day(lang, day)
+        part += f"<h3>{e(name)}</h3><ol>{lines}</ol>"
+    return f'<div class="entries">{part}</div>'
 
 
 # -- the page ------------------------------------------------------------------------------------------
@@ -714,11 +778,13 @@ def owner_page(
     wait: int = 0,
     since: int = 0,
     overview=None,
+    users=None,
 ):
     """``state``: "form" (the password), "in" (this device is the owner's) or "off" (no password set). ``problem``: a
     SIGN_IN_PROBLEMS key after a try (``wait``: seconds until the next one), or "bad-url" with what was ``typed``.
-    ``history``: the newest operations (homepage.owner.history); ``heartbeat``: server.owner_heartbeat; ``since``:
-    when this device signed in; ``overview``: homepage.Portal.overview (without it there is no board)."""
+    ``history``: the newest operations (homepage.accounts.Store.log); ``heartbeat``: server.owner_heartbeat; ``since``:
+    when this device signed in; ``overview``: homepage.Portal.overview (without it there is no board); ``users``: how
+    many have an account, and whether anyone can make one."""
     lang = i18n.chosen(environ)
 
     def say(ja: str) -> str:
@@ -735,7 +801,7 @@ def owner_page(
         if problem == "bad-url":
             status = "400 Bad Request"
         heartbeat = heartbeat or {"host": "", "last": ""}
-        body = _signed_in(environ, lang, say, alert, problem, history, heartbeat, typed, since, overview or {})
+        body = _signed_in(environ, lang, say, alert, problem, history, heartbeat, typed, since, overview or {}, users)
     else:
         body = _sign_in(lang, say, alert, state)
     return send(
@@ -746,7 +812,7 @@ def owner_page(
         vary=True,
         status=status,
         environ=environ,
-        extra=[("Retry-After", str(wait))] if wait else (),
+        extra=[("Accept-CH", HINTS), *([("Retry-After", str(wait))] if wait else [])],  # which device, for the history
         form=True,
     )
 
@@ -774,7 +840,17 @@ def _sign_in(lang: str, say, alert: str, state: str) -> str:
 
 
 def _signed_in(
-    environ, lang: str, say, alert: str, problem: str, history, heartbeat: dict, typed: str, since: int, overview: dict
+    environ,
+    lang: str,
+    say,
+    alert: str,
+    problem: str,
+    history,
+    heartbeat: dict,
+    typed: str,
+    since: int,
+    overview: dict,
+    users,
 ) -> str:
     code = "bad-url" if problem == "bad-url" else _done(environ)
     where, words, well = SAID.get(code, ("", "", True))
@@ -797,10 +873,11 @@ def _signed_in(
         f'<p class="lead">{mark(lead, lang)}</p>{_button("logout", "", say("ログアウト"))}</div>{alert}'
         + (_board(lang, say, overview) if overview else "")
         + f'<div class="own-parts"><div class="own-bays">{_pages(overview.get("pages", ()), say)}'
+        + (part("users", "利用者", _users_part(lang, say, *users)) if users else "")
         + part("token", "保守用の合言葉", _token_part(lang, say, environ.get("HTTP_HOST", "")))
-        + part("alive", "死活通知", _alive_part(lang, say, heartbeat, typed, code == "bad-url"))
+        + part("alive", "死活通知", _alive_part(lang, say, heartbeat, typed, code == "bad-url"), "bay plain tall")
         + "</div>"
-        + part("log", "操作履歴", _history_part(lang, history, since), "own-log")
+        + part("log", "操作履歴", _history_part(lang, say, history, since, environ), "own-log")
         + "</div>"
     )
     body = "notes settings owner-page" + (" still" if code or alert else "")

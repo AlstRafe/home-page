@@ -2,6 +2,24 @@
   "changes": [
     {
       "day": "2026-12-26",
+      "kind": "new",
+      "pr": [108],
+      "ja": "アカウントを作れるようにしました。メールもパスワードも要らない「合言葉コード」1 つで、保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、どの端末でも同じになります。ログインしなくても、今までどおり使えます。",
+      "ko": "계정을 만들 수 있게 했습니다. 이메일도 비밀번호도 필요 없는 '로그인 코드' 하나로, 저장한 기사, CoreLab 진행 상황, VAL Tracker 즐겨찾기 등이 어느 기기에서나 같아집니다. 로그인하지 않아도 지금까지처럼 쓸 수 있습니다.",
+      "en-GB": "You can now create an account. One sign-in code, with no email address or password, keeps your saved articles, CoreLab progress, VAL Tracker favourites and more the same on every device. Without an account, everything works as before.",
+      "zh-TW": "現在可以建立帳號了。不需要電子郵件或密碼，只要一組「登入代碼」，儲存的文章、CoreLab 進度、VAL Tracker 的我的最愛等在每台裝置上都一樣。不登入也能照常使用。"
+    },
+    {
+      "day": "2026-12-26",
+      "kind": "new",
+      "pr": [108],
+      "ja": "アカウントのページに、自分のログインの履歴（秒までの日時、IP アドレス、端末）とログイン中の端末の一覧を載せました。知らない端末は、その場でログアウトさせられます。",
+      "ko": "계정 페이지에 내 로그인 기록(초 단위 일시, IP 주소, 기기)과 로그인된 기기 목록을 실었습니다. 모르는 기기는 그 자리에서 로그아웃시킬 수 있습니다.",
+      "en-GB": "The account page lists your own sign-ins (time to the second, IP address, device) and the devices signed in now. You can sign out a device you do not know on the spot.",
+      "zh-TW": "帳號頁面會列出自己的登入紀錄（精確到秒的時間、IP 位址、裝置）和目前登入的裝置。不認得的裝置可以當場登出。"
+    },
+    {
+      "day": "2026-12-26",
       "kind": "fix",
       "pr": [107],
       "ja": "見つからないページの画面に「サイト一覧」へ戻るリンクが 2 つ並んでいたので、1 つにしました。",

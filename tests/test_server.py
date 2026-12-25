@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 from test_homepage import call
 
 import homepage
-from homepage import health, ops, owner, ownerpage, server
+from homepage import accounts, health, ops, owner, ownerpage, server
 from homepage.status import JST
 
 FACTORY = """
@@ -422,10 +422,13 @@ class OwnerTests(unittest.TestCase):
             return [b""]
 
         self.owner = owner.Owner(self.file)
-        self.public = server.Public(app, server.Hosts(["haruxera"], [self.PUBLIC]).visitor, owner=self.owner)
+        self.store = accounts.Store(self.file.with_name("accounts.sqlite3"), self.owner)
+        public = server.Hosts(["haruxera"], [self.PUBLIC]).visitor
+        self.public = server.Public(app, public, owner=self.owner, store=self.store)
 
     def tearDown(self):
         owner.SCRYPT = self.cost
+        self.store.close()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def post(self, form, **headers):
@@ -558,54 +561,52 @@ class OwnerTests(unittest.TestCase):
         for _ in range(3):
             self.post({"password": "nope nope nope"}, HTTP_X_FORWARDED_FOR="203.0.113.9", HTTP_USER_AGENT=firefox)
         cookie = self.sign_in(HTTP_X_FORWARDED_FOR="198.51.100.7")
-        kept = self.file.with_name("owner-history.jsonl")
-        history = owner.history(path=kept)
+        history = self.store.log()
         self.assertEqual([(item["do"], item["times"]) for item in history], [("login", 1), ("wrong", 3)])
-        self.assertEqual((history[1]["from"], history[1]["device"]), ("203.0.113.x", "Firefox / Windows"))
+        self.assertEqual((history[1]["ip"], history[1]["device"]), ("203.0.113.9", "Firefox 150 / Windows 10 / 11"))
         page = words(self.page(cookie))
-        for part in ("操作履歴", "パスワード違い", "3 回", "203.0.113.x"):
+        for part in ("操作履歴", "パスワード違い", "3 回", "203.0.113.9", "/owner/log", "/owner/users"):
             self.assertIn(part, page)
+        self.assertRegex(page, r'<time datetime="\d{4}-\d\d-\d\dT[^"]+\+09:00">\d\d:\d\d:\d\d</time>')
         self.assertNotIn("操作履歴", self.page())  # visitors see none of it
         self.post({"do": "ops-token"})  # a page left open after its sign-in ended is no wrong password
-        self.assertEqual(len(owner.history(path=kept)), 2)
-        for index in range(owner.HISTORY_KEPT + 5):
-            owner.record("login", {}, kept, now=index)
-        self.assertEqual(len(kept.read_text().splitlines()), owner.HISTORY_KEPT)
-        kept.write_text('{"at": 1, "do": "login", "device": "curl / ?"}\nnot json\n[]\n')
-        self.assertEqual([item["device"] for item in owner.history(path=kept)], ["curl"])
+        self.assertEqual(len(self.store.log()), 2)
 
-    def test_the_history_shows_this_device_and_folds_the_older_ones(self):
+    def test_the_history_shows_this_device_and_the_newest_under_their_days(self):
         cookie = self.sign_in()
-        kept = self.file.with_name("owner-history.jsonl")
         page = words(self.page(cookie))
         self.assertEqual(page.count('class="this">この端末<'), 1)
         self.assertRegex(page, r"この端末は \d+月\d+日 \d\d:\d\d からログインしています。")
-        self.assertNotIn("<details", page.partition('id="log"')[2])
-        now, day = int(time.time()) - 60, 86400
-        lines = [
-            {"at": now - day * (3 - turn // 5), "do": "login", "device": "Edge", "from": "x"} for turn in range(20)
-        ]
-        kept.write_text("".join(json.dumps(line) + "\n" for line in lines))
+        now, near = time.time(), {"REMOTE_ADDR": "203.0.113.7", "HTTP_USER_AGENT": "curl/8"}
+        self.store.record("account-login", near)  # another device at the same moment
+        self.assertEqual(self.page(cookie).count('class="this"'), 1)
+        for turn in range(12):
+            self.store.record("login", near, now=now - 86400 * (3 - turn // 3), name="owner")
+        self.store.note(self.store.log(limit=1)[0]["id"], "外から")
+        log = words(self.page(cookie)).partition('id="log"')[2]
+        self.assertEqual((log.count("<h3>"), log.count("<li><time")), (3, ownerpage.HISTORY_SHOWN))
+        self.assertIn("<p>owner · curl/8</p><p><code>203.0.113.7</code></p><p><strong>外から</strong></p>", log)
+        self.assertNotIn('class="this"', log)  # not one of these
+
+    def test_the_owners_page_counts_the_accounts(self):
+        cookie = self.sign_in()
+        self.assertIn("利用者は 0 人です。いまは、だれでもアカウントを作れます。", words(self.page(cookie)))
+        self.store.create("", {})
+        self.store.set_option("signup", "closed")
         page = words(self.page(cookie))
-        log, _, older = page.partition('id="log"')[2].partition("<details")
-        self.assertEqual((log.count("<time>"), older.count("<time>")), (ownerpage.LOG_OPEN, 20 - ownerpage.LOG_OPEN))
-        self.assertIn("前の 12 件", older)
-        self.assertEqual((log.count("<h3>"), older.count("<h3>")), (2, 2))  # a day begun before the fold: said once
-        self.assertNotIn('class="this"', page)  # not one of these
-        kept.write_text("".join(json.dumps(line) + "\n" for line in lines[: ownerpage.LOG_OPEN + 2]))
-        self.assertNotIn("<details", self.page(cookie).partition('id="log"')[2])  # one or two more need no fold
+        self.assertIn("利用者は 1 人です。いまは、owner の端末でだけアカウントを作れます。", page)
 
     def test_the_browser_is_named_on_phones_too(self):
         apple, android = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)", "Mozilla/5.0 (Linux; Android 16)"
         for agent, name in (
-            (f"{apple} Version/19.0 Mobile/15E148 Safari/604.1", "Safari / iPhone"),
-            (f"{apple} CriOS/145.0 Mobile/15E148 Safari/604.1", "Chrome / iPhone"),
-            (f"{apple} FxiOS/150.0 Mobile/15E148 Safari/605.1.15", "Firefox / iPhone"),
-            (f"{apple} Version/19.0 EdgiOS/145.0 Mobile/15E148 Safari/604.1", "Edge / iPhone"),
-            (f"{android} Chrome/145.0 Mobile Safari/537.36 EdgA/145.0", "Edge / Android"),
+            (f"{apple} Version/19.0 Mobile/15E148 Safari/604.1", "Safari 19 / iPhone (iOS 19.0)"),
+            (f"{apple} CriOS/145.0 Mobile/15E148 Safari/604.1", "Chrome 145 / iPhone (iOS 19.0)"),
+            (f"{apple} FxiOS/150.0 Mobile/15E148 Safari/605.1.15", "Firefox 150 / iPhone (iOS 19.0)"),
+            (f"{apple} Version/19.0 EdgiOS/145.0 Mobile/15E148 Safari/604.1", "Edge 145 / iPhone (iOS 19.0)"),
+            (f"{android} Chrome/145.0 Mobile Safari/537.36 EdgA/145.0", "Edge 145 / Android 16"),
             ("curl/8.5.0", "curl/8.5.0"),
         ):
-            self.assertEqual(owner._device(agent), name)
+            self.assertEqual(owner.device({"HTTP_USER_AGENT": agent}), name)
 
     def test_the_heartbeat_says_what_came_of_it(self):
         cookie = self.sign_in()
@@ -636,7 +637,7 @@ class OwnerTests(unittest.TestCase):
             address = self.post({"do": "heartbeat-off"}, HTTP_COOKIE=cookie)[1]["Location"]
             self.assertTrue(address.startswith("/owner?done=off&"))
             self.assertFalse(target.exists())
-        done = [item["do"] for item in owner.history(path=self.file.with_name("owner-history.jsonl"))]
+        done = [item["do"] for item in self.store.log()]
         self.assertEqual(done, ["heartbeat-off", "heartbeat", "login"])
 
     def test_a_result_of_the_last_address_is_not_shown_for_a_new_one(self):

@@ -12,7 +12,7 @@ var PAGE_LIMIT = 40;
 var ASSET_LIMIT = 300;
 // 触らないアドレス: ここに当たるリクエストはブラウザがそのまま扱う
 var SKIP =
-  /^\/(owner|_ops|push|_common\/og|version\.json|status\.json|changes\.json|changes\.atom)(\/|$)|\/api\/|\/(download|file|stream|events|live)(\/|$)|^\/y2\/(?!$|static\/)/;
+  /^\/(owner|account|_account|_ops|push|_common\/og|version\.json|status\.json|changes\.json|changes\.atom)(\/|$)|\/api\/|\/(download|file|stream|events|live)(\/|$)|^\/y2\/(?!$|static\/)/;
 
 self.addEventListener("install", function () {
   self.skipWaiting();

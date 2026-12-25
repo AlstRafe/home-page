@@ -73,7 +73,8 @@ npm run lint               # 整形済みかの確認
 | `homepage/find.py`                                                        | 全サイトの検索（`/search?q=…`、`Ctrl+K` の中身、404 の欄）                                                                   |
 | `homepage/page.html`・`floor.css`・`floor.js`・`portal.css`               | 一覧ページのひな形と見た目（格納庫の床）、ポータルの全ページの見た目。`fonts/` は名前の書体                                  |
 | `homepage/pages.py`・`health.py`・`notes.py`・`changes.py`                | ポータル自身のページ: 404・500、稼働状況（`/status`）、リリースノート（`/changes`）                                          |
-| `homepage/owner.py`・`ownerpage.py`・`ownerpage.css`                      | 持ち主のログインと操作履歴、持ち主のページ（`/owner`: 全サイトとサーバーの状態、持ち主だけのページへの入口、設定）           |
+| `homepage/owner.py`・`ownerpage.py`・`ownerpage.css`                      | 持ち主のログイン、持ち主のページ（`/owner`: 全サイトとサーバーの状態、持ち主だけのページへの入口、設定、新しい履歴）         |
+| `homepage/accounts.py`・`accountpages.py`・`accountsync.py`               | アカウント（合言葉コード）と操作履歴の保管場所、ページ（`/account`・`/owner/users`・`/owner/log`）、端末の記録の同期         |
 | `homepage/survey.py`・`survey/`                                           | 診断のまとめ（`/survey`）と、5 リポジトリで同じ `survey.js`・`survey.css` の元                                               |
 | `homepage/corelab.py`                                                     | CoreLab が使う小さな保管場所（`/_corelab/*`）: 端末をまたぐ同期コード、解き方の比較                                          |
 | `homepage/push.py`・`previews.py`・`ogcard.py`                            | 通知（Web Push）、区画に出す「いまの中身」の控え、ページごとの共有カード                                                     |

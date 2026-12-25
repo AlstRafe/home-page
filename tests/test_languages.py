@@ -29,7 +29,7 @@ from test_homepage import PUBLIC, call  # noqa: E402
 from test_ops import every_alert  # noqa: E402
 
 import homepage  # noqa: E402
-from homepage import health, i18n, ops, ownerpage, server, split  # noqa: E402
+from homepage import accountpages, accounts, accountsync, health, i18n, ops, ownerpage, server, split  # noqa: E402
 
 OTHERS = ("ko", "en-GB", "zh-TW")
 KANA = re.compile(r"[぀-ヿ]")  # ひらがな・カタカナ（「・」「ー」も）
@@ -241,7 +241,17 @@ class LeakTests(unittest.TestCase):
 
     def test_the_owners_page_whatever_it_says(self):
         log = [
-            {"at": NOW - 60 * turn, "do": do, "from": "203.0.113.x", "device": "Safari / iPhone", "times": 1 + turn}
+            {
+                "at": NOW - 60 * turn,
+                "do": do,
+                "user": "",
+                "name": "owner",
+                "ip": "203.0.113.4",
+                "host": "",
+                "device": "Safari / iPhone",
+                "memo": "",
+                "times": 1 + turn,
+            }
             for turn, do in enumerate(ownerpage.HISTORY_WORDS)
         ]
         old, used, new = ops.Token("a"), ops.Token("b", NOW - 900, NOW - 600), ops.Token("c", NOW, 0)
@@ -258,7 +268,15 @@ class LeakTests(unittest.TestCase):
                 heartbeat = {"host": "hc-ping.com" if last else "", "last": last}
                 overview = {**self.portal.overview(environ), "problems": [], "pending": True}
                 return ownerpage.owner_page(
-                    environ, start_response, "in", "", rows, heartbeat, since=NOW, overview=overview
+                    environ,
+                    start_response,
+                    "in",
+                    "",
+                    rows,
+                    heartbeat,
+                    since=NOW,
+                    overview=overview,
+                    users=(3, not last),
                 )
 
             with (
@@ -269,6 +287,38 @@ class LeakTests(unittest.TestCase):
                 self.check(path, app=answer)
                 page = call(answer, path, host=PUBLIC)[2]
                 self.assertEqual(page.count('id="said"'), 0 if "=token&" in path else 1, path)
+
+    def test_the_pages_of_the_accounts(self):
+        """アカウント（homepage/accountpages.py）: だれでも見るページと、owner だけの管理のページ。"""
+        store = self.portal.accounts = accounts.Store(self.tmp / "accounts.sqlite3")
+        self.addCleanup(store.close)
+        for problem, (status, _) in accountpages.PROBLEMS.items():
+            page = accountpages.Page(self.portal, store, {}, None)
+
+            def answer(environ, start_response, problem=problem, page=page):
+                page.environ, page.start, page.lang = environ, start_response, i18n.chosen(environ)
+                return accountpages._account(page, None, True, problem)
+
+            self.check(f"/account?{problem}", app=answer, status=int(status[:3]))
+        self.check("/account")
+        user, _, token = store.create("Somebody", {"REMOTE_ADDR": "203.0.113.4", "HTTP_USER_AGENT": "curl/8"})
+        for action in ownerpage.HISTORY_WORDS:
+            store.record(action, {"REMOTE_ADDR": "203.0.113.4", "HTTP_USER_AGENT": "curl/8"}, user)
+        accountsync.exchange(store, user["id"], {"put": {"val.me": [0, "{}"], "recent": [0, "[]"]}})
+
+        def signed_in(environ, start_response):
+            environ["HTTP_COOKIE"] += f"; user={token}"
+            return self.portal(environ, start_response)
+
+        self.check("/account", app=signed_in)
+        self.check("/account", app=signed_in, host="localhost")
+        for path in ("/owner/users", f"/owner/users?id={user['id']}", "/owner/log", f"/owner/log?user={user['id']}"):
+            self.check(path, host="localhost")
+        store.set_option("signup", "closed")
+        store.stop(user["id"])
+        self.check("/account")
+        self.check("/owner/users", host="localhost")
+        self.check(f"/owner/users?id={user['id']}", host="localhost")
 
     def test_shared_parts_are_in_the_language(self):
         """全サイト共通の部品: 横断検索のサイト一覧（/_common/sites.json）と、各サイトのページに足すスクリプトの文。"""

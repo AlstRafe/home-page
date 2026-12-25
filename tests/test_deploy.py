@@ -153,6 +153,22 @@ class BackupTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT title FROM articles").fetchall(), [("kept",)])
             db.close()
 
+    def test_the_accounts_are_in_it_too(self):
+        with tempfile.TemporaryDirectory() as folder:
+            instance = make_pc(Path(folder) / "pc") / "instance"
+            (Path(folder) / "state").mkdir()
+            db = sqlite3.connect(Path(folder) / "state" / "accounts.sqlite3")
+            db.executescript("PRAGMA journal_mode=WAL; CREATE TABLE users (id); INSERT INTO users VALUES ('a')")
+            self.assertEqual(backup.main([str(instance), str(Path(folder) / "backup")]), 0)
+            db.close()
+            (made,) = (Path(folder) / "backup").glob("news-instance-*.tar.gz")
+            with tarfile.open(made) as tar:
+                copy = Path(folder) / "copy.sqlite3"
+                copy.write_bytes(tar.extractfile("state/accounts.sqlite3").read())
+            db = sqlite3.connect(copy)
+            self.assertEqual(db.execute("SELECT id FROM users").fetchall(), [("a",)])
+            db.close()
+
     def test_a_failed_copy_leaves_nothing_behind_and_keep_0_still_keeps_the_new_one(self):
         with tempfile.TemporaryDirectory() as folder:
             instance = make_pc(Path(folder) / "pc") / "instance"

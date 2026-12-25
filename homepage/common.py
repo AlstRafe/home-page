@@ -5,6 +5,7 @@
 Caddy がどのプロセスへ渡しても同じになる。入れるもの:
 
 - ``early.js``: 設定ページで選んだ文字の大きさを最初の描画の前に
+- ``account.js``: アカウントに入った端末だけが読み込む、記録の同期（common.js が足す。homepage/accountsync.py）
 - ``common.css``・``common.js``: 全サイト横断の検索（Ctrl+K とヘッダーの虫眼鏡）、最近見たもの、初めての案内、
   ページの移り変わり（View Transitions）、オフライン用の Service Worker（``/sw.js``）の登録、設定ページの部品
 - 貼ったリンクに出るもの: そのページの題名を描いた og:image（homepage/ogcard.py。サイトのトップは各サイトの og.png の
@@ -32,6 +33,7 @@ PACKAGE_FILES = Path(__file__).resolve().parent / "common"
 FILES = {
     "/_common/common.js": ("common.js", "text/javascript; charset=utf-8"),
     "/_common/common.css": ("common.css", "text/css; charset=utf-8"),
+    "/_common/account.js": ("account.js", "text/javascript; charset=utf-8"),
     "/_common/early.js": ("early.js", "text/javascript; charset=utf-8"),
     "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
 }
@@ -72,7 +74,7 @@ def tags() -> str:
     return (
         f'<link rel="stylesheet" href="{asset("common.css")}">'
         f'<script src="{asset("early.js")}"></script>'
-        f'<script src="{asset("common.js")}" defer></script>'
+        f'<script src="{asset("common.js")}" data-account="{asset("account.js")}" defer></script>'
     )
 
 
@@ -109,6 +111,10 @@ def _document(environ) -> bool:
     return "text/html" in accept or crawlers.kind(environ.get("HTTP_USER_AGENT", "")) == "preview"
 
 
+#: その人だけのページ（homepage/accountpages.py）: 中身を覚えておかず、共有カードも作らず、ボタンへの答えにも部品を足す
+PRIVATE = re.compile(r"/(?:account|owner)(?:/|$)")
+
+
 class Layer:
     """WSGI: 共通のファイルを配り、HTML のページに共通の部品を足す（一覧も各サイトも同じ）。
 
@@ -127,7 +133,8 @@ class Layer:
             return self._file(environ, start_response, path)
         if path == OG_PATH and method in ("GET", "HEAD"):
             return self._og(environ, start_response)
-        if method not in (("GET",) if self.keep else ("GET", "POST")) or not _document(environ):
+        keep = self.keep and not PRIVATE.match(path)
+        if method not in (("GET",) if keep else ("GET", "POST")) or not _document(environ):
             return self.app(environ, start_response)
         wanted = web.packing(environ)
         environ = dict(environ)
@@ -162,7 +169,7 @@ class Layer:
                 close()
         tagged = code == "200" and any(name.lower() == "etag" for name, _ in headers)
         had = had if tagged else ""
-        parts, card = tags(), self.keep and ogcard.ready()
+        parts, card = tags(), keep and ogcard.ready()
         where = [environ.get(name, "") for name in ADDRESS]
         key = (packed.digest(body), code, wanted, parts, card, *where)
         tag, made, how = self._made.get(key) or ("", None, "")
@@ -172,7 +179,7 @@ class Layer:
             if tag not in had:
                 how = wanted if len(body) >= web.GZIP_MIN else ""
                 made = web.pack(body, how)
-            if self.keep:
+            if keep:
                 self._made.put(key, (tag, made, how), len(made or b"") + 500)
         same = made is None or tag in had
         out = []
@@ -363,6 +370,11 @@ def own_pages(lang: str, outer: str) -> list[tuple[str, str, str]]:
             outer + "/settings",
             say("文字サイズ, フォント, テーマ, 夜間モード, 言語, 履歴, オフライン"),
         ),
+        (
+            say("アカウント（ログイン・端末の同期・履歴）"),
+            outer + "/account",
+            say("サインイン, 合言葉, コード, 登録, 引き継ぎ, 機種変更"),
+        ),
         (say("全サイトの更新履歴"), outer + "/changes", say("リリースノート, 新機能, アップデート")),
         (say("稼働状況"), outer + "/status", say("障害情報, 重い, 遅い, つながらない")),
         (say("PC アプリ"), outer + "/app", say("Hangar, Windows, ダウンロード, インストール")),
@@ -422,10 +434,13 @@ def settings_page(portal, environ, visitor: bool, title: str) -> str:
         )
     main = (
         f'<div class="notes-head"><h1>{mark(i18n.text(lang, "設定"), lang)}</h1>'
-        f'<p class="lead">{mark(i18n.text(lang, "ここで選んだものは、このブラウザで開く全サイト（{names}）に同じに効きます。サーバーには送りません（通知だけは配信先を預かります）。", names=(" · " if lang != "ja" else "・").join(site.say(lang, "name") for site in shown)), lang)}</p>'
+        f'<p class="lead">{mark(i18n.text(lang, "ここで選んだものは、このブラウザで開く全サイト（{names}）に同じに効きます。文字の大きさとテーマはサーバーに送りません。", names=(" · " if lang != "ja" else "・").join(site.say(lang, "name") for site in shown)), lang)}</p>'
         '<noscript><p class="lead">'
         f"{say('この設定は JavaScript を使います。ブラウザで JavaScript を有効にしてください。')}</p></noscript></div>"
         '<div class="notes-days" id="common-settings">'
+        f'<section class="notes-day settings-part"><h2>{say("アカウント")}</h2><div>'
+        f'<p class="lead">{mark(i18n.text(lang, "ログインすると、保存した記事や進捗、お気に入りが、どの端末でも同じになります。"), lang)}</p>'
+        f'<p class="settings-row"><a class="button" href="{e(home)}account">{say("ログイン・アカウントを作る")}</a></p></div></section>'
         f'<section class="notes-day settings-part"><h2>{say("文字の大きさ")}</h2><div>'
         f'<p class="lead">{mark(i18n.text(lang, "ページ全体を拡大・縮小します。全サイトに同じに効き、次に開いたときも覚えています。"), lang)}</p>'
         f'<fieldset><legend class="visually-hidden">{say("文字の大きさ")}</legend><div class="choices">{sizes}</div></fieldset></div></section>'
