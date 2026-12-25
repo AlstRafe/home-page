@@ -7,4 +7,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/bin/bash "/srv/sites/Home Page/deploy/update.sh"
+# The first of the upkeep: a push goes live before the collection or the report goes on.
+Slice=upkeep.slice
+CPUWeight=500
 TimeoutStartSec=30min

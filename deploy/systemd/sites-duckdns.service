@@ -7,3 +7,4 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/bin/bash "/srv/sites/Home Page/deploy/duckdns.sh"
+Slice=upkeep.slice

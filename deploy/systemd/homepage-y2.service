@@ -20,6 +20,7 @@ Nice=19
 CPUWeight=20
 IOWeight=20
 OOMScoreAdjust=500
+MemoryLow=40M
 MemoryHigh=300M
 MemoryMax=380M
 MemorySwapMax=200M

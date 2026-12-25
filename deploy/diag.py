@@ -39,6 +39,19 @@ UNITS = (
     "sites-watchdog.service",
     "caddy.service",
 )
+#: Others whose CPU time is kept.
+MORE_UNITS = (
+    "sites-diag.service",
+    "snap.oracle-cloud-agent.oracle-cloud-agent.service",
+    "snap.oracle-cloud-agent.oracle-cloud-agent-updater.service",
+    "apt-daily.service",
+    "apt-daily-upgrade.service",
+    "man-db.service",
+    "snapd.service",
+    "tailscaled.service",
+    "ssh.service",
+    "unattended-upgrades.service",
+)
 KEYRING = ROOT / ".local" / "share" / "python_keyring" / "keyring_pass.cfg"
 AZURE = "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=ja"
 #: Seconds between Azure key checks (the timer runs every 5 minutes).
@@ -193,23 +206,34 @@ def memory() -> dict:
     return found
 
 
-def unit(name: str) -> dict:
-    fields = "ActiveState,SubState,Result,NRestarts,MainPID,MemoryCurrent,MemoryHigh,MemorySwapCurrent,ExecMainStartTimestamp"
-    shown = dict(
-        line.split("=", 1) for line in run("systemctl", "show", name, "-p", fields).splitlines() if "=" in line
-    )
-    pid = shown.get("MainPID", "0")
+def shown(names, fields: str) -> dict[str, dict]:
+    """``systemctl show`` of several units in one call (each call starts a process and wakes systemd: 32 of them every
+    five minutes were most of what this script did): {unit: {field: value}}."""
+    text = run("systemctl", "show", *names, "-p", f"Id,{fields}")
+    blocks = [
+        dict(line.split("=", 1) for line in block.splitlines() if "=" in line) for block in text.split("\n\n") if block
+    ]
+    by_id = {block.pop("Id", ""): block for block in blocks}
+    return {name: by_id.get(name, {}) for name in names}
+
+
+def unit(state: dict) -> dict:
+    """What ``systemctl show`` said of a unit, with its main process's memory."""
+    pid = state.get("MainPID", "0")
     if pid.isdigit() and pid != "0":
         try:
             status = Path(f"/proc/{pid}/status").read_text().splitlines()
-            shown.update({k: v.strip() for k, _, v in (s.partition(":") for s in status) if k in ("VmRSS", "VmSwap")})
+            state.update({k: v.strip() for k, _, v in (s.partition(":") for s in status) if k in ("VmRSS", "VmSwap")})
         except OSError:
             pass
-    return shown
+    return state
 
 
-def databases(folder: Path = NEWS) -> list[dict]:
-    """Each SQLite file of News Site's instance/: size, age, whether it starts like SQLite, quick_check."""
+def databases(folder: Path = NEWS, previous: list | None = None, now: float | None = None) -> list[dict]:
+    """Each SQLite file of News Site's instance/: size, age, whether it starts like SQLite, quick_check. That one reads
+    the whole file, so it is made once a day (``checked``); an answer that was not "ok" is asked again every run."""
+    now = time.time() if now is None else now
+    known = {item.get("name"): item for item in previous or [] if isinstance(item, dict)}
     found = []
     for path in sorted(folder.glob("*.sqlite3")) if folder.is_dir() else []:
         item: dict = {"name": path.name}
@@ -220,10 +244,13 @@ def databases(folder: Path = NEWS) -> list[dict]:
             item.update(bytes=stat.st_size, modified=time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(stat.st_mtime)))
             item["sqlite_header"] = head == b"SQLite format 3\x00"
             item["head_hex"] = head.hex()
-            if item["sqlite_header"]:
+            old = known.get(path.name) or {}
+            if item["sqlite_header"] and old.get("quick_check") == "ok" and 0 <= now - old.get("checked", 0) < DAY:
+                item.update(quick_check="ok", checked=old["checked"])
+            elif item["sqlite_header"]:
                 # immutable: root は -shm などを作らない（作るとサイトの sites アカウントが書けなくなる）
                 with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True, timeout=5)) as db:
-                    item["quick_check"] = db.execute("PRAGMA quick_check").fetchone()[0]
+                    item.update(quick_check=db.execute("PRAGMA quick_check").fetchone()[0], checked=round(now))
         except (OSError, sqlite3.Error) as exc:
             item["error"] = f"{type(exc).__name__}: {exc}"
         found.append(item)
@@ -322,11 +349,10 @@ def system() -> dict:
         "vm/page-cluster",
         "vm/watermark_scale_factor",
         "vm/min_free_kbytes",
-        "vm/dirty_background_ratio",
-        "vm/dirty_ratio",
+        "vm/dirty_background_bytes",
+        "vm/dirty_bytes",
         "net/ipv4/tcp_congestion_control",
         "net/core/default_qdisc",
-        "net/ipv4/tcp_fastopen",
         "net/ipv4/tcp_slow_start_after_idle",
         "net/core/somaxconn",
         "net/core/rmem_max",
@@ -339,21 +365,7 @@ def system() -> dict:
     knobs["lru_gen/enabled"] = read("/sys/kernel/mm/lru_gen/enabled")
     knobs["lru_gen/min_ttl_ms"] = read("/sys/kernel/mm/lru_gen/min_ttl_ms")
     knobs["thp"] = read("/sys/kernel/mm/transparent_hugepage/enabled")
-    cpu_units = {}
-    for name in UNITS + (
-        "sites-diag.service",
-        "snap.oracle-cloud-agent.oracle-cloud-agent.service",
-        "snap.oracle-cloud-agent.oracle-cloud-agent-updater.service",
-        "apt-daily.service",
-        "apt-daily-upgrade.service",
-        "man-db.service",
-        "snapd.service",
-        "multipathd.service",
-        "tailscaled.service",
-        "unattended-upgrades.service",
-    ):
-        shown = run("systemctl", "show", name, "-p", "CPUUsageNSec,MemoryCurrent,ActiveState")
-        cpu_units[name] = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+    cpu_units = shown(UNITS + MORE_UNITS, "CPUUsageNSec,MemoryCurrent,ActiveState")
     return {
         "kernel": run("uname", "-r"),
         "nproc": run("nproc"),
@@ -390,30 +402,49 @@ MEMORY_KEYS = (
 )
 
 
-def cgroups(folder: Path = Path("/sys/fs/cgroup/system.slice")) -> dict:
-    """Each running service's own counters since it started: memory by kind, pages read back after they were
-    dropped (refaults) and read from the disk (pgmajfault), bytes read and written, and the share of the last five
-    minutes its work stood waiting for CPU, memory and disk (PSI some avg300)."""
-    found = {}
-    for unit_folder in sorted(folder.glob("*.service")) if folder.is_dir() else []:
-        item: dict = {}
-        pairs = dict(line.split(" ", 1) for line in read(str(unit_folder / "memory.stat")).splitlines() if " " in line)
-        item["memory"] = {key: int(pairs[key]) for key in MEMORY_KEYS if pairs.get(key, "").isdigit()}
-        item["events"] = read(str(unit_folder / "memory.events")).split()
-        disk_io: dict = {}
-        for line in read(str(unit_folder / "io.stat")).splitlines():
-            for part in line.split()[1:]:
-                key, _, value = part.partition("=")
-                if key in ("rbytes", "wbytes", "rios", "wios") and value.isdigit():
-                    disk_io[key] = disk_io.get(key, 0) + int(value)
-        item["io"] = disk_io
-        item["waiting"] = {
+#: The limits that count at the moment (a changed unit file sets them on a running service with daemon-reload).
+LIMITS = ("cpu.weight", "cpu.max", "memory.low", "memory.high", "memory.max", "io.max")
+
+
+def _pairs(path: Path) -> dict[str, str]:
+    return dict(line.split(" ", 1) for line in read(str(path)).splitlines() if " " in line)
+
+
+def cgroup(folder: Path) -> dict:
+    """One cgroup's counters since it was made. A slice's hold those of its services that ended as well."""
+    pairs = _pairs(folder / "memory.stat")
+    cpu = _pairs(folder / "cpu.stat")
+    disk_io: dict = {}
+    for line in read(str(folder / "io.stat")).splitlines():
+        for part in line.split()[1:]:
+            key, _, value = part.partition("=")
+            if key in ("rbytes", "wbytes", "rios", "wios") and value.isdigit():
+                disk_io[key] = disk_io.get(key, 0) + int(value)
+    return {
+        "cpu_seconds": round(int(cpu.get("usage_usec", 0)) / 1e6, 1),
+        "held_seconds": round(int(cpu.get("throttled_usec", 0)) / 1e6, 1),
+        "memory": {key: int(pairs[key]) for key in MEMORY_KEYS if pairs.get(key, "").isdigit()},
+        "events": read(str(folder / "memory.events")).split(),
+        "io": disk_io,
+        "waiting": {
             kind: line.split("avg300=")[1].split()[0]
             for kind in ("cpu", "memory", "io")
-            for line in read(str(unit_folder / f"{kind}.pressure")).splitlines()[:1]
+            for line in read(str(folder / f"{kind}.pressure")).splitlines()[:1]
             if "avg300=" in line
-        }
-        found[unit_folder.name] = item
+        },
+        "limits": {name: value for name in LIMITS if (value := read(str(folder / name)))},
+    }
+
+
+def cgroups(root: Path = Path("/sys/fs/cgroup")) -> dict:
+    """The slices and each running service in them: CPU time, how long its CPUQuota held it, memory by kind, pages
+    read back after they were dropped (refaults) and read from the disk (pgmajfault), bytes read and written, the
+    share of the last five minutes its work stood waiting for CPU, memory and disk (PSI some avg300), its limits."""
+    found = {}
+    for part in ("system.slice", "upkeep.slice", "user.slice"):
+        if (root / part).is_dir():
+            found[part] = cgroup(root / part)
+            found.update({item.name: cgroup(item) for item in sorted((root / part).glob("*.service"))})
     return found
 
 
@@ -636,6 +667,10 @@ def collect(previous: dict | None = None) -> dict:
     previous = previous or {}
     disk = shutil.disk_usage("/")
     logs = journal(previous)
+    states = shown(
+        UNITS,
+        "ActiveState,SubState,Result,NRestarts,MainPID,MemoryCurrent,MemoryHigh,MemorySwapCurrent,ExecMainStartTimestamp",
+    )
     news_translation = translation()
     checked = probe(news_translation, previous)
     if checked:
@@ -648,9 +683,9 @@ def collect(previous: dict | None = None) -> dict:
         "failed_units": run("systemctl", "--failed", "--no-legend", "--plain"),
         "errors_24h": logs["errors_24h"],
         "journal_cursor": logs["journal_cursor"],
-        "units": {name: {**unit(name), "journal": logs["units"][name]} for name in UNITS},
+        "units": {name: {**unit(state), "journal": logs["units"][name]} for name, state in states.items()},
         "previous_boot": previous_boot(previous),
-        "news_databases": databases(),
+        "news_databases": databases(previous=previous.get("news_databases")),
         "news_translation": news_translation,
         "watchdog": watchdog(),
         "versions": guarded(versions),

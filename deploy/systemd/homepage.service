@@ -25,8 +25,9 @@ CPUWeight=400
 # pushed to swap; at MemoryMax (or its swap share full) the kernel kills only this service and systemd
 # starts it again in a few seconds, while the other sites and SSH keep answering.
 # The site list is the front door and uses ~30 MB, but sat half in swap between visitors, so a first
-# visit waited for it to come back (3.9 s, 2026-12-16): this much of it stays in memory.
-MemoryLow=48M
+# visit waited for it to come back (3.9 s, 2026-12-16): this much of it stays in memory. The slice above has to
+# grant it (tune.sh: system.slice), without that a service's MemoryLow does nothing.
+MemoryLow=56M
 MemoryHigh=150M
 MemoryMax=200M
 MemorySwapMax=100M

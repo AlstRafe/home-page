@@ -303,20 +303,39 @@ class DiagTests(unittest.TestCase):
 
     def test_each_service_says_where_its_memory_and_waiting_go(self):
         folder = Path(tempfile.mkdtemp())
-        service = folder / "homepage.service"
-        service.mkdir()
+        service = folder / "system.slice" / "homepage.service"
+        service.mkdir(parents=True)
         for name, text in {
             "memory.stat": "anon 4096\nfile 8192\nother 1\npgmajfault 7\n",
             "memory.events": "high 3\noom 0\n",
+            "memory.low": "58720256\n",
+            "cpu.max": "max 100000\n",
+            "cpu.stat": "usage_usec 2500000\nuser_usec 1\nthrottled_usec 400000\n",
             "io.stat": "8:0 rbytes=10 wbytes=20 rios=1 wios=2 dbytes=0\n8:16 rbytes=5 wbytes=0 rios=1 wios=0\n",
             "cpu.pressure": "some avg10=1.00 avg60=2.00 avg300=3.50 total=9\nfull avg10=0 avg60=0 avg300=0 total=0\n",
         }.items():
             (service / name).write_text(text, encoding="ascii")
-        found = diag.cgroups(folder)["homepage.service"]
-        self.assertEqual(found["memory"], {"anon": 4096, "file": 8192, "pgmajfault": 7})
-        self.assertEqual(found["io"], {"rbytes": 15, "wbytes": 20, "rios": 2, "wios": 2})
-        self.assertEqual(found["waiting"], {"cpu": "3.50"})
+        (folder / "upkeep.slice").mkdir()
+        (folder / "upkeep.slice" / "cpu.stat").write_text("usage_usec 1000000\n", encoding="ascii")
+        found = diag.cgroups(folder)
+        self.assertEqual(list(found), ["system.slice", "homepage.service", "upkeep.slice"])
+        self.assertEqual(found["upkeep.slice"]["cpu_seconds"], 1.0)
+        one = found["homepage.service"]
+        self.assertEqual((one["cpu_seconds"], one["held_seconds"]), (2.5, 0.4))
+        self.assertEqual(one["memory"], {"anon": 4096, "file": 8192, "pgmajfault": 7})
+        self.assertEqual(one["io"], {"rbytes": 15, "wbytes": 20, "rios": 2, "wios": 2})
+        self.assertEqual(one["waiting"], {"cpu": "3.50"})
+        self.assertEqual(one["limits"], {"cpu.max": "max 100000", "memory.low": "58720256"})
         self.assertEqual(diag.cgroups(folder / "none"), {})
+
+    def test_all_units_are_asked_for_in_one_call(self):
+        said = "Id=caddy.service\nMainPID=0\nActiveState=active\n\nId=gone.service\nActiveState=inactive"
+        with mock.patch.object(diag, "run", return_value=said) as run:
+            found = diag.shown(("caddy.service", "gone.service", "other.service"), "MainPID,ActiveState")
+        run.assert_called_once()
+        self.assertEqual(found["caddy.service"], {"MainPID": "0", "ActiveState": "active"})
+        self.assertEqual(found["other.service"], {})
+        self.assertEqual(diag.unit(found["gone.service"]), {"ActiveState": "inactive"})
 
     @unittest.skipUnless(Path("/proc/diskstats").exists(), "Linux")
     def test_disks_and_network_are_read(self):
@@ -333,8 +352,26 @@ class DiagTests(unittest.TestCase):
         self.assertIn("2", vmbench.bursts(1.0, sizes=(2,), rounds=1, pause=0))
         self.assertLessEqual(vmbench.steady(0.05)["running_share"], 1)
         self.assertGreater(vmbench.pair(0.05)["both"], 0)
-        found = vmbench.disk(big, folder, reads=3, blocks=1, writes=2)
+        self.assertEqual(vmbench.biggest([folder, folder / "none"], 1 << 20), [big])
+        self.assertLessEqual(vmbench.wait_for_quiet(share=0, step=0.01), 1)
+        self.assertLess(vmbench.wait_for_quiet(share=2, step=0.01, longest=0.05), 1)  # a VM that is never quiet
+        found = vmbench.disk([folder], folder, reads=3, blocks=1, writes=2)
         self.assertIn("p50", found["fsync_ms"])  # O_DIRECT is not taken by every file system: "error" then
+
+    def test_a_database_is_read_whole_once_a_day(self):
+        import sqlite3
+
+        folder = Path(tempfile.mkdtemp())
+        sqlite3.connect(folder / "a.sqlite3").execute("CREATE TABLE t (x)").connection.close()
+        first = diag.databases(folder, now=1_000_000)
+        self.assertEqual((first[0]["quick_check"], first[0]["checked"]), ("ok", 1_000_000))
+        with mock.patch.object(diag.sqlite3, "connect") as connect:
+            again = diag.databases(folder, first, now=1_000_300)
+            connect.assert_not_called()
+        self.assertEqual((again[0]["quick_check"], again[0]["checked"]), ("ok", 1_000_000))
+        self.assertEqual(diag.databases(folder, again, now=1_000_000 + 90_000)[0]["checked"], 1_090_000)
+        damaged = [{**first[0], "quick_check": "row 1 missing"}]
+        self.assertEqual(diag.databases(folder, damaged, now=1_000_300)[0]["checked"], 1_000_300)
 
     def test_databases_names_a_file_that_is_not_sqlite(self):
         folder = Path(tempfile.mkdtemp())

@@ -374,6 +374,14 @@ units_stamp() {
   cat "$ROOT/Home Page/deploy/systemd/"* | sha256sum | cut -d' ' -f1
 }
 
+# Whether a unit file differs from the installed one in anything its service has to start again for: not in the
+# comments, nor in the limits systemd puts on a running service when it reads the file again (daemon-reload).
+needs_start() {
+  local limits='^([#;]|$|(CPUWeight|CPUQuota|IOWeight|Memory(Low|High|Max|SwapMax))=)'
+  [ -f "$2" ] || return 0
+  ! cmp -s <(grep -vE "$limits" "$1") <(grep -vE "$limits" "$2")
+}
+
 keepalive_stamp() {
   sha256sum "$ROOT/Home Page/deploy/keepalive.py" | cut -d' ' -f1
 }
@@ -404,10 +412,10 @@ sync_changes() {
   install_python >/dev/null || true  # before the units: sites-diag runs on it
   install_fonts || true
   if [ "$(cat "$STATE/units" 2>/dev/null)" != "$(units_stamp)" ]; then
-    # Only the services whose own unit changed start again (a new timer must not take the sites down).
+    # Only the services whose own unit changed start again (a new timer or limit must not take the sites down).
     local unit restart=()
     for unit in "${SITE_UNITS[@]}" sites-keepalive.service; do
-      cmp -s "$ROOT/Home Page/deploy/systemd/$unit" "/etc/systemd/system/$unit" || restart+=("$unit")
+      ! needs_start "$ROOT/Home Page/deploy/systemd/$unit" "/etc/systemd/system/$unit" || restart+=("$unit")
     done
     install_units
     [ ${#restart[@]} -eq 0 ] || systemctl try-restart "${restart[@]}"
@@ -417,7 +425,8 @@ sync_changes() {
     bash "$ROOT/Home Page/deploy/tune.sh" && sha256sum "$ROOT/Home Page/deploy/tune.sh" | cut -d' ' -f1 > "$STATE/tune"
   fi
   if [ "$(cat "$STATE/bench" 2>/dev/null)" != "$(sha256sum "$ROOT/Home Page/deploy/vmbench.py" | cut -d' ' -f1)" ]; then
-    # once per change of it, in the background (40 s): what the VM's CPU and disk really give (/_ops: diag.bench)
+    # once per change of it, in the background (a minute, once the VM is quiet): what the VM's CPU and disk really
+    # give (/_ops: diag.bench)
     systemd-run --quiet --collect --unit=sites-bench "$PYTHONS/python3" "$ROOT/Home Page/deploy/vmbench.py" &&
       sha256sum "$ROOT/Home Page/deploy/vmbench.py" | cut -d' ' -f1 > "$STATE/bench"
   fi
@@ -430,6 +439,7 @@ sync_changes() {
   write_version
   reload_server
   if [ -f "$DIRECT/duckdns" ]; then open_quic_port; fi
+  widen_first_window
   # age: deploy/backup.py encrypts the copy that goes to GitHub (offsite-backup.yml)
   command -v age >/dev/null || apt-get -o DPkg::Lock::Timeout=600 install -y -q age >/dev/null || true
   if [ -f "$DIRECT/duckdns" ] && render_caddyfile; then
@@ -437,6 +447,17 @@ sync_changes() {
   fi
   upgrade_caddy || true
   retire_converter_tools
+}
+
+# How much of an answer leaves before the visitor's first acknowledgement: the kernel's 10 packets (14 KB) make a
+# page wait for one more trip to the visitor and back, 32 hold every page of the sites. It hangs on the route, which
+# DHCP may write anew: looked at with every --sync.
+widen_first_window() {
+  local route
+  route="$(ip -4 route show default 2>/dev/null | head -n 1)"
+  case "$route" in "" | *initcwnd*) return 0 ;; esac
+  # shellcheck disable=SC2086  # the route's own words, as `ip route` takes them
+  ip route change $route initcwnd 32 && echo "最初に送る量: 32 パケット（$route）" || true
 }
 
 direct_domain() {
@@ -531,7 +552,7 @@ retire_converter_tools() {
     rm -f "$STATE/y2.env" "$STATE/warp-off" "$STATE/ffmpeg"
   fi
   # Ubuntu's ffmpeg, which install_ffmpeg put in when GitHub was out of reach (no other site uses it)
-  if dpkg-query -W -f='${Status}' ffmpeg 2>/dev/null | grep -q "install ok installed"; then
+  if [ "$(dpkg-query -W -f='${Status}' ffmpeg 2>/dev/null)" = "install ok installed" ]; then
     say "Ubuntu の ffmpeg を外す"
     apt-get -o DPkg::Lock::Timeout=600 remove -y -q --autoremove ffmpeg >/dev/null || true
   fi

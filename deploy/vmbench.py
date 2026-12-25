@@ -1,5 +1,6 @@
 """What this VM's hardware really gives, measured once each time this file changes (setup.sh --sync runs it in the
-background; the result is state/bench.json, which /_ops shows as ``diag.bench``). About 40 seconds.
+background; the result is state/bench.json, which /_ops shows as ``diag.bench``). About 40 seconds, once the VM has
+been quiet for a moment: the sites that start again after the same push would be measured with it.
 
 The VM has an eighth of a CPU: the hypervisor stops it once it used its share, so a page that needs 100 ms of CPU
 takes longer than that. How much longer, and from which length on, decides what is worth making faster:
@@ -7,8 +8,8 @@ takes longer than that. How much longer, and from which length on, decides what 
 - ``burst``: work of N ms at full speed, started after a pause as a visitor's request is: how long it really takes
 - ``steady``: a loop that never stops: the share of the time it ran, how long it ran at a stretch, how long it was held
 - ``pair``: the work two processes do at once, against one alone (2.0: the two CPUs have an allowance each)
-- ``disk``: 4 KB reads at random places past every cache, reads of 1 MB one after another, and a write that must be on
-  the disk (fsync): the boot volume is reached over the network
+- ``disk``: 4 KB reads at random places past every cache, one at a time and eight at once, reads of 1 MB one after
+  another, and a write that must be on the disk (fsync): the boot volume is reached over the network
 
     python3 vmbench.py [OUT]      (default /srv/sites/state/bench.json)
 """
@@ -21,12 +22,14 @@ import os
 import random
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 STATE = Path("/srv/sites/state")
-#: A big file of the boot volume, read with O_DIRECT (only the time counts, the bytes are dropped).
-BIG = Path("/swapfile")
+#: Where big files with something in them are, read with O_DIRECT (only the time counts, the bytes are dropped). Not
+#: /swapfile: what was never written there the kernel answers without the disk (8,000 MB/s, 2026-12-25).
+BIG = (Path("/srv/sites/python"), Path("/var/log/journal"), Path("/var/lib/snapd/snaps"))
 #: Loops of the smallest piece of work (about 0.3 ms here).
 PIECE = 4000
 BURSTS_MS = (2, 5, 10, 20, 40, 80, 160, 400)
@@ -123,37 +126,88 @@ def pair(seconds: float = 4.0) -> dict:
     return {"alone": alone, "both": mine + other, "gain": round((mine + other) / max(1, alone), 2)}
 
 
-def disk(big: Path = BIG, folder: Path = STATE, reads: int = 150, blocks: int = 24, writes: int = 15) -> dict:
-    """Milliseconds of a 4 KB read and of a write with fsync, MB/s of reads in a row."""
+def biggest(folders=BIG, smallest: int = 4 << 20) -> list[Path]:
+    """The files of at least ``smallest`` bytes under ``folders``, the biggest first."""
+    found = []
+    for folder in folders:
+        for path in folder.rglob("*") if folder.is_dir() else []:
+            try:
+                if path.is_file() and not path.is_symlink() and path.stat().st_size >= smallest:
+                    found.append((path.stat().st_size, path))
+            except OSError:
+                continue
+    return [path for _, path in sorted(found, reverse=True)]
+
+
+class Reader:
+    """Reads files past every cache. Each thread that reads has one: O_DIRECT wants memory at a page's edge, which a
+    mapping is."""
+
+    def __init__(self, files: list[Path]):
+        self.files = []
+        for path in files:
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECT", 0))
+            self.files.append((descriptor, os.fstat(descriptor).st_size))
+        self.room = mmap.mmap(-1, 1 << 20)
+
+    def read(self, descriptor: int, place: int, size: int) -> float:
+        """The milliseconds one read took."""
+        with memoryview(self.room) as whole, whole[:size] as part:
+            began = time.perf_counter()
+            os.preadv(descriptor, [part], place)
+            return (time.perf_counter() - began) * 1000
+
+    def anywhere(self, reads: int, size: int = 4096) -> list[float]:
+        taken = []
+        for _ in range(reads):
+            descriptor, length = random.choice(self.files)
+            taken.append(self.read(descriptor, random.randrange(length // size) * size, size))
+        return taken
+
+    def in_a_row(self, blocks: int) -> float:
+        """MB/s of ``blocks`` MB, one after another."""
+        left, began = blocks, time.perf_counter()
+        for descriptor, length in self.files:
+            for step in range(min(left, length >> 20)):
+                self.read(descriptor, step << 20, 1 << 20)
+                left -= 1
+        return (blocks - left) / (time.perf_counter() - began)
+
+    def close(self) -> None:
+        for descriptor, _ in self.files:
+            os.close(descriptor)
+        self.room.close()
+
+
+def at_once(files: list[Path], reads: int, readers: int = 8) -> float:
+    """4 KB reads a second with ``readers`` at the same time."""
+    each = [Reader(files) for _ in range(readers)]
+    threads = [threading.Thread(target=reader.anywhere, args=(reads,)) for reader in each]
+    began = time.perf_counter()
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    seconds = time.perf_counter() - began
+    for reader in each:
+        reader.close()
+    return readers * reads / seconds
+
+
+def disk(folders=BIG, folder: Path = STATE, reads: int = 200, blocks: int = 48, writes: int = 15) -> dict:
+    """Milliseconds of a 4 KB read and of a write with fsync, reads a second, MB/s of reads in a row."""
     found: dict = {}
     try:
-        descriptor = os.open(big, os.O_RDONLY | getattr(os, "O_DIRECT", 0))
-    except OSError as exc:
-        found["error"] = f"{type(exc).__name__}: {exc.strerror}"
-    else:
+        files = biggest(folders)[:12]
+        reader = Reader(files)
         try:
-            size = os.fstat(descriptor).st_size
-            taken = []
-            with mmap.mmap(-1, 1 << 20) as room:  # O_DIRECT wants memory at a page's edge: a mapping is
-                page = memoryview(room)[:4096]
-                for _ in range(reads):
-                    place = random.randrange(size // 4096) * 4096
-                    began = time.perf_counter()
-                    os.preadv(descriptor, [page], place)
-                    taken.append((time.perf_counter() - began) * 1000)
-                page.release()
-                whole = memoryview(room)
-                start = random.randrange(max(1, (size >> 20) - blocks)) << 20
-                began = time.perf_counter()
-                for step in range(blocks):
-                    os.preadv(descriptor, [whole], start + (step << 20))
-                rate = blocks / (time.perf_counter() - began)
-                whole.release()
-            found.update(read_4k_ms=spread(taken), read_mb_per_s=round(rate, 1))
-        except (OSError, ValueError) as exc:
-            found["error"] = f"{type(exc).__name__}: {exc}"
+            found["read_4k_ms"] = spread(reader.anywhere(reads))
+            found["read_mb_per_s"] = round(reader.in_a_row(blocks), 1)
         finally:
-            os.close(descriptor)
+            reader.close()
+        found["reads_per_second_8"] = round(at_once(files, reads))
+    except (OSError, ValueError, IndexError) as exc:
+        found["error"] = f"{type(exc).__name__}: {exc}"
     try:
         with tempfile.TemporaryFile(dir=folder) as file:
             taken = []
@@ -169,10 +223,35 @@ def disk(big: Path = BIG, folder: Path = STATE, reads: int = 150, blocks: int = 
     return found
 
 
+def idle_share(seconds: float) -> float:
+    """The share of the CPUs' time that nothing used in the next ``seconds`` (1.0 where it cannot be read)."""
+
+    def ticks() -> list[int]:
+        try:
+            return [int(value) for value in Path("/proc/stat").read_text(encoding="ascii").split("\n")[0].split()[1:9]]
+        except OSError, ValueError:
+            return []
+
+    before = ticks()
+    time.sleep(seconds)
+    spent = [after - old for old, after in zip(before, ticks(), strict=False)]
+    return spent[3] / sum(spent) if len(spent) > 3 and sum(spent) else 1.0
+
+
+def wait_for_quiet(share: float = 0.93, step: float = 5.0, longest: float = 900.0) -> float:
+    """Until the VM did next to nothing for ``step`` seconds, twice in a row; the seconds that took."""
+    began, quiet = time.monotonic(), 0
+    while quiet < 2 and time.monotonic() - began < longest:
+        quiet = quiet + 1 if idle_share(step) >= share else 0
+    return time.monotonic() - began
+
+
 def measure() -> dict:
+    waited = wait_for_quiet()
     piece = piece_ms()
     return {
         "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "waited_seconds": round(waited),
         "python": sys.version.split()[0],
         "piece_ms": round(piece, 4),
         "burst": bursts(piece),
