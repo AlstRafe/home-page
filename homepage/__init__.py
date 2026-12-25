@@ -676,7 +676,7 @@ class Portal:
                 start_response,
                 kind,
                 web.read(PACKAGE / name),
-                web.IMMUTABLE if current else "public, max-age=86400",
+                web.IMMUTABLE if current or kind == "font/woff2" else "public, max-age=86400",
                 environ=environ if kind.startswith("text/") else None,  # the pictures are compressed already
                 file=(PACKAGE / name, stamp),
             )
@@ -1002,6 +1002,7 @@ class Portal:
             "url": e(f"{origin}{web.url_path(home)}") if host else "",
             "image": e(f"{origin}{web.url_path(home)}og.png?v={web.version(PACKAGE / 'og.png')}") if host else "",
             "image_alt": e(f"{title}: " + " · ".join(site.say(lang, "name") for site in shown)),
+            "stencil": e(f"{home}fonts/stencil.woff2"),  # as floor.css names it: else it is fetched twice
             "css": e(web.asset("portal.css", home)),
             "css_integrity": web.integrity("portal.css"),
             "floor_css": e(web.asset("floor.css", home)),

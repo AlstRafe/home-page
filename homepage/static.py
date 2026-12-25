@@ -133,7 +133,8 @@ class StaticFiles:
         current = not is_page and environ.get("QUERY_STRING", "") == f"v={web.short(stamp)}"
         headers = [
             ("Content-Type", kind),
-            ("Cache-Control", web.IMMUTABLE if current else "no-cache"),
+            # a style sheet names its fonts without a version: a font with other letters gets another name
+            ("Cache-Control", web.IMMUTABLE if current or kind == "font/woff2" else "no-cache"),
             ("ETag", tag),
             ("Last-Modified", web.http_date(stamp[0])),
             # the way back is in the visitor's language
@@ -225,7 +226,7 @@ class StaticFiles:
         def versioned(match: re.Match) -> bytes:
             address = match.group(3).decode("utf-8", "replace")
             asset = self._file(folder + [part for part in address.split("/") if part not in ("", ".")])
-            if asset is None or asset.suffix.lower() == ".html":
+            if asset is None or asset.suffix.lower() in (".html", ".woff2"):  # a font: as the style sheet names it
                 return match.group(0)
             assets.append((asset, web.stamp(asset)))
             return match.group(1) + match.group(2) + f"{address}?v={web.short(assets[-1][1])}".encode() + match.group(2)

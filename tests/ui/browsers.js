@@ -265,16 +265,15 @@ async function read(page, at, name, say, now) {
   await page.waitForTimeout(700);
   await page.evaluate(settled);
   now("going down");
-  for (let step = 0; step < 14; step++) {
+  for (let step = 0; step < 22; step++) {
     await page.evaluate(drawn);
     await page.evaluate(look);
     const more = await page.evaluate(() => {
       const before = scrollY;
-      scrollBy({ top: innerHeight * 0.7, behavior: "instant" });
+      scrollBy({ top: innerHeight * 0.45, behavior: "instant" }); // everything passes the middle of the screen
       return scrollY > before + 1;
     });
     if (!more) break;
-    await page.waitForTimeout(120);
   }
   now("looking at it");
   for (const { kind, where, text } of await page.evaluate(inspect, engine)) say(kind, where, text);

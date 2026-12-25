@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -281,6 +282,29 @@ name = "Memo"
         self.assertNotEqual(again["ETag"], headers["ETag"])
         self.assertNotIn(f"v={address.group(1)}", page)
         self.assertEqual(call(self.portal, f"/infra/js/app.js?v={address.group(1)}")[1]["Cache-Control"], "no-cache")
+
+    def test_fonts_are_kept_a_year_under_the_address_the_styles_give(self):
+        year = "public, max-age=31536000, immutable"
+        page = call(self.portal, "/")[2]
+        early = re.search(r'<link rel="preload" href="([^"]+)" as="font" type="font/woff2" crossorigin>', page).group(1)
+        named = re.search(r'url\("([^"]+\.woff2)"\)', call(self.portal, "/floor.css")[2]).group(1)
+        self.assertEqual(early, f"/{named}")  # under another address the browser would fetch it twice
+        status, headers, font = call(self.portal, early, raw=True)
+        self.assertEqual((status, headers["Content-Type"], headers["Cache-Control"]), (200, "font/woff2", year))
+        # browsers do not ask again for a year: with other letters in it the file needs another name
+        self.assertEqual(hashlib.sha256(font).hexdigest()[:12], "5cd513475188", "other bytes, same name")
+
+        (self.game / "fonts").mkdir()
+        (self.game / "fonts" / "plate.woff2").write_bytes(b"wOF2")
+        (self.game / "index.html").write_text(
+            '<!doctype html><link rel="preload" href="fonts/plate.woff2" as="font" type="font/woff2" crossorigin>'
+            '<script src="js/app.js"></script><body></body>',
+            encoding="utf-8",
+        )
+        page = call(self.portal, "/infra/")[2]
+        self.assertIn('href="fonts/plate.woff2"', page)
+        self.assertRegex(page, r"js/app\.js\?v=")
+        self.assertEqual(call(self.portal, "/infra/fonts/plate.woff2", raw=True)[1]["Cache-Control"], year)
 
     def test_a_python_sites_preview_is_made_once_a_minute_in_the_background(self):
         made = []

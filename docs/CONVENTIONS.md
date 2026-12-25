@@ -293,7 +293,8 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
 ### 速さ
 
 - VM は CPU 1/8。サーバーの仕事は軽く、静的ファイルは ETag と gzip（ポータルがやる）
-- スクリプトは `defer`。読み込みでページがずれない（CLS ≒ 0）ように場所を先に取る
+- スクリプトは `defer`。読み込みでページがずれない（CLS ≒ 0）ように場所を先に取る。スクリプトが後で書く所は、はじめて来た人に出る文をページに書いておく（2026-12-25: CoreLab のトップは空の枠が 2 秒後に広がり、下が 1 画面ぶん動いていた）
+- 書体（`.woff2`）は CSS に版（`?v=`）なしで書き、サーバーは 1 年保存で返す。中身を変えたら名前も変える（各リポジトリのテストが中身の指紋を見る）。最初の画面で使うものだけ、`<head>` に `<link rel="preload" as="font" type="font/woff2" crossorigin>` を置く。アドレスは CSS と同じにする（違うと 2 回読む）
 - Lighthouse はモバイル・`--throttling-method=devtools`・`--chrome-flags=--lang=xx` で測る
 
 ### セキュリティ
