@@ -296,6 +296,7 @@ async function main() {
           const page = await within(60, context.newPage(), () => step);
           page.on("pageerror", (error) => say("script error", String(error.message).slice(0, 200)));
           page.on("console", (message) => {
+            if (step === "its picture") return; // Playwright adds a style for it, which the pages' policy refuses
             const text = message.text();
             if (message.type() === "error" && !/Skipped ViewTransition/.test(text)) say("console", text.slice(0, 200));
           });

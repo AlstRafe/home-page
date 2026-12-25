@@ -2,19 +2,7 @@
 "use strict";
 const { webkit, devices } = require("playwright");
 const base = "https://haruxera.duckdns.org";
-const INIT = {
-  "no PushManager": () => delete window.PushManager,
-  "no getSubscription": () => (PushManager.prototype.getSubscription = () => Promise.resolve(null)),
-  "no service worker": () => (navigator.serviceWorker.register = () => Promise.resolve()),
-  "no caches": () => Object.defineProperty(window, "caches", { value: undefined }),
-  "no Notification": () => delete window.Notification,
-  "no animations": () =>
-    addEventListener("DOMContentLoaded", () => {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync("* { animation: none !important }");
-      document.adoptedStyleSheets = [sheet];
-    }),
-};
+const INIT = {};
 const within = (ms, work) => {
   let timer;
   return Promise.race([work, new Promise((ok) => (timer = setTimeout(() => ok("HANGS"), ms)))]).finally(() => clearTimeout(timer));
@@ -40,6 +28,11 @@ async function attempt(what, path, options = {}, before) {
     page.on("requestfailed", (request) => say(`failed ${request.url()} ${request.failure()?.errorText}`));
     page.on("domcontentloaded", () => say("DOMContentLoaded"));
     page.on("load", () => say("load"));
+    if (what === "new script")
+      await page.route("**/_common/common.js*", (route) =>
+        route.fulfill({ path: "homepage/common/common.js", contentType: "text/javascript; charset=utf-8" }),
+      );
+    say(`permission ${await page.evaluate(() => window.Notification && Notification.permission)}`);
     if (before) await page.goto(base + before, { waitUntil: "load", timeout: 30000 });
     await page.goto(base + path, { waitUntil: "load", timeout: 30000 });
     for (let i = 0; i < 12; i++) {
@@ -64,16 +57,10 @@ async function attempt(what, path, options = {}, before) {
 (async () => {
   const phone = { ...devices["iPhone 15"], deviceScaleFactor: 2 };
   const all = [
+    ["new script", "/settings"],
+    ["new script", "/settings", {}, "/changes"],
+    ["new script", "/settings", phone],
     ["as it is", "/settings"],
-    ["as it is", "/settings", { bypassCSP: true }],
-    ["as it is", "/settings", phone],
-    ["as it is", "/settings", { serviceWorkers: "block" }],
-    ["as it is", "/settings", {}, "/changes"],
-    ...Object.keys(INIT).map((what) => [what, "/settings"]),
-    ["as it is", "/changes"],
-    ["as it is", "/survey"],
-    ["as it is", "/settings", { userAgent: devices["iPhone 15"].userAgent }],
-    ["as it is", "/settings", { ...phone, isMobile: false }],
   ];
   const four = Array.from({ length: 4 }, async () => {
     while (all.length) await attempt(...all.shift());

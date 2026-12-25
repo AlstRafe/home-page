@@ -38,7 +38,7 @@ jobs:
       - run: npm ci
       - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
       - run: npx playwright install --with-deps ${{ matrix.engine }}
-      - run: node tests/ui/hang.js
+      - run: node tests/ui/hang.js && node tests/ui/browsers.js webkit --shots=shots
         env:
           PAGES: ${{ inputs.pages }}
       - uses: actions/upload-artifact@v7

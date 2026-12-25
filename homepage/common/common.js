@@ -900,31 +900,35 @@
             });
       });
     });
-    registration()
-      .then(function (reg) {
-        return reg.pushManager.getSubscription();
-      })
-      .then(function (sub) {
-        current = sub;
-        show();
-      })
-      .catch(show);
+    // 許可していないブラウザは受け取っていない: Service Worker の用意を待たずに、そう出す
+    if (Notification.permission !== "granted") show();
+    else
+      registration()
+        .then(function (reg) {
+          return reg.pushManager.getSubscription();
+        })
+        .then(function (sub) {
+          current = sub;
+          show();
+        })
+        .catch(show);
     start.addEventListener("click", function () {
       var wanted = chosenSites();
       if (!wanted.length) return said(w.pushPick);
       start.disabled = true;
       var key;
-      fetch("/push/key", { credentials: "same-origin" })
+      // 許可は最初に聞く: 押してから時間がたつと、Safari と Firefox は聞かずに断る
+      Notification.requestPermission()
+        .then(function (permission) {
+          if (permission !== "granted") throw new Error("not allowed");
+          return fetch("/push/key", { credentials: "same-origin" });
+        })
         .then(function (answer) {
           if (!answer.ok) throw new Error("server");
           return answer.json();
         })
         .then(function (data) {
           key = data.key;
-          return Notification.requestPermission();
-        })
-        .then(function (permission) {
-          if (permission !== "granted") throw new Error("denied");
           return registration();
         })
         .then(function (reg) {
@@ -940,7 +944,8 @@
         })
         .then(show)
         .catch(function (error) {
-          said(error && error.message === "denied" ? w.pushDenied : w.pushServer);
+          if (error && error.message === "not allowed") show();
+          else said(w.pushServer);
         })
         .then(function () {
           start.disabled = false;
