@@ -222,7 +222,7 @@ Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけ
 - `sites.toml` の `[[site]]` に登録する（静的なら `folder`、Python なら `python` と `entry`）。名前・説明・タグは `[site.ko]` などで 4 言語
 - 区画に並べるいまの中身は `preview`（静的サイトは `portal.json`、文は `{"ja": …, "ko": …, "en-GB": …, "zh-TW": …}`）。`items` は `[文, 道]` か `[文, 道, 前に添える短い言葉]`（時刻・媒体・数字）、`image` はサイト内の絵の道（`paper` では記事の写真、`arena` では立ち絵）
 - サイト内の検索があれば `search`（`{q}` 入りのアドレス）と `search_hint` で区画に検索欄を、よく使うページは `links` で並べる（どちらも 4 言語）
-- 全サイトの検索（`/search?q=`、`Ctrl+K` の欄、404 の欄。[`homepage/find.py`](../homepage/find.py)）に中身を出すには、Python のサイトは `site()` の返す `find(words, lang)` → `[(題名, サイト内の道, ひとこと), …]`（多くて 5 件、訪問者の言語で、2 秒以内に）、静的サイトは `find = "find.json"`（`[{"t": 題名, "p": 道, "n": ひとこと, "k": ほかの言葉}]`。`t` と `n` は `{"ja": …, "ko": …}` でもよい）。決まった形の言葉をそのまま受け取るサイトは `takes`（正規表現。Riot ID → VAL Tracker、YouTube のリンク → Y2 Converter）で、いちばん上に出る
+- 全サイトの検索（`/search?q=`、`Ctrl+K` の欄、404 の欄。[`homepage/find.py`](../homepage/find.py)）に中身を出すには、Python のサイトは `site()` の返す `find(words, lang)` → `[(題名, サイト内の道, ひとこと), …]`（多くて 5 件、訪問者の言語で、2 秒以内に）、静的サイトは `find = "find.json"`（`[{"t": 題名, "p": 道, "n": ひとこと, "k": ほかの言葉}]`。`t` と `n` は `{"ja": …, "ko": …}` でもよい）。決まった形の言葉をそのまま受け取るサイトは `takes`（正規表現。Riot ID → VAL Tracker、YouTube のリンク → Y2 Converter）で、いちばん上に出る。検索がその形しか受け取らないサイトは `takes_only = true`（ほかの言葉では `find` の答えだけを出し、そのサイトの検索へは送らない）。名前のほかの呼び名は `called = "ニュース, 新聞"`（4 言語）。並びは題名の近い順で、同じアドレスは 1 度だけ
 - 区画の顔は `bay`（`paper` / `console` / `arena` / `label` / `plain`。見た目は `homepage/floor.css`）
 - folder のサイトのページで続けて並ぶ自前の `<script src="…" defer></script>` は、ポータルが 1 本（`_bundle/<版>.js`、1 年キャッシュ）にまとめて配る（CoreLab 57 本 → 1 本）。順番は同じなので動きは変わらない。まとめたくないスクリプトは `defer` を外すか、間に別の要素を挟む
 - 「← サイト一覧」へ戻る道を必ず持つ（自前で持つなら `home_link = "own"`、なければポータルが左下に付ける）

@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -53,6 +55,7 @@ class FindTests(unittest.TestCase):
 app = "news"
 search = "/?q={q}"
 search_hint = "記事を検索"
+called = "ニュース, 新聞"
 links = [["今日のまとめ", "/digest"]]
 
 [[site]]
@@ -141,6 +144,28 @@ takes = '^https?://(www\\.)?youtube\\.com/\\S+$'
         # Y2 はほかの言葉では出ない（中を探せないので）
         self.assertNotIn("/y2", [site["mount"] for site in self.json("df")["sites"]])
 
+    def test_a_site_whose_search_takes_only_a_link_still_answers(self):
+        """takes_only: 中のことは答えるが、その検索へは（リンクでない言葉を渡しても何も起きないので）送らない。"""
+        text = self.config.read_text(encoding="utf-8")
+        self.config.write_text(text.replace('search = "/?u={q}"', 'takes_only = true\nsearch = "/?u={q}"'), "utf-8")
+        self.portal.apps["y2"] = replace(
+            self.portal.apps["y2"], find=lambda words, lang: [("着信音や合図に", "/?use=ring", "MP3 · 音声だけ")]
+        )
+        self.portal._checked = 0.0
+        found = self.json("着信音")["sites"]
+        self.assertEqual(self.portal.problems, [])
+        self.assertIn(["着信音や合図に", "/y2/?use=ring", "MP3 · 音声だけ"], found[0]["items"])
+        self.assertFalse(found[0]["direct"])
+        page = call(self.portal, "/search?q=" + quote("着信音"))[2]
+        self.assertIn('href="/y2/?use=ring"', page)
+        self.assertNotIn('href="/y2/?u=', page)
+        self.assertIn('href="/val/search?q=', page)
+        link = quote("https://www.youtube.com/watch?v=abc", safe="")
+        self.assertIn(f'href="/y2/?u={link}"', call(self.portal, "/search?q=" + link)[2])
+        listed = json.loads(call(self.portal, "/_common/sites.json")[2])["sites"]
+        self.assertEqual({site["mount"]: site["only"] for site in listed}["/y2"], True)
+        self.assertEqual({site["mount"]: site["only"] for site in listed}["/val"], False)
+
     def test_a_private_site_is_not_searched_for_visitors(self):
         self.assertIn("/infra", [site["mount"] for site in self.json("df")["sites"]])
         self.assertNotIn("/infra", [site["mount"] for site in self.json("df", host=PUBLIC)["sites"]])
@@ -209,6 +234,22 @@ takes = '^https?://(www\\.)?youtube\\.com/\\S+$'
         self.assertIn('href="/news/digest"', page)
         self.assertIn('href="/survey"', page)  # 一覧のページ: 診断のまとめ
 
+    def test_pages_are_found_by_what_people_call_them(self):
+        found = lambda words, lang="ja": re.findall(  # noqa: E731
+            r'<h2>([^<]+)</h2><div><ol class="hits"><li><a href="([^"]+)"',
+            call(self.portal, "/search?q=" + quote(words), HTTP_COOKIE=f"lang={lang}")[2],
+        )
+        self.assertEqual(found("文字サイズ")[0], ("ページ", "/settings"))
+        self.assertEqual(found("dark mode", "en-GB")[0], ("Pages", "/settings"))
+        self.assertEqual(found("다크 모드", "ko")[0][1], "/settings")
+        self.assertEqual(found("新聞")[0], ("ページ", "/news/"))  # sites.toml の called
+
+    def test_a_page_is_shown_once(self):
+        self.answer = lambda words, lang: [("今日のまとめ", "/digest", "14 件"), ("まとめサイトの話", "/a/9")]
+        page = call(self.portal, "/search?q=" + quote("まとめ"))[2]
+        self.assertEqual(page.count('href="/news/digest"'), 1)
+        self.assertIn('href="/news/a/9"', page)
+
     def test_words_are_shown_as_text(self):
         page = call(self.portal, "/search?q=" + quote('"><script>alert(1)</script>'))[2]
         self.assertNotIn("<script>alert", page)
@@ -251,6 +292,28 @@ takes = '^https?://(www\\.)?youtube\\.com/\\S+$'
         self.assertEqual(call(child, "/_home/find?q=x", HTTP_X_HOME_SPLIT="k")[2], "[]")
 
 
+#: Ctrl+K の欄の並べ方だけを取り出して動かす（欄そのものは画面が要る）
+ORDER = r"""
+  const source = require("node:fs").readFileSync(process.argv[1], "utf8");
+  const own = (name) => source.match(new RegExp(`^    function ${name}\\([\\s\\S]*?^    }\\n`, "m"))[0];
+  eval(["folded", "matches", "fit", "nearest", "arranged"].map(own).join("") + `
+    const word = folded("よみくらべ"), page = (text, href, called) => ({ text, href, fit: fit(asked, text, called) });
+    let asked = word;
+    const kana = [fit(word, "ヨミクラベ"), fit(folded("ＮＥＷＳ"), "News")];
+    asked = folded("読み比べ");
+    const near = [fit(asked, "読み比べ一覧"), fit(asked, "台風の読み比べ"), fit(asked, "NewsBridge")];
+    const called = [fit(folded("新聞"), "NewsBridge", "ニュース, 新聞"), fit(folded("新"), "NewsBridge", "ニュース, 新聞")];
+    const pages = nearest([page("台風の読み比べ", "/a"), page("読み比べ一覧", "/stories")]);
+    const site = [{ text: "NewsBridge", href: "/news/", fit: 2 }];
+    const items = [page("読み比べ", "/stories"), page("NewsBridge", "/news/"), page("読み比べの話", "/b")];
+    console.log(JSON.stringify({
+      fit: [...kana, ...near, ...called],
+      order: arranged([site, [], pages, items.slice(0, 1), items.slice(1)]).flat().map((row) => row.text),
+    }));
+  `);
+"""
+
+
 class PaletteTests(unittest.TestCase):
     """Ctrl+K の欄と初めての案内（homepage/common/common.js）へ渡すもの。"""
 
@@ -269,6 +332,19 @@ class PaletteTests(unittest.TestCase):
             for (title, body), (title_ja, body_ja) in zip(told, japanese, strict=True):
                 self.assertNotEqual((title, body), (title_ja, body_ja), lang)
                 self.assertNotRegex(body, "[ぁ-んァ-ヶ]{2}(?<!日本語)", lang)
+
+    @unittest.skipUnless(shutil.which("node"), "node がない")
+    def test_the_nearest_comes_first_and_each_page_once(self):
+        run = subprocess.run(
+            ["node", "-e", ORDER, str(ROOT / "homepage" / "common" / "common.js")],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+        )
+        shown = json.loads(run.stdout)
+        self.assertEqual(shown["fit"], [4, 4, 3, 2, 1, 4, 1])
+        self.assertEqual(shown["order"], ["読み比べ", "台風の読み比べ", "NewsBridge", "読み比べの話"])
 
     def test_line_break_marks_are_not_markup(self):
         self.assertEqual(common.broken("台風が接近", "ja"), "台風が\u200b接近")

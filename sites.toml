@@ -57,6 +57,8 @@ moved_to = "haruxera.duckdns.org" # 公開の名前のうちこれ以外（Funne
 # find = "find.json"               # 全サイトの検索（/search と Ctrl+K）で探す一覧: [{"t": 題名, "p": "/パス", "n": "ひとこと", "k": "ほかの言葉"}, ...]
 #                                  # t と n は言語ごとの表でもよい。Python のサイトは site() の返す find(words, lang) が答える
 # takes = "^\\S+@\\S+$"            # この形（正規表現）の言葉は、全サイトの検索で「このサイトで開く」を先頭に出す
+# takes_only = true                # サイトの検索が takes の形しか受け取らないとき: ほかの言葉では「このサイトで検索」を出さない
+# called = "メモ帳, ノート"         # 全サイトの検索で、名前と同じに扱うほかの呼び名（間に「, 」。ほかの言語にも）
 # links = [["使い方", "/help"]]     # カードの「よく使うページ」: [["文", "/サイト内のパス"], ...]
 # aliases = { "/changes" = "/#/changes" } # ファイルの無いアドレスをサイト内の別のアドレスへ（folder のサイトだけ）
 #
@@ -79,24 +81,28 @@ description = "7 つの媒体の記事を 1 時間ごとに集めます。同じ
 bay = "paper"
 search = "/?q={q}"
 search_hint = "記事を検索（日本語も可）"
+called = "ニュース, 新聞, 記事, 時事"
 links = [["今日のまとめ", "/digest"], ["読み比べ一覧", "/stories"], ["媒体くらべ", "/outlets"]]
 
 [site.ko]
 subtitle = "번역해서 비교해 읽는 뉴스"
 description = "7개 매체의 기사를 1시간마다 모읍니다. 같은 일을 각 매체가 어떻게 썼는지 나란히 읽을 수 있습니다."
 search_hint = "기사 검색 (한국어도 가능)"
+called = "뉴스, 신문, 기사, 시사"
 links = ["오늘의 요약", "비교 읽기 목록", "매체 비교"]
 
 [site.en-GB]
 subtitle = "The news, translated and compared"
 description = "Collects articles from seven outlets every hour and puts what each wrote about the same event side by side."
 search_hint = "Search articles (any language)"
+called = "news, newspaper, articles, headlines"
 links = ["Today's digest", "All comparisons", "Compare outlets"]
 
 [site.zh-TW]
 subtitle = "翻譯後比較閱讀的新聞"
 description = "每小時收集 7 家媒體的報導。同一件事各家怎麼寫，可以並排閱讀。"
 search_hint = "搜尋文章（可用中文）"
+called = "新聞, 報紙, 報導, 時事"
 links = ["今日摘要", "比較閱讀列表", "媒體比較"]
 
 [[site]]
@@ -110,6 +116,7 @@ home_link = "own"
 preview = "portal.json" # 「すぐ遊べるミッション」（Infra Game 側で管理）
 search = "/#/search?q={q}" # コマンド・ミッション・学習問題・資格
 search_hint = "ミッション・コマンドを検索"
+called = "Linux, サーバー, インフラ, ターミナル, 練習"
 find = "find.json" # 全サイトの検索に出す一覧（Infra Game 側の tools で作る）
 links = [["ラーニング", "/#/learn"], ["コマンド辞典", "/#/ref"], ["フリーラボ", "/#/play/sandbox"]]
 aliases = { "/changes" = "/#/changes" } # ほかのサイトと同じ /changes でリリースノートへ
@@ -118,18 +125,21 @@ aliases = { "/changes" = "/#/changes" } # ほかのサイトと同じ /changes �
 subtitle = "인프라 운영 트레이닝 게임"
 description = "멈춘 서버와 클러스터를 브라우저 속 터미널에서 고치는 게임입니다. 36개 미션."
 search_hint = "미션·명령어 검색"
+called = "Linux, 리눅스, 서버, 인프라, 터미널, 연습"
 links = ["학습", "명령어 사전", "프리 랩"]
 
 [site.en-GB]
 subtitle = "Infrastructure operations training game"
 description = "A game where you fix stopped servers and clusters in a terminal inside your browser. 36 missions."
 search_hint = "Search missions, commands"
+called = "Linux, servers, infrastructure, terminal, practice"
 links = ["Learning", "Command reference", "Free lab"]
 
 [site.zh-TW]
 subtitle = "基礎架構維運訓練遊戲"
 description = "在瀏覽器裡的終端機修好停擺的伺服器和叢集。共 36 個任務。"
 search_hint = "搜尋任務、指令"
+called = "Linux, 伺服器, 基礎架構, 終端機, 練習"
 links = ["學習", "指令辭典", "自由實驗室"]
 
 [[site]]
@@ -142,24 +152,28 @@ home_link = "own"
 search = "/search?q={q}"
 takes = '^[^#]{2,20}#[^#\s]{2,6}$' # Riot ID
 search_hint = "Riot ID（名前#タグ）"
+called = "VALORANT, ヴァロラント, ヴァロ, 戦績, 成績"
 links = [["ランキング", "/leaderboard"], ["エージェント", "/agents"], ["パッチノート", "/news"], ["eスポーツ", "/esports"], ["ツール", "/tools"]]
 
 [site.ko]
 subtitle = "VALORANT 전적 트래커"
 description = "Riot ID로 랭크, 경기, 요원별·맵별 성적을 조회합니다."
 search_hint = "Riot ID (이름#태그)"
+called = "VALORANT, 발로란트, 발로, 전적, 성적"
 links = ["리더보드", "요원", "패치 노트", "e스포츠", "도구"]
 
 [site.en-GB]
 subtitle = "VALORANT stats tracker"
 description = "Look up rank, matches and results by agent and map from a Riot ID."
 search_hint = "Riot ID (Name#tag)"
+called = "VALORANT, Valo, stats, match history"
 links = ["Leaderboard", "Agents", "Patch notes", "Esports", "Tools"]
 
 [site.zh-TW]
 subtitle = "VALORANT 戰績查詢"
 description = "用 Riot ID 查詢牌位、對戰，以及各特務與各地圖的戰績。"
 search_hint = "Riot ID（名稱#標籤）"
+called = "VALORANT, 特戰英豪, 特戰, 戰績"
 links = ["排行榜", "特務", "更新說明", "電競", "工具"]
 
 [[site]]
@@ -171,23 +185,28 @@ bay = "label"
 home_link = "own"
 search = "/?url={q}" # 欄に貼ったリンクを開いてすぐ読み込む
 takes = '^(https?://)?([\w-]+\.)*(youtube\.com|youtu\.be)/\S+$'
+takes_only = true # ほかの言葉は受け取らない。サイトの中のこと（着信音、カット…）は find が答える
 search_hint = "YouTube のリンクを貼る"
+called = "変換, MP3, MP4, WAV, YouTube, 動画, 音声"
 links = [["使いみちから形式を選ぶ", "/survey"], ["リリースノート", "/changes"]]
 
 [site.ko]
 subtitle = "동영상과 음성을 MP3·WAV·MP4로"
 description = "내 동영상과 음성을 브라우저 안에서만 MP3·WAV·MP4로 변환합니다. YouTube 링크는 PC 앱에서 변환합니다."
 search_hint = "YouTube 링크 붙여 넣기"
+called = "변환, MP3, MP4, WAV, YouTube, 유튜브, 동영상, 음성"
 links = ["용도로 형식 고르기", "릴리스 노트"]
 
 [site.en-GB]
 subtitle = "Video and audio to MP3, WAV and MP4"
 description = "Convert your own video and audio to MP3, WAV or MP4 without leaving the browser. The PC app converts YouTube links."
 search_hint = "Paste a YouTube link"
+called = "convert, converter, MP3, MP4, WAV, YouTube, video, audio"
 links = ["Pick a format by what it is for", "Release notes"]
 
 [site.zh-TW]
 subtitle = "把影片與音訊轉成 MP3、WAV、MP4"
 description = "自己的影片與音訊，直接在瀏覽器裡轉成 MP3、WAV、MP4。YouTube 連結則由 PC 應用程式轉檔。"
 search_hint = "貼上 YouTube 連結"
+called = "轉檔, 轉換, MP3, MP4, WAV, YouTube, 影片, 音訊"
 links = ["依用途選格式", "版本資訊"]

@@ -176,6 +176,10 @@ a {
     z-index: 10;
     flex-wrap: nowrap;
   }
+  /* What a link jumps to and what Tab reaches stay out from under it */
+  html {
+    scroll-padding-top: calc(var(--nav) + 0.5rem);
+  }
   /* Fixed: see-through and blurred, so the page passes under it (opaque where blur is not supported) */
   @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     .ln {
@@ -1256,7 +1260,6 @@ button.open {
 .notes-day {
   padding: 2rem 0;
   border-top: 1px solid var(--line);
-  scroll-margin-top: var(--nav);
 }
 .notes-day h2 {
   margin: 0 0 1rem;

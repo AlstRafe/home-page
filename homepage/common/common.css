@@ -4,12 +4,15 @@
 /* 文字の大きさ（/settings。early.js が <html data-text-size> を最初の描画の前に付ける）。px で書いたサイトも
    同じに大きくなるよう、文字だけでなくページ全体を拡大する */
 html[data-text-size="s"] {
+  --zoom: 0.9;
   zoom: 0.9;
 }
 html[data-text-size="l"] {
+  --zoom: 1.15;
   zoom: 1.15;
 }
 html[data-text-size="xl"] {
+  --zoom: 1.3;
   zoom: 1.3;
 }
 
@@ -68,9 +71,12 @@ html[data-text-size="xl"] {
 
 /* 横断検索 */
 .common-palette {
-  width: min(38rem, calc(100vw - 2rem));
-  max-height: min(34rem, calc(100dvh - 4rem));
-  margin: 12vh auto auto;
+  /* 高さは % で: vh は「文字の大きさ」の拡大で画面より長くなり、終わりの行が画面の外へ出る */
+  top: 12%;
+  bottom: auto;
+  width: min(38rem, calc(100% - 2rem));
+  max-height: min(34rem, calc(88% - 1rem));
+  margin: 0 auto;
   padding: 0;
   border: 1px solid var(--edge, #7d7f84);
   border-radius: var(--r, 2px);
@@ -94,13 +100,13 @@ html[data-text-size="xl"] {
 }
 .common-palette-close {
   flex: none;
-  width: 2.5rem;
-  padding: 0;
+  padding: 0 0.75rem;
   border: 0;
   border-radius: var(--r, 2px);
   background: none;
-  color: var(--soft, #5f6166);
-  font: 1.375rem/1 var(--sans, system-ui, sans-serif);
+  color: var(--ink, #1a1a1c);
+  font: 500 0.875rem/1 var(--sans, system-ui, sans-serif);
+  white-space: nowrap;
   cursor: pointer;
 }
 .common-palette-close:hover {
@@ -147,11 +153,16 @@ html[data-text-size="xl"] {
   background: var(--link, #1f5fd1);
   color: var(--on-link, #fff);
 }
+/* 題名は 2 行まで。改行は文節の間の印（homepage/find.py の as_json）で */
 .common-palette-text {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .common-palette-note {
   flex: none;
@@ -164,6 +175,22 @@ html[data-text-size="xl"] {
 }
 .common-palette-item[aria-selected="true"] .common-palette-note {
   color: inherit;
+}
+/* スマホ: 画面の上から。ひとことは題名の下へ（「…を News…」と、肝心の所が切れないように） */
+@media (max-width: 40rem) {
+  .common-palette {
+    top: 0.5rem;
+    width: calc(100% - 1rem);
+    max-width: none;
+    max-height: calc(100% - 1rem);
+  }
+  .common-palette-item a {
+    display: block;
+  }
+  .common-palette-note {
+    display: block;
+    max-width: none;
+  }
 }
 .common-palette-none {
   padding: 1rem;
@@ -181,6 +208,11 @@ html[data-text-size="xl"] {
   .common-palette-keys {
     display: none;
   }
+}
+/* 画面のキーボードが出ている間は、その上に収める（高さは common.js が入れる） */
+.common-palette.over-keyboard {
+  top: 0.5rem;
+  max-height: calc(var(--seen) / var(--zoom, 1) - 1rem);
 }
 
 /* 初めての案内 */

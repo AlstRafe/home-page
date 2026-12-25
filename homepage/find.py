@@ -8,7 +8,8 @@
 - Python のサイト: ``site()`` の返す ``find(words, lang)`` -> ``[(題名, サイト内のパス, ひとこと), ...]``
 - フォルダのサイト: sites.toml の ``find = "find.json"``（題名とひとことを 4 言語で持つ一覧。ここで探す。``in_file``）
 - sites.toml の ``takes = "正規表現"``: その形の言葉（Riot ID、YouTube のリンク）はそのサイトがそのまま受け取る。先頭に出す。
-  ``find`` が無く ``takes`` だけのサイト（Y2 Converter）は、ほかの言葉では出さない（``only_takes``）
+  ``takes_only = true`` のサイト（Y2 Converter）の検索はほかの言葉を受け取らないので、「そのサイトで検索」は出さず、
+  ``find`` の答えだけを出す（``only_takes``）
 """
 
 from __future__ import annotations
@@ -177,9 +178,8 @@ def gather(sites: list, asked: str, lang: str) -> list[Group]:
     for site in sites:
         items = [(title, site.mount + path, note) for title, path, note in answers.get(site.mount, [])]
         direct = _direct(site, asked)
-        if only_takes(site) and not direct:
-            continue
-        more = site.mount + site.search.replace("{q}", quote(asked, safe="")) if site.search else ""
+        there = site.search and (direct or not only_takes(site))
+        more = site.mount + site.search.replace("{q}", quote(asked, safe="")) if there else ""
         if items or more:
             groups.append(Group(site.mount, site.say(lang, "name"), items, more, direct))
     groups.sort(key=lambda group: (-group.direct, -max((rank(item[0], asked) for item in group.items), default=-1)))
@@ -191,15 +191,22 @@ def _direct(site, asked: str) -> bool:
 
 
 def only_takes(site) -> bool:
-    """決まった形の言葉だけを受け取り、中を探せないサイト。"""
-    return bool(site.takes and not site.find)
+    """検索の欄が、決まった形の言葉（YouTube のリンク）だけを受け取るサイト。中を探せないサイトもそう扱う。"""
+    return bool(site.takes and (site.takes_only or not site.find))
 
 
-def as_json(groups: list[Group], asked: str) -> bytes:
+def as_json(groups: list[Group], asked: str, lang: str) -> bytes:
+    """Ctrl+K の欄へ。題名は 2 行に折れるので、文節の間に改行できる印を入れておく。"""
+    from homepage.common import broken
+
     data = {
         "q": asked,
         "sites": [
-            {"mount": group.mount, "items": group.items, "direct": group.direct}
+            {
+                "mount": group.mount,
+                "items": [(broken(title, lang), path, note) for title, path, note in group.items],
+                "direct": group.direct,
+            }
             for group in groups
             if group.items or group.direct
         ],
@@ -220,8 +227,22 @@ def form(home: str, lang: str, asked: str = "", focus: bool = False) -> str:
     )
 
 
-def page(environ, sites: list, own: list[tuple[str, str]], title: str) -> str:
-    """``/search?q=…``: サイトごとの答え。own: 一覧のページとサイトの (名前, アドレス)、言葉を含むものを先頭の区画に。"""
+def _pages(own: list[tuple[str, str, str]], asked: str) -> list[tuple[str, str]]:
+    """一覧のページとサイトのうち、どの言葉も含むもの。ほかの言葉にそのままあれば、名前が同じなのと同じに先へ。"""
+    parts = folded(asked).split()
+    found = []
+    for name, href, others in own:
+        text = folded(f"{name} {others}")
+        if parts and all(part in text for part in parts):
+            called = [folded(other) for other in others.split(",")]
+            found.append((4 if " ".join(parts) in called else rank(name, asked), name, href))
+    found.sort(key=lambda row: -row[0])
+    return [(name, href) for _, name, href in found]
+
+
+def page(environ, sites: list, own: list[tuple[str, str, str]], title: str) -> str:
+    """``/search?q=…``: サイトごとの答え。own: 一覧のページとサイトの (名前, アドレス, 同じに探すほかの言葉)、
+    言葉を含むものを先頭の区画に。"""
     from homepage.pages import shell
 
     lang = i18n.chosen(environ)
@@ -231,7 +252,9 @@ def page(environ, sites: list, own: list[tuple[str, str]], title: str) -> str:
     asked = words(environ)
     heading = say("「{q}」の検索結果", q=asked) if asked else say("全サイトを検索")
     groups = gather(sites, asked, lang) if asked else []
-    pages = [(name, href) for name, href in own if asked and all(p in folded(name) for p in folded(asked).split())]
+    pages = _pages(own, asked)[:ITEMS]
+    for group in groups:  # 上の区画に出すページは、サイトの答えでくり返さない
+        group.items = [item for item in group.items if item[1] not in {href for _, href in pages}]
     parts = []
     for group in groups:
         if group.direct:  # この形の言葉を受け取るサイト: 開くボタンを先頭に
@@ -240,7 +263,7 @@ def page(environ, sites: list, own: list[tuple[str, str]], title: str) -> str:
                 f'href="{e(group.more)}">{e(say("{site} で開く", site=group.name))}</a></p></div></section>'
             )
     if pages:
-        rows = "".join(f'<li><a href="{e(href)}">{mark(name, lang)}</a></li>' for name, href in pages[:ITEMS])
+        rows = "".join(f'<li><a href="{e(href)}">{mark(name, lang)}</a></li>' for name, href in pages)
         parts.append(
             f'<section class="notes-day"><h2>{e(say("ページ"))}</h2><div><ol class="hits">{rows}</ol></div></section>'
         )
