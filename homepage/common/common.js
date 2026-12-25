@@ -618,6 +618,22 @@
     }
   });
 
+  // --- 印刷と PDF ---------------------------------------------------------------------------------------
+  // 背景の色は紙に出ないので、ダークモードのままだと明るい文字だけが薄い灰色で残る。印刷の間だけライトの色にする
+  var printing = false;
+  var themeOnScreen = null;
+  window.addEventListener("beforeprint", function () {
+    if (printing) return;
+    printing = true;
+    themeOnScreen = root.getAttribute("data-theme");
+    root.setAttribute("data-theme", "light");
+  });
+  window.addEventListener("afterprint", function () {
+    printing = false;
+    if (themeOnScreen) root.setAttribute("data-theme", themeOnScreen);
+    else root.removeAttribute("data-theme");
+  });
+
   // --- 初めての人への案内（3 枚。どこか 1 サイトで 1 度だけ） -----------------------------------------
   function tour(button) {
     if (load("tour-done", false) || (NOT_RECORDED.test(here) && here !== "/") || FAILED) return;

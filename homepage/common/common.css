@@ -324,4 +324,11 @@ html[data-text-size="xl"] {
   .common-tour {
     display: none !important;
   }
+  /* 印刷の直前にライトの色へ変える（common.js）。色の移り変わりの途中が紙に出ないように */
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }
