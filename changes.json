@@ -2,6 +2,15 @@
   "changes": [
     {
       "day": "2026-12-25",
+      "kind": "fix",
+      "pr": [95],
+      "ja": "ページの途中で、画面に残るヘッダーや VAL Tracker の期間・モードの帯をキーボードで進むと、押すたびにページが上へ動いていました。動かないようにしました（全サイト）。",
+      "ko": "페이지 중간에서 화면에 남는 헤더나 VAL Tracker의 기간·모드 줄을 키보드로 이동하면, 누를 때마다 페이지가 위로 움직였습니다. 이제 움직이지 않습니다(모든 사이트).",
+      "en-GB": "Partway down a page, moving with the keyboard through the header that stays on screen, or VAL Tracker’s bar of spans and modes, used to pull the page up with every press. It now stays where it is, on every site.",
+      "zh-TW": "在頁面中途用鍵盤移動於固定在畫面上的頁首，或 VAL Tracker 的期間與模式列時，每按一次頁面就會往上移。現在頁面會停在原處（所有網站）。"
+    },
+    {
+      "day": "2026-12-25",
       "kind": "better",
       "pr": [95],
       "ja": "ダークモードのまま印刷や PDF の保存をすると、文字が薄い灰色になっていました。白い紙に黒い文字で出るようにしました（全サイト）。",
@@ -22,10 +31,10 @@
       "day": "2026-12-25",
       "kind": "fix",
       "pr": [95],
-      "ja": "キーボードで進んだとき、横に動く列（NewsBridge の話題、VAL Tracker のモードなど）の端で切れていた項目が、全部見える所まで動くようにしました。",
-      "ko": "키보드로 이동할 때 옆으로 움직이는 줄(NewsBridge의 화제, VAL Tracker의 모드 등)의 끝에서 잘려 있던 항목이 전부 보이는 곳까지 움직입니다.",
-      "en-GB": "Moving with the keyboard through a row that slides sideways (NewsBridge’s topics, VAL Tracker’s modes) now brings an item that was cut off at the edge fully into view.",
-      "zh-TW": "用鍵盤移動時，左右滑動的列（NewsBridge 的話題、VAL Tracker 的模式等）邊緣被切掉的項目，現在會移動到完整顯示的位置。"
+      "ja": "キーボードで進んだとき、横に動く列（NewsBridge の話題、VAL Tracker のモードなど）の端や、画面に残る帯の下で切れていた項目が、全部見える所まで動くようにしました。",
+      "ko": "키보드로 이동할 때 옆으로 움직이는 줄(NewsBridge의 화제, VAL Tracker의 모드 등)의 끝이나 화면에 남는 줄 아래에서 잘려 있던 항목이 전부 보이는 곳까지 움직입니다.",
+      "en-GB": "Moving with the keyboard now brings an item fully into view when it was cut off at the edge of a row that slides sideways (NewsBridge’s topics, VAL Tracker’s modes) or under a bar that stays on screen.",
+      "zh-TW": "用鍵盤移動時，左右滑動的列（NewsBridge 的話題、VAL Tracker 的模式等）邊緣，或固定在畫面上的列下方被切掉的項目，現在會移動到完整顯示的位置。"
     },
     {
       "day": "2026-12-25",
