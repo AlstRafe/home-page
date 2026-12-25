@@ -324,6 +324,17 @@ class UnitsTest(unittest.TestCase):
         quota = self.values((self.UNITS / "upkeep.slice").read_text("utf-8"), "CPUQuota")
         self.assertLessEqual(int(quota[0].rstrip("%")), 25)
 
+    def test_the_daily_work_is_done_in_japans_night(self):
+        # the VM's clock is UTC: a time without its zone is nine hours later than it reads
+        tune = (ROOT / "deploy" / "tune.sh").read_text("utf-8")
+        times = dict(re.findall(r'^at_night (\S+) "(.+)"$', tune, re.M))
+        self.assertIn("apt-daily-upgrade", times)
+        self.assertIn("' Asia/Tokyo", tune)
+        backup = self.values((self.UNITS / "sites-backup.timer").read_text("utf-8"), "OnCalendar")[0]
+        times["sites-backup"] = backup.removesuffix(" Asia/Tokyo")
+        for name, when in times.items():
+            self.assertRegex(when, r"^(Mon )?\*-\*-\* 0[34]:\d\d$", name)
+
     @unittest.skipIf(sys.platform == "win32", "bash")
     def test_only_what_a_service_starts_with_restarts_it(self):
         """setup.sh needs_start: a changed limit or comment reaches a running service without a restart."""

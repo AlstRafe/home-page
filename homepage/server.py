@@ -31,6 +31,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -57,6 +58,7 @@ from homepage import (
     build,
     common,
     handover,
+    i18n,
     ops,
     owner_page,
     packed,
@@ -80,6 +82,8 @@ NETWORK_POLL_ROUNDS = 4
 THREADS = 16
 #: What deploy/setup.sh writes once the packages of every requirements.txt are in place: a checksum of them all.
 PACKAGES = ops.STATE / "requirements"
+#: A library of the system's in /proc/self/maps whose file is not the one there is now.
+REPLACED = re.compile(r" /(?:usr/)?lib/\S+ \(deleted\)$", re.M)
 #: How long a restart waits for the requests being answered.
 DRAIN_SECONDS = 20.0
 #: A server that handed over: how long its last connections may take to ask for something, and how long it stays for the
@@ -193,6 +197,15 @@ def packages_stamp() -> str:
         return PACKAGES.read_text(encoding="utf-8").strip()
     except OSError, UnicodeDecodeError:
         return ""
+
+
+def libraries_replaced(maps: Path = Path("/proc/self/maps")) -> bool:
+    """Whether Ubuntu has updated a library this process runs with: a security update counts from the next start on.
+    Ubuntu itself would restart all the servers at once for it, whatever the hour (deploy/tune.sh keeps it from that)."""
+    try:
+        return bool(REPLACED.search(maps.read_text(encoding="utf-8", errors="replace")))
+    except OSError:  # Windows
+        return False
 
 
 # -- this PC's addresses and names ------------------------------------------------------------------
@@ -739,11 +752,13 @@ def main(argv: list[str] | None = None) -> int:
 
     def changed(shared: bool = True) -> str | None:
         """Why the code that runs is not the code there is now, or None. ``shared=False``: apart from what every process
-        runs, the Home Page's own and the packages."""
+        runs: the Home Page's own, the packages and Ubuntu's libraries."""
         if shared and code_stamp() != code:
             return f"Home Page のコードが変わりました（{status.git_head(HOME)[0][:7]}）"
         if shared and packages_stamp() not in ("", packages):
             return "パッケージが新しくなりました"
+        if shared and libraries_replaced():
+            return "Ubuntu のライブラリが新しくなりました"
         stamp = settings_stamp(config)
         if not (args.port or args.local) and stamp is not None and stamp != started["settings"]:
             return "sites.toml のサーバー設定か Python サイトの指定が変わりました"
@@ -772,13 +787,14 @@ def main(argv: list[str] | None = None) -> int:
 
     portal.restart_pending = pending
 
-    last = [(code, packages), 0]  # the newest code and packages seen, and the round that saw them first
+    mine = code, packages, False
+    last = [mine, 0]  # the newest code, packages and libraries seen, and the round that saw them first
     mounts = [str(entry.get("mount", "")) for entry in settings.python_sites]
     turn = 1 + TURN_ROUNDS * (mounts.index(only) + 1 if only in mounts else 0)
 
     def reason(rounds: int) -> str | None:
-        newest = code_stamp(), packages_stamp()
-        if newest not in ((code, packages), last[0]):
+        newest = code_stamp(), packages_stamp(), libraries_replaced()
+        if newest not in (mine, last[0]):
             last[:] = newest, rounds  # files are still being written: restart once a round has seen them unchanged
             return None
         why = changed(shared=rounds - last[1] >= turn)
@@ -796,9 +812,8 @@ def main(argv: list[str] | None = None) -> int:
     # 全サイト共通の部品（homepage/common.py）: どのプロセスでも、どのページにも同じに
     layered = common.Layer(portal)
     app = Public(layered, names.visitor, settings.moved_to, Owner())
-    if only:
-        app = split.FromMain(app, layered, apps, secret)
-    app = Guard(app)
+    from_main = split.FromMain(app, layered, apps, secret) if only else None
+    app = Guard(from_main or app)
 
     def started_answering() -> None:
         if only:
@@ -828,6 +843,9 @@ def main(argv: list[str] | None = None) -> int:
             for site in apps:
                 if site.ready is not None:
                     site.ready(max(0.0, until - time.monotonic()))
+            if from_main is not None:  # the list asks for them next, and the first takes a second or two
+                for lang in i18n.LANGS:
+                    from_main.preview(lang)
             settle()
         warmer.start(ready=settle, first=not taken)
     try:

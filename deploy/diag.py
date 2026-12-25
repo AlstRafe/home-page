@@ -542,6 +542,16 @@ def guarded(part) -> dict:
 TROUBLE = "Out of memory|oom-kill|Killed process|blocked for more than|hung_task|soft lockup|Kernel panic|BUG:"
 
 
+def upgrades(path: Path = Path("/var/log/apt/history.log")) -> list[str]:
+    """What apt last changed (Ubuntu's own updates too): when it began and ended, and the packages. A new library makes
+    the servers start again (homepage/server.py)."""
+    try:
+        parts = path.read_text(encoding="utf-8", errors="replace").strip().split("\n\n")
+    except OSError:
+        return []
+    return [" | ".join(line[:600] for line in part.splitlines()) for part in parts[-5:] if part]
+
+
 def previous_boot(previous: dict | None = None) -> dict:
     """The boot before this one: when it started and ended, its kernel trouble lines and its last lines.
     It cannot change during a boot, so it is read once per boot (four journal scans every 5 minutes
@@ -689,6 +699,7 @@ def collect(previous: dict | None = None) -> dict:
         "news_translation": news_translation,
         "watchdog": watchdog(),
         "versions": guarded(versions),
+        "upgrades": upgrades(),
         "system": guarded(system),
         "services": guarded(cgroups),
         "storage": guarded(storage),

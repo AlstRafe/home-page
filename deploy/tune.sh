@@ -13,7 +13,9 @@
 #   as far as the slice above grants it too, and system.slice granted nothing until 2026-12-25.
 # - The disk: Linux read up to 2 MB around each 4 KB it needed (the volume reports 1 MB as its best size), which
 #   takes this volume 80 ms and pushes 2 MB of something else out of memory.
-# - Upkeep (upkeep.slice): what Ubuntu and Oracle run by themselves gets a share of the CPU, never all of it.
+# - Upkeep (upkeep.slice): what Ubuntu and Oracle run by themselves gets a share of the CPU, never all of it, and
+#   what runs once a day or a week runs in Japan's night. The VM's clock is UTC: Ubuntu's "daily" is 09:00 JST, its
+#   updates came at 15:00-16:00, and with a new library every service was restarted, all sites at once (2026-12-25).
 # - TCP: BBR + fq (faster on lossy mobile links), no slow start again after a pause on a kept-open
 #   connection.
 # - journald: at most 200 MB on disk (was 656 MB), fewer writes to the slow disk.
@@ -115,7 +117,23 @@ done
 for unit in snapd snap.oracle-cloud-agent.oracle-cloud-agent snap.oracle-cloud-agent.oracle-cloud-agent-updater; do
   drop_in "$unit.service" $'[Service]\nCPUQuota=15%\nCPUWeight=20'
 done
+at_night() {  # at_night TIMER WHEN, in Japan's time
+  drop_in "$1.timer" $'[Timer]\nOnCalendar=\nOnCalendar='"$2"$' Asia/Tokyo\nRandomizedDelaySec=5min'
+}
+at_night apt-daily "*-*-* 03:10"
+at_night apt-daily-upgrade "*-*-* 03:40"
+at_night logrotate "*-*-* 04:10"
+at_night dpkg-db-backup "*-*-* 04:10"
+at_night man-db "*-*-* 04:15"
+at_night fstrim "Mon *-*-* 04:40"
+at_night e2scrub_all "Mon *-*-* 04:40"
 [ -z "$RELOAD" ] || systemctl daemon-reload
+
+# A new library: Ubuntu (needrestart) restarts whatever runs with the old one. The sites' servers see it themselves
+# and take it up one after another without closing (homepage/server.py libraries_replaced).
+if [ -d /etc/needrestart/conf.d ]; then
+  printf '%s\n' '# deploy/tune.sh (Home Page)' '$nrconf{override_rc}->{qr(^homepage)} = 0;' > /etc/needrestart/conf.d/90-sites.conf
+fi
 
 # snapd refreshes snaps (and itself) whenever it likes, 4 times a day, each a few minutes at full CPU: once
 # a week, Sunday 03:00-04:00 JST (the VM's clock is UTC). The Oracle agent stays held as it was.
