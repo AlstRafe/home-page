@@ -1,0 +1,14 @@
+# The page Caddy shows for a site that is down (deploy/Caddyfile, handle_errors). /srv/sites is closed to every other
+# account, Caddy's too, so until 2026-12-25 it could read none of this and sent an empty 502. These two folders and
+# nothing else, to read only.
+[Unit]
+Description=The page for a site that is down, where Caddy can read it
+
+[Mount]
+What=/srv/sites/Home Page/deploy/fallback
+Where=/run/sites/fallback
+Type=none
+Options=bind,ro
+
+[Install]
+WantedBy=multi-user.target

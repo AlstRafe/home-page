@@ -39,6 +39,7 @@ from homepage import appbuild, crawlers, find, health, i18n, notes, ops, status,
 from homepage import changes as release
 from homepage.pages import PAPER, THEME_HASH, THEME_SCRIPT, not_found, owner_page, page_links, send, theme_button
 from homepage.phrases import mark
+from homepage.pictures import Pictures
 from homepage.previews import Previews
 from homepage.static import StaticFiles
 from homepage.status import JST
@@ -323,6 +324,8 @@ class Portal:
         self.front_seconds = 0.0
         self._fronts: dict[tuple, tuple[float, tuple, bytes]] = {}
         self._front_looked: tuple[float, tuple] = (-math.inf, ())
+        #: The Python sites' pictures, sent again from memory (homepage/pictures.py), or None; the server sets it.
+        self.pictures: Pictures | None = None
         #: callable() -> bool, set by the server: new Home Page code is waiting for its restart.
         self.restart_pending: Callable[[], bool] | None = None
         self._lock = threading.Lock()
@@ -570,6 +573,8 @@ class Portal:
                         "homepage.client": client,
                     },
                 )
+                if self.pictures is not None and site.files is None:
+                    return self.pictures.answer(site.app, environ, start_response)
                 return site.app(environ, start_response)
         if path.startswith("/push/") and path in OWN:
             if self.allowed_hosts is not None and not self.allowed_hosts(environ.get("HTTP_HOST", "")):

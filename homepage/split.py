@@ -248,6 +248,8 @@ class FromMain:
     def __init__(self, public, portal, apps: list[App], secret: str):
         self.public, self.portal, self.secret = public, portal, secret
         self.apps = apps
+        #: The address of the picture the list shows with the card, by language: kept ready (homepage/warm.py).
+        self.shown: dict[str, str] = {}
 
     def __call__(self, environ, start_response):
         given = environ.pop("HTTP_" + KEY_HEADER.upper().replace("-", "_"), "")
@@ -281,11 +283,14 @@ class FromMain:
         for app in self.apps:
             if app.preview is not None:
                 try:
-                    return app.preview(lang)
+                    found = app.preview(lang)
                 except TypeError:
-                    return app.preview()
+                    found = app.preview()
                 except Exception:  # a preview never breaks the list
                     return {}
+                if isinstance(found, dict) and found.get("image"):
+                    self.shown[lang] = f"{app.mount}{found['image']}"
+                return found
         return {}
 
     def _find(self, environ, start_response):

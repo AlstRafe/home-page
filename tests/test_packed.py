@@ -267,6 +267,22 @@ class WarmTests(Folder):
         warmer.again(everything=True)
         self.assertEqual({asked[1] for asked in self.asked}, set(homepage.i18n.LANGS))
 
+    def test_the_pictures_on_the_tops_are_opened_every_round(self):
+        page = (
+            b'<img class="art" src="/infra/a/1?k=x&amp;s=m" alt=""><img src="/infra/b.png" loading="lazy">'
+            b'<img src="https://example.org/c.png"><img src="/news/img/2"><img id="art" hidden>'
+        )
+        opened = ["/infra/a/1?k=x&s=m", "/infra/b.png", "/infra/on-the-list.webp"]
+        with mock.patch.object(self, "PAGE", page):
+            warmer = self.warmer("/infra/", shown=lambda: ["/infra/on-the-list.webp", "/infra/b.png"])
+            warmer.first()
+            self.assertEqual([asked[0] for asked in self.asked if asked[0] != "/infra/"], opened)
+            self.asked.clear()
+            clock = iter(range(0, 1000, 4))  # a site that has yet to make them: the round ends in time
+            with mock.patch.object(warm.time, "monotonic", lambda: next(clock)):
+                warmer.again()
+        self.assertEqual([asked[0] for asked in self.asked if asked[0] != "/infra/"], opened[:1])
+
     def test_a_page_that_fails_is_said_once(self):
         warmer = self.warmer("/broken/")
         with mock.patch.object(sys, "stderr") as said:

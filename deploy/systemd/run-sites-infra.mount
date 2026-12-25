@@ -1,0 +1,12 @@
+# CoreLab, which Caddy serves itself when the server is down (run-sites-fallback.mount).
+[Unit]
+Description=CoreLab, where Caddy can read it
+
+[Mount]
+What=/srv/sites/Infra Game
+Where=/run/sites/infra
+Type=none
+Options=bind,ro
+
+[Install]
+WantedBy=multi-user.target

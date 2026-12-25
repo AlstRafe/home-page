@@ -57,6 +57,8 @@ RESTART_SECONDS = 4 * 60
 HEADERS = {"Accept": "text/html,*/*", "Accept-Encoding": "gzip", "Accept-Language": "ja", "User-Agent": "livecheck"}
 #: How a page is asked for from the second visit on: by the site's service worker, not by the browser itself.
 AGAIN = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Sec-Fetch-Dest": "empty"}
+#: In the page for a site that is down (deploy/fallback/index.html).
+DOWN_PAGE = "一時的に表示できません"
 #: In every page of every site (homepage/common.py): the search across all sites, the text size.
 PARTS = "/_common/common.js"
 
@@ -246,6 +248,23 @@ def parts_problems(base: str, limit: float = RESTART_SECONDS, step: float = WAIT
     return [f"{path}: {visit}開き方で、共通の部品（全サイト検索、文字の大きさ）がありません" for path, visit, _ in left]
 
 
+def down_page_problems(base: str, limit: float = 90.0, step: float = WAIT_STEP) -> list[str]:
+    """Whether Caddy can read the page for a site that is down; it shows it at /_down at any time (deploy/Caddyfile).
+    From 2026-12-17 to 12-25 it could not and would have sent an empty 502, and no check looked. A push that changes
+    Caddy's settings reaches Caddy about a minute after the servers, hence ``limit``."""
+    start = time.monotonic()
+    while True:
+        try:
+            status, _, body, _ = fetch(base + "/_down")
+        except ConnectionError:
+            return []  # check() reports it
+        if status == 503 and DOWN_PAGE in body.decode("utf-8", "replace"):
+            return []
+        if time.monotonic() - start >= limit:
+            return [f"/_down: サイトが止まったときの案内ページを Caddy が出せません（{status}、{len(body)} バイト）"]
+        time.sleep(step)
+
+
 def sitemap_problems(base: str, robots: str) -> list[str]:
     """robots.txt names /sitemap.xml, and every address there answers 200 and may be read by crawlers."""
     if f"Sitemap: {base}/sitemap.xml" not in robots:
@@ -287,6 +306,7 @@ def main(argv: list[str]) -> int:
     problems += check(base)
     if base == BASE:
         problems += moved(OLD, base)
+        problems += down_page_problems(base)
     if problems:
         print("\n問題:\n" + "\n".join(f"- {p}" for p in problems))
         return 1

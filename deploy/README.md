@@ -90,7 +90,7 @@ VM へは鍵の SSH でも入れる（Tailscale がなくてよい）: PC の公
 ## 止まったとき・見張り（2026-12-17）
 
 - **予備のサイト**: https://alstrafe.github.io/home-page/（GitHub Pages、`.github/workflows/mirror.yml` が毎日作る）。CoreLab の写しと各サイトへのリンク。VM ごと止まったときのため
-- **フェイルオーバー**: サイトのプロセスが答えないと、Caddy が CoreLab を自分でフォルダから配り、ほかのページには [`fallback/index.html`](fallback/index.html)（原因・戻る目安・予備のサイト、20 秒ごとに読み直す 503）を返す
+- **フェイルオーバー**: サイトのプロセスが答えないと、Caddy が CoreLab を自分でフォルダから配り、ほかのページには [`fallback/index.html`](fallback/index.html)（原因・戻る目安・予備のサイト、20 秒ごとに読み直す 503）を返す。Caddy が読めるのは `/run/sites/` に読み取り専用で見せたこの 2 つのフォルダだけ（`systemd/run-sites-*.mount`）。案内ページは `/_down` でいつでも見られ、`livecheck.py` が毎回確かめる
 - **外形監視**: Uptime（15 分ごと、GitHub の都合でよく遅れる）が止まると issue「サイトが答えていません」。`OPS_TOKEN` の Actions secret があると VM の中の警告（CPU・メモリの予算、ディスク、答えないプロセス、この 1 時間の例外）も issue「VM の警告（予算・エラー）」に
 - **死活通知**: `/owner`（ログイン中）に healthchecks.io などの ping URL を入れると、VM が 5 分ごとに合図を送る（問題があれば `/fail`）。合図が途絶えるとそのサービスからメールが来る。GitHub の cron より確実
 - **予算**: `deploy/diag.py` の `CPU_BUDGET`（プロセスごとの CPU、5 分平均）、`MemoryHigh` の 90 %、空きメモリ 60 MB、ディスク 2 GB、CPU 待ち 40 %。2 回続いたら警告（`/_ops` の `diag.alerts`）。keepalive は数えない（Oracle の回収よけで、わざと使っている）
@@ -108,7 +108,8 @@ VM.Standard.E2.1.Micro は 1/8 OCPU・メモリ 952 MB・ネットワーク越�
 - **`MemoryLow` は上の slice にも要る**。サービスだけに書いても効かない（`tune.sh` が system.slice に合計を置く）
 - **ディスク**: `tune.sh` が、4 KB のために 2 MB 読む先読みを 128 KB に下げる
 - **何度も配るものは圧縮し直さない**（`homepage/packed.py`）: CoreLab のスクリプト（2.8 MB）を小さく圧縮すると VM で 4 秒。最初の 1 回は速い圧縮で返し、小さいほうは裏で少しずつ作って `instance/packed/` に残す。再起動のあとは読むだけ
-- **トップページはサーバーが毎分自分で開く**（`homepage/warm.py`）: 間が空くと、ページに要るコードとデータがメモリから追い出されていて、一覧が 0.3 秒かかった。起動直後は 4 言語とスクリプト・スタイルも開いておく
+- **写真はメモリから配る**（`homepage/pictures.py`）: News は写真 1 枚ごとにデータベースと記事とディスクを見るので、VM で 5 ms。1 ページに 20 枚あると、写真だけで CPU の枠を使い切る。サイトが「だれにも同じで 1 日以上変わらない」と言う小さい写真を、プロセスごとに 6 MB まで 1 時間覚えておく
+- **トップページはサーバーが毎分自分で開く**（`homepage/warm.py`）: 間が空くと、ページに要るコードとデータがメモリから追い出されていて、一覧が 0.3 秒かかった。トップにある写真も一緒に開いて、上の置き場に入れておく。起動直後は 4 言語とスクリプト・スタイルも開いておく
 - **ページを描くたびに見るファイルは少なく**: 更新の確認（全ファイルの日時と sites.toml の読み直し）は一覧を描く時間の半分だった。`web.read` は変わったときだけ読む
 - **更新のときにサイトを閉じない**（`homepage/handover.py`）: 再起動は 5〜15 秒の停止と、冷えた最初の 1 回だった。いまは次の版が横で起動し、ページを作っておいてから替わる。メモリが 2 版ぶん要るので、1 度に 1 サイト（`instance/handover.lock`）、`MemoryHigh` と `MemoryMax` もその分を見込む。サイトは、最初のページができるまで待たせられる（`hosting.site` の `ready(seconds)`）。`systemctl restart` は今も閉じる
 - **毎日・毎週の仕事は日本の夜 3〜5 時に**（`tune.sh` の `at_night`、バックアップは `sites-backup.timer`）: VM の時計は UTC で、Ubuntu の「毎日」は 9 時、自動更新は 15〜16 時だった。ライブラリが新しくなると Ubuntu は全サービスを一斉に再起動するので、サイトのサーバーは外し、サーバーが自分で気づいて 1 つずつ替わる（`server.py` の `libraries_replaced`）。何が新しくなったかは `/_ops` の `diag.upgrades`
