@@ -243,7 +243,10 @@ class WarmTests(Folder):
     def test_every_language_and_what_the_page_loads_in_both_encodings(self):
         self.warmer("/infra/", others=["/changes"]).first()
         pages = [asked for asked in self.asked if asked[0] in ("/infra/", "/changes")]
-        self.assertEqual([lang for _, lang, _, _ in pages], [*homepage.i18n.LANGS] * 2)
+        self.assertEqual([lang for _, lang, _, _ in pages[:8]], [*homepage.i18n.LANGS] * 2)
+        self.assertEqual(
+            {asked[2] for asked in pages}, {web.packing({"HTTP_ACCEPT_ENCODING": e}) for e in warm.ENCODINGS}
+        )
         loaded = [asked[0] for asked in self.asked if asked not in pages]
         times = 2 if web.zstd else 1
         self.assertEqual(loaded.count("/_common/common.css?v=1"), 2)
@@ -267,7 +270,7 @@ class WarmTests(Folder):
     def test_a_page_that_fails_is_said_once(self):
         warmer = self.warmer("/broken/")
         with mock.patch.object(sys, "stderr") as said:
-            warmer.first()
+            self.assertEqual(warmer.first(), ["/broken/"])
             warmer.again()
         self.assertEqual(sum("/broken/" in str(asked) for asked in said.write.call_args_list), 1)
 
