@@ -58,7 +58,8 @@ class StoreTests(Base):
         kept = b"".join(path.read_bytes() for path in self.tmp.glob("accounts.sqlite3*"))
         self.assertNotIn(code.encode(), kept)
         self.assertNotIn(token.encode(), kept)
-        self.assertEqual((self.tmp / "accounts.sqlite3").stat().st_mode & 0o077, 0)
+        if sys.platform != "win32":  # Windows のフォルダは持ち主ごと。POSIX の許可の印は無い
+            self.assertEqual((self.tmp / "accounts.sqlite3").stat().st_mode & 0o077, 0)
 
     def test_guessing_is_refused_for_the_one_who_guesses_only(self):
         _, code, _ = self.store.create("", {})

@@ -1964,7 +1964,10 @@ button.open {
 .history .refused b {
   color: var(--warn);
 }
+/* IPv4 は 1 行に収める。長い IPv6 だけ折り返す */
 .history code {
+  display: inline-block;
+  min-width: 15ch;
   overflow-wrap: anywhere;
 }
 .history :is(.who, .host) {
