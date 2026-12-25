@@ -71,6 +71,23 @@ class LayerTests(unittest.TestCase):
         _, _, twice = page(common.Layer(done))
         self.assertEqual(twice.decode().count("/_common/common.js"), 1)
 
+    def test_the_search_stands_in_the_header_from_the_start(self):
+        # put in by a script it moved the header's other buttons, a second or two after the page opened
+        for theme in (
+            '<button type="button" class="theme" id="theme" title="ダークモード">',
+            '<button type="button" class="theme-toggle" id="theme-toggle">',
+            '<button type="button" class="theme-btn" id="themeBtn">',
+        ):
+            header = f"<header><nav>一覧</nav>{theme}<svg></svg></button></header>"
+            for status in ("200 OK", "404 NOT FOUND"):
+                with self.subTest(theme, status=status):
+                    text = page(common.Layer(site(PAGE.replace("中身", header), status=status)))[2].decode()
+                    self.assertIn(f"</svg></button>{theme}", text)
+                    self.assertEqual(text.count('class="common-find"'), 1)
+                    again = page(common.Layer(site(text)))[2].decode()  # from a site's process, with the parts already
+                    self.assertEqual(again.count('class="common-find"'), 1)
+        self.assertNotIn("common-find", page(common.Layer(site()))[2].decode())  # a page without a header
+
     def test_csp_lets_the_parts_in(self):
         _, headers, _ = page(common.Layer(site()))
         policy = headers["Content-Security-Policy"]

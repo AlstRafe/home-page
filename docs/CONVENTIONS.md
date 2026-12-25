@@ -251,7 +251,7 @@ Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけ
 
 Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が、どのサイトのどの HTML ページにも `</head>` の前で同じ部品を足す。各サイトのリポジトリは何もしなくてよいが、次は守る:
 
-- ヘッダーにダークモードのボタン（`#theme`・`#theme-toggle`・`#themeBtn` のどれか）を置く。その前に全サイト横断検索の虫眼鏡が入る（入らない幅では出さない）
+- ヘッダーにダークモードのボタン（`#theme`・`#theme-toggle`・`#themeBtn` のどれか）を `<button … id="…">` で置く。その前に全サイト横断検索の虫眼鏡が、サーバーで入る（最初の描画から場所がある。入らない幅では `common.js` が隠す）
 - 見つからないページ（404）や失敗のページ（500・503）にも同じ部品が入る。印は `<meta name="common-error" content="404">`（最近見たものに残さず、初めての案内も出さない）
 - `Ctrl+K` を自分で使うサイト（CoreLab・VAL Tracker）では、横断検索は `Ctrl+Shift+K`。新しく `Ctrl+K` を使うときは `common.js` の `ownCtrlK` に足す
 - 色と書体は CONVENTIONS の変数名（`--bg`・`--screen`・`--ink`・`--soft`・`--line`・`--edge`・`--link`・`--on-link`・`--sans`・`--r`）で読む。名前を変えない

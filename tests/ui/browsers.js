@@ -1,8 +1,10 @@
 // The public sites in the engines of Safari (WebKit) and Firefox: every other check here runs in Chromium, and visitors
 // with an iPhone never have it.
 //
-//   node tests/ui/browsers.js <webkit|firefox|chromium> [--base=https://haruxera.duckdns.org] [--langs=ja] [--shots=dir] [paths…]
+//   node tests/ui/browsers.js <webkit|firefox|chromium> [--base=https://haruxera.duckdns.org] [--langs=ja] [--shots=dir]
+//     [--expect=commit] [paths…]
 //
+// --expect: after a push, wait until the public site runs that commit. While it changes over, a page can come out half new.
 // Each page is opened on a phone and on a computer and read to its end: script errors, answers that fail, pages wider
 // than the screen, words that never show, words over words, words pulled apart, pictures that do not load, pages without
 // the parts every site shares (the search, the text size). "page >> css" presses that link of the page, as a visitor does.
@@ -21,6 +23,7 @@ const option = (name, usual) => {
 const base = option("base", "https://haruxera.duckdns.org");
 const langs = option("langs", "ja").split(",");
 const shots = option("shots", "");
+const expect = option("expect", "");
 const asked = rest.filter((arg) => !arg.startsWith("--"));
 const PAGES = [
   "/",
@@ -120,6 +123,9 @@ function inspect(engine) {
   if (wide > 1) found.push({ kind: "wider than the screen", where: `${wide}px`, text: "" });
   if (!document.querySelector("script[src*='/_common/common.js']"))
     found.push({ kind: "without the shared parts", where: document.title, text: "" });
+  const theme = document.querySelector("header :is(#theme, #theme-toggle, #themeBtn)");
+  if (theme && !theme.previousElementSibling?.matches(".common-find[aria-label]"))
+    found.push({ kind: "no search in the header", where: name(theme), text: "" });
   // Firefox makes the pieces of a text between two <wbr> items of their own when they stand right in a flex or a grid
   if (engine === "firefox")
     for (const box of new Set([...document.querySelectorAll("wbr")].map((mark) => mark.parentElement)))
@@ -293,7 +299,22 @@ async function read(page, at, name, say, now) {
   await page.screenshot(picture);
 }
 
+/** Until the site runs the commit asked for (it takes one or two minutes; ten at most). */
+async function changedOver() {
+  const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
+  for (let tries = 60; tries; tries--) {
+    const running = await fetch(new URL("/version.json", base)).then(
+      (answer) => answer.json(),
+      () => null,
+    );
+    if (running?.versions?.["/"] === expect) return wait(120); // the other sites' processes start again after the list's
+    await wait(10);
+  }
+  console.log(`(the site does not run ${expect.slice(0, 7)} yet: this is the one before it)`);
+}
+
 async function main() {
+  if (expect) await changedOver();
   if (shots) fs.mkdirSync(shots, { recursive: true });
   const problems = [];
   let looked = 0;

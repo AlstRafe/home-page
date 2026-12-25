@@ -2,6 +2,15 @@
   "changes": [
     {
       "day": "2026-12-25",
+      "kind": "fix",
+      "pr": [100],
+      "ja": "回線が遅いとき、開いて 1〜2 秒後にヘッダーのボタンが横へずれるのを、どのサイトでも直しました。",
+      "ko": "회선이 느릴 때 페이지를 열고 1~2초 뒤에 헤더의 버튼이 옆으로 밀리던 것을 모든 사이트에서 고쳤습니다.",
+      "en-GB": "On a slow connection the buttons in the header no longer slide sideways a second or two after a page opens, on every site.",
+      "zh-TW": "修正所有網站在連線較慢時，開啟頁面 1～2 秒後頁首按鈕往旁邊移動的問題。"
+    },
+    {
+      "day": "2026-12-25",
       "kind": "better",
       "pr": [99],
       "ja": "設定の「通知」に、ページを開くとすぐにいまの状態が出るようになりました。「この端末で受け取る」を押すと、待たずに許可を聞きます。",
