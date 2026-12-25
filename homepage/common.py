@@ -280,7 +280,7 @@ def _rest(already: list, chunks, answer):
 # -- 一覧のサーバーだけが答えるもの ---------------------------------------------------------------------
 
 
-#: 初めての案内の 2 枚目と 3 枚目（1 枚目はそのサイトの説明）: (題名, 本文)
+#: 初めての案内（サイトのトップではない所から入った人には、この前にそのサイトの説明が 1 枚）: (題名, 本文)
 TOUR = (
     (
         "言語とダークモード",
@@ -423,7 +423,7 @@ def settings_page(portal, environ, visitor: bool, title: str) -> str:
         f'<p class="settings-row"><button type="button" class="button quiet" id="common-offline-clear">{say("保存したページを消す")}</button></p>'
         '<p class="said" id="common-offline-said" role="status"></p></div></section>'
         f'<section class="notes-day settings-part"><h2>{say("初めての案内")}</h2><div>'
-        f'<p class="lead">{mark(i18n.text(lang, "初めて開いたときに出る 3 枚の案内を、もう一度出します。"), lang)}</p>'
+        f'<p class="lead">{mark(i18n.text(lang, "初めて開いたときに出る案内を、もう一度出します。"), lang)}</p>'
         f'<p class="settings-row"><a class="button quiet" id="common-tour-again" href="{e(home)}">{say("一覧でもう一度見る")}</a></p></div></section>'
         "</div>"
     )

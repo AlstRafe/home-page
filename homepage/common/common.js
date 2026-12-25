@@ -2,7 +2,7 @@
 // - 全サイト横断の検索・移動（Ctrl+K。CoreLab と VAL Tracker は自分の Ctrl+K があるので Ctrl+Shift+K）と、ヘッダーの虫眼鏡。
 //   各サイトの中身は打っている間に /_common/find.json から（homepage/find.py。JavaScript なしの同じものは /search）
 // - 最近見たもの（このブラウザの localStorage "recent"。設定ページで止める・消す）
-// - 初めての人への 3 枚の案内（どこか 1 サイトで 1 度だけ）
+// - 初めての人への 2 枚か 3 枚の案内（どこか 1 サイトで 1 度だけ）
 // - 電波がなくても見たページを開けるようにする Service Worker（/sw.js）の登録
 // - 設定ページ（/settings）の部品: 文字の大きさ・ダークモード・最近見たもの・通知・保存したページ・案内
 // 文は 4 言語をここに持つ（ページの <html lang> で選ぶ）。サイトの一覧と名前は /_common/sites.json から。
@@ -505,7 +505,9 @@
     });
     input.addEventListener("compositionend", look);
     input.addEventListener("keydown", function (event) {
-      if (event.isComposing) return;
+      // 変換中のキー（確定の Enter、候補を選ぶ矢印）は日本語入力のもの。Safari は確定の Enter を変換が終わったあとに
+      // 送ってくるので、番号（229）でも見分ける
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape") {
         // 検索の欄は 1 度目の Esc で文字を消すだけなので、ここで閉じる（下の「Esc で閉じる」のとおり）
         event.preventDefault();
@@ -592,17 +594,22 @@
     else root.removeAttribute("data-theme");
   });
 
-  // --- 初めての人への案内（3 枚。どこか 1 サイトで 1 度だけ） -----------------------------------------
+  // --- 初めての人への案内（2 枚か 3 枚。どこか 1 サイトで 1 度だけ） ---------------------------------
+  // "tour-done": 閉じたら true、閉じずに見たページは数。2 ページで閉じなかった人には、もう出さない
   function tour(button) {
-    if (load("tour-done", false) || (NOT_RECORDED.test(here) && here !== "/") || FAILED) return;
+    var before = load("tour-done", 0);
+    if (before === true || before >= 2 || (NOT_RECORDED.test(here) && here !== "/") || FAILED) return;
     if (/^\/infra(\/|$)/.test(here)) return; // CoreLab は自分の「はじめての方へ」を出す
     if (navigator.webdriver && !sessionStorage.getItem("common-tour-test")) return;
     if (window.top !== window) return;
     sites().then(function (data) {
       if (!data.tour) return; // 読めなかった
-      var site = siteOf(here, data.sites) || { name: data.home, intro: data.intro };
-      var steps = [
-        { title: site.name, body: site.intro || site.about || data.intro, target: null },
+      // 覚えておけないブラウザ（Cookie とサイトのデータをすべて止めている）では、毎ページ出ることになるので出さない
+      if (!keep("tour-done", (Number(before) || 0) + 1)) return;
+      var site = siteOf(here, data.sites) || { name: data.home, intro: data.intro, mount: "" };
+      // 何のサイトかは、サイトのトップなら同じ画面に書いてある。記事などから入った人にだけ言う
+      var steps = here === site.mount + "/" ? [] : [{ title: site.name, body: site.intro || site.about || data.intro }];
+      steps.push(
         {
           title: data.tour[0][0],
           body: data.tour[0][1],
@@ -614,7 +621,7 @@
           target: button && !button.hidden ? button : null,
           settings: true,
         },
-      ];
+      );
       var card = make("section", "common-tour");
       card.setAttribute("role", "dialog");
       card.setAttribute("aria-labelledby", "common-tour-title");

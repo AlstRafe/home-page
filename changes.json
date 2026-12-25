@@ -2,6 +2,33 @@
   "changes": [
     {
       "day": "2026-12-25",
+      "kind": "better",
+      "pr": [104],
+      "ja": "初めて開いたときの案内を短くしました。ページに書いてあることは繰り返しません。閉じなくても、2 ページ見たあとは出なくなります（全サイト）。",
+      "ko": "처음 열었을 때 나오는 안내를 짧게 했습니다. 페이지에 이미 적힌 내용은 되풀이하지 않습니다. 닫지 않아도 두 페이지를 본 뒤에는 나오지 않습니다(모든 사이트).",
+      "en-GB": "The introduction on a first visit is shorter and no longer repeats what the page already says. Left open, it stops appearing after two pages, on every site.",
+      "zh-TW": "縮短了首次造訪時的說明，不再重複頁面上已有的內容。就算沒有關閉，看過兩頁後也不會再出現（所有網站）。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
+      "pr": [104],
+      "ja": "言語を切り替えると、検索した言葉や絞り込み、選んだ地域が消えて、最初の状態に戻っていました。そのまま残るようにしました（全サイト）。",
+      "ko": "언어를 바꾸면 검색한 말이나 필터, 고른 지역이 사라지고 처음 상태로 돌아갔습니다. 이제 그대로 남습니다(모든 사이트).",
+      "en-GB": "Changing the language used to drop your search, filters and chosen region and start the page over. They now stay as they were, on every site.",
+      "zh-TW": "切換語言後，原本搜尋的字詞、篩選條件和選擇的地區都會消失，回到最初的狀態。現在會保留（所有網站）。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
+      "pr": [104],
+      "ja": "iPhone と Mac の Safari で、全サイトの検索（Ctrl+K）に日本語を入れると、変換を確定する Enter で一番上の結果が開いてしまうことがありました。直しました。",
+      "ko": "iPhone과 Mac의 Safari에서 모든 사이트 검색(Ctrl+K)에 한글이나 한자를 입력할 때, 글자를 확정하는 Enter로 맨 위 결과가 열리는 일이 있었습니다. 고쳤습니다.",
+      "en-GB": "In Safari on an iPhone or a Mac, the Enter that only confirms a word typed in Japanese, Korean or Chinese could open the first result of the search over all sites (Ctrl+K). Fixed.",
+      "zh-TW": "在 iPhone 和 Mac 的 Safari 上，用全站搜尋（Ctrl+K）輸入中文時，確認選字的 Enter 有時會直接開啟第一個結果。已修正。"
+    },
+    {
+      "day": "2026-12-25",
       "kind": "fix",
       "pr": [100],
       "ja": "回線が遅いとき、開いて 1〜2 秒後にヘッダーのボタンが横へずれるのを、どのサイトでも直しました。",

@@ -15,6 +15,7 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import homepage
@@ -646,6 +647,23 @@ name = "Gone"
         self.assertIn("Open CoreLab", english)
         self.assertIn('<li><a href="/changes">Release notes</a></li>', english)
         self.assertIn('<html lang="ja">', call(self.portal, "/", HTTP_COOKIE="lang=ja", HTTP_ACCEPT_LANGUAGE="ko")[2])
+
+    def test_a_search_and_a_filter_outlive_a_choice_of_language(self):
+        """The menu's links say the language alone (the same on every page); the browser says the page it was."""
+        tokyo = quote("東京")
+        for page, choice, then in (
+            ("/news/search?q=AI&page=2", "/news/search?lang=ko", "/news/search?q=AI&page=2"),
+            ("/val/?q=" + tokyo, "/val/?lang=ko", "/val/?q=" + tokyo),
+            ("/news/s/" + tokyo + "?sort=new", "/news/s/東京?lang=ko", f"/news/s/{tokyo}?sort=new"),
+            ("/y2/?side=file&lang=xx", "/y2/?lang=ko", "/y2/?side=file"),
+            ("/news/search?q=AI", "/news/a/7?tr=ja&lang=ko", "/news/a/7?tr=ja"),  # its own query wins
+            ("/news/search?q=AI", "/news/?lang=ko", "/news/"),  # another page's search stays there
+        ):
+            path = choice.encode().decode("latin-1")  # as a server passes it on
+            got = call(self.portal, path, HTTP_REFERER=f"http://{H}{page}")[1]["Location"]
+            self.assertEqual(got, then, choice)
+        for elsewhere in ("https://other.example/news/?q=1", "http://[/news/?q=1", "", "about:blank"):
+            self.assertEqual(call(self.portal, "/news/?lang=ko", HTTP_REFERER=elsewhere)[1]["Location"], "/news/")
 
     def test_the_browsers_languages_decide_until_the_visitor_chooses(self):
         from homepage import i18n
