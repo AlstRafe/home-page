@@ -77,11 +77,12 @@ def paged(days: list[tuple[date, list[dict]]], before: date | None) -> tuple[lis
     return shown, sum(len(found) for _, found in left[len(shown) :])
 
 
-def _query(site: Source | None, kind: str, before: date | None = None) -> str:
-    """``?site=…&kind=…&before=…`` for what is given ("" without any)."""
+def _query(site: Source | None, kind: str, before: date | None = None, lang: str = "") -> str:
+    """``?site=…&kind=…&before=…&lang=…`` for what is given ("" without any)."""
     pairs = [("site", site.mount)] if site else []
     pairs += [("kind", kind)] if kind else []
     pairs += [("before", before.isoformat())] if before else []
+    pairs += [(i18n.COOKIE, lang)] if lang else []
     return ("?" + urlencode(pairs, safe="/")) if pairs else ""
 
 
@@ -140,7 +141,7 @@ def page(environ, sources: list[Source], title: str) -> str:
     if not shown_days:
         empty = "この条件の変更はありません。" if every else "まだ何も載っていません。"
         days = f'<p class="lead">{say(empty)}</p>{days}'
-    feed = f"{home}changes.atom{_query(only, kind)}"
+    feed = f"{home}changes.atom{_query(only, kind, lang=lang)}"  # a feed reader sends no language (i18n.speaking)
     page_title = f"{heading} · {only.name(lang)}" if only else f"{heading} · {title}"
     head = f'<meta name="description" content="{e(lead)}">' + (
         f'<link rel="alternate" type="application/atom+xml" title="{e(heading)}" href="{e(feed)}">'
@@ -152,7 +153,7 @@ def page(environ, sources: list[Source], title: str) -> str:
         f'<p class="notes-feed"><a href="{e(feed)}">{say("フィード（Atom）")}</a>{code}</p></div>'
         f'<div class="notes-days">{days}</div>'
     )
-    return shell(lang, home, e(page_title), main, brand=title, head=head, here="changes")
+    return shell(lang, home, e(page_title), main, head=head, here="changes")
 
 
 def _day(day: date, found: list[dict], lang: str, home: str, show_site: bool) -> str:
@@ -186,8 +187,10 @@ def _line(line: dict, lang: str, home: str, show_site: bool) -> str:
 
 
 def feed(environ, sources: list[Source], title: str) -> bytes:
-    """/changes.atom: the newest FEED_LINES lines of every site (or ``?site=``), in the visitor's language."""
+    """/changes.atom: the newest FEED_LINES lines of every site (or ``?site=``), in the language of its address
+    (``?lang=ko``, as the links to it say), else the visitor's."""
     lang = i18n.chosen(environ)
+    named = lang if i18n.asked(environ) else ""
     scheme = environ.get("wsgi.url_scheme", "http")
     host = environ.get("HTTP_HOST", "") or environ.get("SERVER_NAME", "")
     home = environ.get("SCRIPT_NAME", "") + "/"
@@ -216,9 +219,9 @@ def feed(environ, sources: list[Source], title: str) -> bytes:
     return (
         '<?xml version="1.0" encoding="utf-8"?>'
         f'<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{lang}">'
-        f"<id>{x(page_url)}</id><title>{x(heading)} · {x(only.name(lang) if only else title)}</title>"
+        f"<id>{x(f'{origin}{home}changes{_query(only, kind, lang=named)}')}</id><title>{x(heading)} · {x(only.name(lang) if only else title)}</title>"
         f'<updated>{updated}</updated><link rel="alternate" href="{x(page_url)}"/>'
-        f'<link rel="self" href="{x(origin + home)}changes.atom{x(_query(only, kind))}"/><author><name>{x(title)}</name></author>'
+        f'<link rel="self" href="{x(origin + home)}changes.atom{x(_query(only, kind, lang=named))}"/><author><name>{x(title)}</name></author>'
         + "".join(entries)
         + "</feed>"
     ).encode("utf-8")

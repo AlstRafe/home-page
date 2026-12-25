@@ -150,6 +150,7 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 
 - 日本語・韓国語・英語（英国）・繁体字中国語（台湾）。コードは `ja` `ko` `en-GB` `zh-TW`
 - 選んだ言語は `lang` クッキー（`Path=/`、ホスト全体で共通）。どのアドレスでも `?lang=<コード>` で切り替わる（ポータルが受けて、クッキーを付けて同じアドレスへ戻す）
+- フィードとカレンダー（`.atom`・`.xml`・`.ics` で終わるアドレス）の `?lang=<コード>` は、転送せずにその言語で答える（[`homepage/i18n.py`](../homepage/i18n.py) の `speaking`）。読むアプリはクッキーを持たず言語も言わないので、転送すると必ず日本語になる。ページからのリンクには、いつも今の言語を付ける（`/changes.atom?lang=ko`）。サイトが自分で `?lang=` を受けるときも同じにする
 - まだ選んでいなければ Accept-Language（`zh-*` → `zh-TW`、`en-*` → `en-GB`、対応外だけなら `en-GB`、なければ `ja`）
 - ヘッダー右上に言語メニュー: `<details class="lang">`、地球のアイコンと今の言語名、4 つの `?lang=` リンク（日本語 / 한국어 / English / 中文）。外をクリックか Esc で閉じ、フォーカスはボタンへ戻す
 - 文言は日本語をキーに引き、訳がなければ日本語を出す。画面の文言・中身（問題やコマンドの説明）も訳す。持ち主専用の画面（設定・状態）も訳す（持ち主も別の言語で見るため。開発者向けのエラー文は日本語のままでよい）
@@ -268,7 +269,8 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
 - 文字の大きさは `<html data-text-size>` の `zoom`。`html` に `zoom` を書かない
 - 窓の高さと幅に合わせる所は `calc(100vh / var(--view-zoom, 1) - …)` と書く（`svh`・`dvh`・`vw` も）。大きい文字では、`100vh` が Chrome と Firefox で窓より長くなり（`zoom` 1.3 なら 1.3 倍）、Safari ではならないので、何倍になるかを `early.js` が測って `--view-zoom` に置く。`position: fixed` の `%` と `inset` は窓そのものなので、使える所ではこちらを使う。スクリプトが `innerHeight`・`visualViewport`・`clientX` から決める px は `calc(… / var(--zoom, 1))` で書く（2026-12-25: CoreLab のターミナルの入力欄が、「とても大きい」の PC で画面の外に出ていた）
 - `/settings`・`/survey`・`/sw.js`・`/_common/*`・`/push/*`・`/_corelab/*`（CoreLab の同期コードと解き方の比較、homepage/corelab.py）は一覧の持ち物（サイトのアドレスにしない）。Service Worker はページを電波がないとき用に取っておく: 個人のデータを返すページは `Cache-Control: no-store` か `private` で返す
-- 共有カード: トップ以外のページは `<title>` から描いた og:image（[`homepage/ogcard.py`](../homepage/ogcard.py)）に置き換わる。題名は「ページ名 · サイト名」「ページ名 | サイト名」の形にすると、サイト名が左上に分かれて入る。地の色と印はサイトの顔（`ogcard.FACES`、最初の道 `/news`・`/infra`・`/val`・`/y2`・`/survey` で決まる）
+- 貼ったリンクに出るもの: `og:title`・`og:description`・`og:url`・`og:site_name` は、ページに無ければ `<title>` と `<meta name="description">` から足す。絵は、トップ以外のページでは `<title>` から描いた共有カード（[`homepage/ogcard.py`](../homepage/ogcard.py)）に置き換わる（`og:image` がサイト共通の `og.png`・`icon-*.png` のとき。記事の写真など、そのページだけの絵はそのまま）。題名は「ページ名 · サイト名」「ページ名 | サイト名」の形にすると、サイト名が左上に分かれて入る（「題名｜読み比べ | NewsBridge」の「読み比べ」も）。地の色と印はサイトの顔（`ogcard.FACES`、最初の道 `/news`・`/infra`・`/val`・`/y2`・`/survey` で決まる）
+  確かめるときは、読みに来るもののふりをする: `curl -A Twitterbot/1.0 -H 'Accept: */*' …`（X・Discord・LINE は `Accept: */*` で来て、`Sec-Fetch-Dest` も言語も言わない。2026-12-25: ページを開いたと見なされず、カードが 1 枚も出ていなかった。`homepage/crawlers.py` の `PREVIEW` で見分ける）
 - 電波がないときのページ（`sw.js` の `offlinePage`）、サーバーが止まっているときのページ（`deploy/fallback`・`deploy/mirror`）、PC アプリの設定（`homepage/shell/settings.css`）の色も Hangar の表と同じ。表の色を変えたら 5 か所ともそろえる
 - クッキー、localStorage、キャッシュ（Service Worker の `caches`）の置き場は、全サイトで 1 つ（同じオリジン）。共通のもの（`lang`、`theme`、`text-size`、`survey`、`recent`）のほかは、サイトの名前を前に付ける（`newsbridge-zone`、`corelab.sync`、`y2.choice`、`nb-kept`）。消すときも自分の名前のものだけにする（2026-12-25: `tz` を NewsBridge と VAL が別の形で書き合っていた。共通の Service Worker は、更新のたびに NewsBridge の保存した記事を消していた）
 

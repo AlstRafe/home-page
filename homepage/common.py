@@ -7,7 +7,8 @@ Caddy がどのプロセスへ渡しても同じになる。入れるもの:
 - ``early.js``: 設定ページで選んだ文字の大きさを最初の描画の前に
 - ``common.css``・``common.js``: 全サイト横断の検索（Ctrl+K とヘッダーの虫眼鏡）、最近見たもの、初めての案内、
   ページの移り変わり（View Transitions）、オフライン用の Service Worker（``/sw.js``）の登録、設定ページの部品
-- 共有カード: そのページの題名を描いた og:image（homepage/ogcard.py）。サイトのトップは各サイトの og.png のまま
+- 貼ったリンクに出るもの: そのページの題名を描いた og:image（homepage/ogcard.py。サイトのトップは各サイトの og.png の
+  まま）と、ページが自分で書いていない題名・説明・アドレス・サイト名
 
 ページの CSP には、ここのファイル（'self'）と /_common/sites.json・/push/ への fetch（connect-src 'self'）を足す。
 一覧のサーバーだけが答えるもの（Caddy が一覧のプロセスへ渡すアドレス）: ``/settings``（設定ページ）、
@@ -23,7 +24,7 @@ import re
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
-from homepage import find, i18n, ogcard, packed, push, web
+from homepage import crawlers, find, i18n, ogcard, packed, push, web
 from homepage.phrases import mark
 
 PACKAGE_FILES = Path(__file__).resolve().parent / "common"
@@ -37,9 +38,11 @@ FILES = {
 MARK = b"/_common/common.js"
 OG_PATH = "/_common/og.png"
 TITLE = re.compile(rb"<title[^>]*>(.*?)</title>", re.S | re.I)
-OG_IMAGE = re.compile(rb'<meta\s+property="og:image"\s+content="[^"]*"\s*/?>', re.I)
+OG_IMAGE = re.compile(rb'<meta\s+property="og:image"\s+content="([^"]*)"\s*/?>', re.I)
 OG_EXTRA = re.compile(rb'<meta\s+(?:property="og:image:(?:width|height|alt|type)"|name="twitter:image")[^>]*>', re.I)
 TWITTER_CARD = re.compile(rb'<meta\s+name="twitter:card"\s+content="[^"]*"\s*/?>', re.I)
+OG_NAME = re.compile(rb'<meta\s+property="(og:[a-z_]+)"', re.I)
+DESCRIPTION = re.compile(rb'<meta\s+name="description"\s+content="([^"]*)"', re.I)
 #: 全サイトの検索の虫眼鏡と、その前に入れる相手（ヘッダーのダークモードのボタン）。common.js が言葉と動きを付ける。
 #: スクリプトが入れると、遅い回線では開いて 1〜2 秒後にヘッダーのほかのボタンが横へずれる
 THEME = re.compile(rb'<button\b[^>]*\bid="(?:theme|theme-toggle|themeBtn)"')
@@ -47,8 +50,12 @@ FIND = (
     b'<button type="button" class="common-find"><svg viewBox="0 0 24 24" aria-hidden="true">'
     b'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>'
 )
-#: 一覧の HTML の中で、題名から作ったカードにしないページ（トップは各サイトの og.png のほうが中身を伝える）
+#: 題名から作ったカードにしないページ: トップ（各サイトの og.png のほうが中身を伝える）と、自分の写真を持つページ
+#: （NewsBridge の記事）。どのページも同じ絵（og.png とアイコン）は、カードにする
 TOP = re.compile(r"^/(?:[a-z0-9-]+/?)?$")
+GENERAL = re.compile(rb"/(?:og|icon-\d+)\.png(?:\?[^/]*)?$")
+#: ページのアドレス（貼ったリンクに出るものは、これでも変わる）
+ADDRESS = ("wsgi.url_scheme", "HTTP_HOST", "SCRIPT_NAME", "PATH_INFO", "QUERY_STRING")
 #: 部品を足す答え: ふつうのページと、見つからない・失敗したページ（文字の大きさと、どこへでも移れる検索がいる）
 PAGE = re.compile(r"200|4\d\d|5\d\d")
 #: 作ったばかりのページ（部品を足して圧縮したもの）を覚えておく量（バイト）
@@ -96,7 +103,10 @@ def _document(environ) -> bool:
         # 共通の Service Worker（common/sw.js）が自分で取り直すページ: どのブラウザも行き先を empty と言うが、Accept は
         # ページを開いたときのまま（スクリプトの fetch は */* か text/html だけ）
         return "application/xhtml+xml" in accept
-    return dest in ("document", "iframe") if dest else "text/html" in accept
+    if dest:
+        return dest in ("document", "iframe")
+    # 貼られたリンクの題名と絵を取りに来るもの（X・Discord・LINE など）は、Accept が */* で、行き先も言わない
+    return "text/html" in accept or crawlers.kind(environ.get("HTTP_USER_AGENT", "")) == "preview"
 
 
 class Layer:
@@ -152,7 +162,7 @@ class Layer:
         tagged = code == "200" and any(name.lower() == "etag" for name, _ in headers)
         had = had if tagged else ""
         parts, card = tags(), ogcard.ready()
-        where = [environ.get(name, "") for name in ("wsgi.url_scheme", "HTTP_HOST", "SCRIPT_NAME", "PATH_INFO")]
+        where = [environ.get(name, "") for name in ADDRESS]
         key = (packed.digest(body), code, wanted, parts, card, *where)
         tag, made, how = self._made.get(key) or ("", None, "")
         if made is None and not (tag and tag in had):
@@ -185,44 +195,55 @@ class Layer:
         return [made]
 
     def _add(self, body: bytes, environ, code: str, parts: str, card: bool) -> bytes:
-        if MARK in body or b"</head>" not in body:  # 2 度足さない（一覧のプロセスがサイトのプロセスから受けたもの）
+        head, closing, rest = body.partition(b"</head>")
+        if MARK in head or not closing:  # 2 度足さない（一覧のプロセスがサイトのプロセスから受けたもの）
             return body
         if code == "200":
-            body = self._card(body, environ) if card else body
+            head = self._share(head, environ, card)
         else:  # common.js へ: 最近見たものに残さず、初めての案内も出さない
             parts = f'<meta name="common-error" content="{code}">' + parts
-        body = THEME.sub(lambda theme: FIND + theme.group(), body, count=1)
-        return body.replace(b"</head>", parts.encode() + b"</head>", 1)
+        rest = THEME.sub(lambda theme: FIND + theme.group(), rest, count=1)
+        return b"".join((head, parts.encode(), closing, rest))
 
-    def _card(self, body: bytes, environ) -> bytes:
-        """トップ以外のページの og:image を、そのページの題名のカードに。"""
-        path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
-        if TOP.match(path) and OG_IMAGE.search(body):
-            return body
-        found = TITLE.search(body)
-        if not found:
-            return body
-        title = html.unescape(found.group(1).decode("utf-8", "replace")).strip()
+    def _share(self, head: bytes, environ, card: bool) -> bytes:
+        """貼ったリンクに出るもの。ページが自分で書いていないもの（題名・説明・アドレス・サイト名）を <title> と
+        <meta name="description"> から足し、絵はそのページの題名のカードにする（描けるとき。しないページ: TOP、GENERAL）。"""
+        found = TITLE.search(head)
+        title = " ".join(html.unescape(found.group(1).decode("utf-8", "replace")).split()) if found else ""
         if not title:
-            return body
-        title, label = ogcard.split_title(title)
+            return head
+        name, label = ogcard.split_title(title)
+        query = environ.get("QUERY_STRING", "")
+        about = DESCRIPTION.search(head)
+        said = set(OG_NAME.findall(head))
+        more = [
+            (b"og:type", b"website"),
+            (b"og:title", html.escape(title).encode()),
+            (b"og:description", about.group(1) if about else b""),  # もう HTML の文字になっている
+            (b"og:url", html.escape(web.address(environ) + (f"?{query}" if query else "")).encode()),
+            (b"og:site_name", html.escape(label.partition(" · ")[0] or title).encode()),
+        ]
+        head += b"".join(
+            b'<meta property="%s" content="%s">' % (key, value) for key, value in more if value and key not in said
+        )
+        path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
+        own = OG_IMAGE.search(head)
+        if not card or (own and (TOP.match(path) or not GENERAL.search(own.group(1)))):
+            return head
         host, face = environ.get("HTTP_HOST", ""), ogcard.face_of(path)
-        signature = ogcard.sign(title[:200], label[:40], host, face)
-        query = urlencode({"t": title[:200], "s": label[:40], "f": face, "k": signature})
-        url = f"{environ.get('wsgi.url_scheme', 'http')}://{host}{OG_PATH}?{query}"
-        meta = (
+        signature = ogcard.sign(name[:200], label[:40], host, face)
+        address = urlencode({"t": name[:200], "s": label[:40], "f": face, "k": signature})
+        url = f"{environ.get('wsgi.url_scheme', 'http')}://{host}{OG_PATH}?{address}"
+        picture = (
             f'<meta property="og:image" content="{html.escape(url)}">'
             '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+            f'<meta property="og:image:alt" content="{html.escape(title)}">'
         ).encode()
-        body = OG_EXTRA.sub(b"", body)
-        if OG_IMAGE.search(body):
-            body = OG_IMAGE.sub(lambda _: meta, body, count=1)
-        else:
-            body = body.replace(b"</head>", meta + b"</head>", 1)
+        head = OG_IMAGE.sub(b"", OG_EXTRA.sub(b"", head))
         twitter = b'<meta name="twitter:card" content="summary_large_image">'
-        if TWITTER_CARD.search(body):
-            return TWITTER_CARD.sub(lambda _: twitter, body, count=1)
-        return body.replace(b"</head>", twitter + b"</head>", 1)
+        if TWITTER_CARD.search(head):
+            return TWITTER_CARD.sub(lambda _: twitter, head, count=1) + picture
+        return head + picture + twitter
 
     def _file(self, environ, start_response, path: str):
         name, kind = FILES[path]
@@ -428,13 +449,9 @@ def settings_page(portal, environ, visitor: bool, title: str) -> str:
         "</div>"
     )
     head = f'<meta name="description" content="{say("全サイト共通の設定")}">'
-    return _shell(lang, home, f"{say('設定')} · {e(title)}", main, title, head)
-
-
-def _shell(lang, home, page_title, main, brand, head):
     from homepage.pages import shell
 
-    return shell(lang, home, page_title, main, brand=brand, body="notes settings", head=head)
+    return shell(lang, home, f"{say('設定')} · {e(title)}", main, body="notes settings", head=head)
 
 
 def read_json(environ, limit: int | None = None) -> dict | None:

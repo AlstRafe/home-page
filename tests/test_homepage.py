@@ -531,7 +531,8 @@ name = "Gone"
         robots = call(self.portal, "/robots.txt")[2]
         self.assertEqual(
             robots,
-            "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\nDisallow: /search\nDisallow: /news/api/\nDisallow: /relay/\n\nSitemap: http://localhost/sitemap.xml\n",
+            "User-agent: Twitterbot\nUser-agent: facebookexternalhit\nUser-agent: LinkedInBot\nUser-agent: Discordbot\nAllow: /\n\n"
+            "User-agent: *\nDisallow: /search\nDisallow: /news/api/\nDisallow: /relay/\n\nSitemap: http://localhost/sitemap.xml\n",
         )
         crawler = "Mozilla/5.0 (compatible; GPTBot/1.2)"
         status, _, body = call(self.portal, "/news/api/articles", HTTP_USER_AGENT=crawler)
@@ -971,12 +972,55 @@ public = false
         self.notes([{"day": "2099-01-02", "kind": "new", "ja": "a"}])
         page = call(self.portal, "/")[2]
         self.assertIn(
-            '<link rel="alternate" type="application/atom+xml" title="リリースノート" href="/changes.atom">', page
+            '<link rel="alternate" type="application/atom+xml" title="リリースノート" href="/changes.atom?lang=ja">',
+            page,
         )
         foot = page[page.index('<footer class="foot">') :]
         self.assertIn('<li><a href="/changes">リリースノート</a></li>', foot)
-        self.assertIn('<li><a href="/changes.atom">フィード（Atom）</a></li>', foot)
+        self.assertIn('<li><a href="/changes.atom?lang=ja">フィード（Atom）</a></li>', foot)
         self.assertIn('<a href="https://github.com/someone/infra-game" rel="noopener">CoreLab</a>', foot)
+
+    def test_a_feed_is_read_in_the_language_of_its_address(self):
+        # a feed reader keeps no cookie and sends no language: a redirect that sets one always ended in Japanese
+        self.notes([{"day": "2099-01-02", "kind": "new", "ja": "足しました。", "ko": "추가했습니다."}])
+        status, headers, feed = call(self.portal, "/changes.atom?site=/infra&lang=ko")
+        self.assertEqual(status, 200)
+        self.assertNotIn("Set-Cookie", headers)
+        self.assertIn('xml:lang="ko"', feed)
+        self.assertIn("추가했습니다.", feed)
+        self.assertIn(f'<link rel="self" href="http://{H}/changes.atom?site=/infra&amp;lang=ko"/>', feed)
+        self.assertIn(f"<id>http://{H}/changes?site=/infra&amp;lang=ko</id>", feed)
+        japanese = call(self.portal, "/changes.atom?site=/infra")[2]
+        self.assertIn(f"<id>http://{H}/changes?site=/infra</id>", japanese)  # as subscribers have had it
+        page = call(self.portal, "/changes?lang=ko")
+        self.assertEqual((page[0], page[1]["Location"]), (302, "/changes"))
+        seen = {}
+
+        def site(environ, start_response):
+            seen.update(environ)
+            start_response("200 OK", [("Content-Type", "text/calendar")])
+            return [b""]
+
+        portal = homepage.build([homepage.App("x", "/x", site, "X")], config=self.config)
+        self.assertEqual(call(portal, "/x/games.ics?team=a&lang=zh-TW", HTTP_COOKIE="a=1; lang=ko; b=2")[0], 200)
+        self.assertEqual((seen["HTTP_COOKIE"], seen["QUERY_STRING"]), ("a=1; b=2; lang=zh-TW", "team=a&lang=zh-TW"))
+
+    def test_a_link_pasted_into_kakaotalk_is_previewed_in_korean(self):
+        agent = "facebookexternalhit/1.1; kakaotalk-scrap/1.0; +https://devtalk.kakao.com/t/scrap/33984"
+        self.assertIn('<html lang="ko">', call(self.portal, "/changes", HTTP_USER_AGENT=agent)[2])
+        asked = {"HTTP_USER_AGENT": agent, "HTTP_ACCEPT_LANGUAGE": "en"}
+        self.assertIn('<html lang="en-GB">', call(self.portal, "/changes", **asked)[2])
+        self.assertIn('<html lang="ja">', call(self.portal, "/changes", HTTP_USER_AGENT="Twitterbot/1.0")[2])
+
+    def test_a_tab_and_a_pasted_link_say_the_name_of_the_place(self):
+        self.write(self.config.read_text(encoding="utf-8").replace("title =", 'headline = "Hangar"\ntitle =', 1))
+        front = call(self.portal, "/")[2]
+        self.assertIn("<title>Hangar · サイト一覧</title>", front)
+        self.assertIn('<meta property="og:site_name" content="Hangar">', front)
+        for address, title in (("/changes", "リリースノート"), ("/status", "稼働状況"), ("/app", "PC アプリ")):
+            page = call(self.portal, address)[2]
+            self.assertIn(f"<title>{title} · Hangar</title>", page)
+            self.assertIn('<a class="brand" href="/">サイト一覧</a>', page)  # the way back says where it leads
 
     def test_the_release_notes_filter_by_kind_with_the_site_kept(self):
         self.notes(
@@ -994,7 +1038,7 @@ public = false
         )
         self.assertIn('<a href="/changes?site=/infra">すべて<span class="n">3</span></a>', page)
         self.assertIn('<a href="/changes?kind=fix">すべて</a>', page)  # every site, the kind kept
-        self.assertIn('href="/changes.atom?site=/infra&amp;kind=fix"', page)
+        self.assertIn('href="/changes.atom?site=/infra&amp;kind=fix&amp;lang=ja"', page)
         self.assertIn('<a href="https://github.com/someone/infra-game">CoreLab のソースコード（GitHub）</a>', page)
         self.assertIn("<title>CoreLab: 修正</title>", call(self.portal, "/changes.atom?site=/infra&kind=fix")[2])
         self.assertNotIn("CoreLab: 新機能", call(self.portal, "/changes.atom?site=/infra&kind=fix")[2])
@@ -1101,14 +1145,15 @@ public = false
         self.assertNotIn("このPC", page)
 
     def test_the_list_can_be_put_on_a_phones_home_screen(self):
+        self.write(self.config.read_text(encoding="utf-8").replace("title =", 'headline = "Hangar"\ntitle =', 1))
         page = call(self.portal, "/")[2]
         self.assertIn('<link rel="manifest" href="/portal.webmanifest">', page)
         status, headers, body = call(self.portal, "/portal.webmanifest", HTTP_COOKIE="lang=zh-TW")
         self.assertEqual((status, headers["Content-Type"]), (200, "application/manifest+json"))
         self.assertIn("Cookie", headers["Vary"])
         manifest = json.loads(body)
-        self.assertEqual((manifest["lang"], manifest["short_name"], manifest["start_url"]), ("zh-TW", "網站列表", "/"))
-        self.assertEqual(manifest["name"], "サイト一覧")  # sites.toml has no [zh-TW] title in this test
+        self.assertEqual((manifest["lang"], manifest["start_url"]), ("zh-TW", "/"))
+        self.assertEqual({manifest["name"], manifest["short_name"]}, {"Hangar"})
         self.assertEqual([icon["purpose"] for icon in manifest["icons"]], ["any", "any", "maskable"])
         for icon in manifest["icons"]:
             status, headers, picture = call(self.portal, icon["src"], raw=True)

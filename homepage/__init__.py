@@ -546,6 +546,11 @@ class Portal:
         visitor = self._visitor(environ)
         outer = environ.get("SCRIPT_NAME", "")
         asked = i18n.asked(environ)
+        if asked and i18n.SUBSCRIBED.search(path):  # a feed or a calendar: in that language, nothing remembered
+            environ, asked = i18n.speaking(environ, asked[0]), None
+        tongue = crawlers.language(environ)
+        if tongue:
+            environ = dict(environ, HTTP_ACCEPT_LANGUAGE=tongue)
         if asked:  # ?lang=ko on any address: remembered for every site, and the same address without it
             return web.redirect(
                 start_response,
@@ -723,10 +728,10 @@ class Portal:
             )
             return [body]
         if path == "/changes":
-            body = notes.page(environ, self._sources(visitor), self._title(environ)).encode("utf-8")
+            body = notes.page(environ, self._sources(visitor), self._name(environ)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
         if path == "/changes.atom":
-            body = notes.feed(environ, self._sources(visitor), self._title(environ))
+            body = notes.feed(environ, self._sources(visitor), self._name(environ))
             return send(start_response, "application/atom+xml", body, "public, max-age=600", vary=True, environ=environ)
         if path == "/changes.json":  # the PC app's update notice lists what changed since its build
             found = [
@@ -738,7 +743,7 @@ class Portal:
         if path == "/app":  # the PC app's download page (Y2 Converter converts only there)
             from homepage import apppage
 
-            body = apppage.page(environ, self._title(environ), appbuild.latest(wait=False)).encode("utf-8")
+            body = apppage.page(environ, self._name(environ), appbuild.latest(wait=False)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
         if path.startswith("/app/shots/"):  # the download page's pictures (homepage/shots/, desktop/shots.py)
             from homepage import apppage
@@ -758,10 +763,10 @@ class Portal:
         if path == "/settings":
             from homepage import common
 
-            body = common.settings_page(self, environ, visitor, self._title(environ)).encode("utf-8")
+            body = common.settings_page(self, environ, visitor, self._name(environ)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
         if path == "/survey":  # 診断のまとめ（homepage/survey.py）
-            body = survey.page(self, environ, visitor, self._title(environ)).encode("utf-8")
+            body = survey.page(self, environ, visitor, self._name(environ)).encode("utf-8")
             return send(
                 start_response,
                 "text/html; charset=utf-8",
@@ -782,7 +787,7 @@ class Portal:
             body = json.dumps(common.sites_json(self, environ, visitor), ensure_ascii=False).encode()
             return send(start_response, "application/json", body, "no-cache", vary=True, environ=environ)
         if path == "/status":
-            body = health.page(environ, self._health_rows(environ, visitor), self._title(environ)).encode("utf-8")
+            body = health.page(environ, self._health_rows(environ, visitor), self._name(environ)).encode("utf-8")
             return send(start_response, "text/html; charset=utf-8", body, "no-cache", vary=True, environ=environ)
         if path == "/status.json":
             body = json.dumps(health.report(self._health_rows(environ, visitor)), ensure_ascii=False, indent=1).encode()
@@ -825,7 +830,7 @@ class Portal:
 
             shown, lang, outer = self._shown(visitor), i18n.chosen(environ), environ.get("SCRIPT_NAME", "")
             own = [*common.own_pages(lang, outer), *common.site_pages(shown, lang, outer)]
-            body = find.page(environ, shown, own, self._title(environ)).encode("utf-8")
+            body = find.page(environ, shown, own, self._name(environ)).encode("utf-8")
             return send(
                 start_response,
                 "text/html; charset=utf-8",
@@ -861,12 +866,13 @@ class Portal:
 
     def robots(self, origin: str = "") -> str:
         """Crawlers may read pages but not call the sites' APIs or searches, nor walk what each site disallows.
-        X's card maker (Twitterbot) is the one link-preview fetcher that keeps to robots.txt: it reads only
-        a link someone shared, so it may read everything (the other preview fetchers ignore the file)."""
+        The link-preview fetchers that keep to robots.txt (crawlers.POLITE: X, Facebook, LinkedIn, Discord) read only
+        a link someone shared, so they may read everything (the others ignore the file)."""
         paths = ["/search", *(item.mount + part for item in self.apps.values() for part in item.disallow)]
         paths += [part for item in self.apps.values() for part in (item.legacy or ())]
         return (
-            "User-agent: Twitterbot\nAllow: /\n\nUser-agent: *\n"
+            "".join(f"User-agent: {name}\n" for name in crawlers.POLITE)
+            + "Allow: /\n\nUser-agent: *\n"
             + "".join(f"Disallow: {part}\n" for part in dict.fromkeys(paths))
             + (f"\nSitemap: {origin}/sitemap.xml\n" if origin else "")
         )
@@ -916,16 +922,17 @@ class Portal:
         """The list as an app on a phone's home screen (Android asks for this; iPhones take apple-touch-icon)."""
         lang = i18n.chosen(environ)
         settings = {**self.settings, **self.page_texts.get(lang, {})}
+        name = self._name(environ)
         home = environ.get("SCRIPT_NAME", "") + "/"
-        icon = lambda name, size, purpose: {
-            "src": web.asset(name, home),
+        icon = lambda file, size, purpose: {
+            "src": web.asset(file, home),
             "sizes": size,
             "type": "image/png",
             "purpose": purpose,
         }
         return {
-            "name": _setting(settings, "title", i18n.text(lang, "サイト一覧")),
-            "short_name": i18n.text(lang, "サイト一覧"),
+            "name": name,
+            "short_name": name,
             "description": _setting(settings, "lead", ""),
             "lang": lang,
             "id": home,
@@ -985,8 +992,7 @@ class Portal:
         shown = self._shown(visitor)
         lang = i18n.chosen(environ)
         settings = {**self.settings, **self.page_texts.get(lang, {})}
-        title = _setting(settings, "title", i18n.text(lang, "サイト一覧"))
-        headline = _setting(settings, "headline", "") or title
+        title, headline = self._title(environ), self._name(environ)
         lead = _setting(settings, "lead", "")
         about = _setting(settings, "about", "")
         scheme = environ.get("wsgi.url_scheme", "http")
@@ -1004,13 +1010,13 @@ class Portal:
             "menu": i18n.menu(lang),
             "theme": theme_button(lang),
             "theme_script": THEME_SCRIPT,
-            "title": e(title),
+            "title": e(title if headline == title else f"{headline} · {title}"),
             "wordmark": _wordmark(headline, lang),
             "brand": e(headline),
             "description": e(lead or title),
             "url": e(f"{origin}{web.url_path(home)}") if host else "",
             "image": e(f"{origin}{web.url_path(home)}og.png?v={web.version(PACKAGE / 'og.png')}") if host else "",
-            "image_alt": e(f"{title}: " + " · ".join(site.say(lang, "name") for site in shown)),
+            "image_alt": e(f"{headline}: " + " · ".join(site.say(lang, "name") for site in shown)),
             "stencil": e(f"{home}fonts/stencil.woff2"),  # as floor.css names it: else it is fetched twice
             "css": e(web.asset("portal.css", home)),
             "css_integrity": web.integrity("portal.css"),
@@ -1029,7 +1035,7 @@ class Portal:
             ),
             "survey": survey.entry(survey.surveyed(shown, visitor), lang, home, len(shown) + 1),
             "footnav": self._foot_nav(sources, lang, home),
-            "feed": e(f"{home}changes.atom"),
+            "feed": e(f"{home}changes.atom?{i18n.COOKIE}={lang}"),
             "feed_title": e(notes.changes.TITLE[lang]),
             "about": f"<p>{mark(about, lang)}</p>" if about else "",
             "owner": "" if visitor else self._owner_note(lang, environ.get(OWNER_KEY) is True),
@@ -1038,14 +1044,8 @@ class Portal:
         return re.sub(r"\{\{ (\w+) \}\}", lambda m: values.get(m.group(1), ""), page)
 
     def _sources(self, visitor: bool) -> list[notes.Source]:
-        """Whose release notes the visitor may read: Home Page's own (under the list's headline, else its title:
-        the title "サイト一覧" read as a way back among the site names) and every site they see."""
-
-        def title(lang: str) -> str:
-            settings = {**self.settings, **self.page_texts.get(lang, {})}
-            return _setting(settings, "headline", "") or _setting(settings, "title", i18n.text(lang, "サイト一覧"))
-
-        found = [notes.Source("/", title, HOME)]
+        """Whose release notes the visitor may read: Home Page's own (under its name) and every site they see."""
+        found = [notes.Source("/", self._named, HOME)]
         found += [
             notes.Source(site.mount, lambda lang, site=site: site.say(lang, "name"), site.folder)
             for site in self.sites
@@ -1085,8 +1085,19 @@ class Portal:
         return rows
 
     def _title(self, environ) -> str:
+        """What the front page is, for the ways back to it: 「サイト一覧」 (sites.toml ``title``)."""
         lang = i18n.chosen(environ)
         return _setting({**self.settings, **self.page_texts.get(lang, {})}, "title", i18n.text(lang, "サイト一覧"))
+
+    def _name(self, environ) -> str:
+        """What the place is called, for a browser's tab, a pasted link and a phone's home screen."""
+        return self._named(i18n.chosen(environ))
+
+    def _named(self, lang: str) -> str:
+        """「Hangar」 (sites.toml ``headline``), or the title without one. The title "サイト一覧" says little in a tab
+        among others, and reads as a way back among the sites' names."""
+        settings = {**self.settings, **self.page_texts.get(lang, {})}
+        return _setting(settings, "headline", "") or _setting(settings, "title", i18n.text(lang, "サイト一覧"))
 
     def _log(self, shown: list[Site], lang: str, visitor: bool, home: str) -> str:
         """What changed lately (every site's changes.json), newest first: the day, the site and one plain line,
@@ -1182,7 +1193,7 @@ class Portal:
             f'<li><a href="{e(home)}app">{say("PC アプリ")}</a></li>'
             f'<li><a href="{e(home)}survey">{say("診断のまとめ")}</a></li>'
             f'<li><a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></li>'
-            f'<li><a href="{e(home)}changes.atom">{say("フィード（Atom）")}</a></li>'
+            f'<li><a href="{e(home)}changes.atom?{i18n.COOKIE}={lang}">{say("フィード（Atom）")}</a></li>'
             f'<li><a href="{e(home)}status">{say("稼働状況")}</a></li></ul>{code}</nav>'
         )
 

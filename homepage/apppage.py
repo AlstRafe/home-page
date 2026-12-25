@@ -164,6 +164,4 @@ def page(environ, title: str, latest: dict | None = None) -> str:
         f'<a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></p></div></section>'
     )
     head = f'<meta name="description" content="{e(lead)}">'
-    return shell(
-        lang, home, f"{e(heading)} · {e(title)}", main, brand=title, body="notes app-page", head=head, here="app"
-    )
+    return shell(lang, home, f"{say('PC アプリ')} · {e(title)}", main, body="notes app-page", head=head, here="app")

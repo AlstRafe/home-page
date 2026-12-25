@@ -120,6 +120,44 @@ class LayerTests(unittest.TestCase):
                 answer = call(common.Layer(site()), "/val/x", raw=True, HTTP_SEC_FETCH_DEST="empty", HTTP_ACCEPT=accept)
                 self.assertEqual(common.MARK in answer[2], parts)
 
+    def test_the_fetcher_of_a_pasted_link_gets_the_page_as_a_browser_does(self):
+        # X, Discord, LINE and KakaoTalk ask for anything (*/*) and do not say that it is for a page
+        for agent, parts in (
+            ("Twitterbot/1.0", True),
+            ("Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)", True),
+            ("facebookexternalhit/1.1;line-poker/1.0", True),
+            ("facebookexternalhit/1.1; kakaotalk-scrap/1.0; +https://devtalk.kakao.com/t/scrap/33984", True),
+            ("curl/8.5.0", False),
+            ("Mozilla/5.0 (compatible; GPTBot/1.2)", False),
+        ):
+            with self.subTest(agent):
+                answer = call(common.Layer(site()), "/val/x", raw=True, HTTP_ACCEPT="*/*", HTTP_USER_AGENT=agent)
+                self.assertEqual(common.MARK in answer[2], parts)
+
+    def test_what_a_pasted_link_shows_is_complete(self):
+        bare = (
+            "<!doctype html><html><head><title>リリースノート · A &amp; B</title>"
+            '<meta name="description" content="変わったこと &amp; 日付"></head><body>中身</body></html>'
+        )
+        text = page(common.Layer(site(bare)), "/changes?site=/val&kind=fix")[2].decode()
+        for tag in (
+            '<meta property="og:type" content="website">',
+            '<meta property="og:title" content="リリースノート · A &amp; B">',
+            '<meta property="og:description" content="変わったこと &amp; 日付">',
+            f'<meta property="og:url" content="http://{PUBLIC}/changes?site=/val&amp;kind=fix">',
+            '<meta property="og:site_name" content="A &amp; B">',
+        ):
+            self.assertEqual(text[: text.index("</head>")].count(tag), 1, tag)
+        # what the page says itself stays, once
+        said = PAGE.replace("</head>", '<meta property="og:title" content="自分の題名"></head>')
+        text = page(common.Layer(site(said)))[2].decode()
+        self.assertEqual(text.count('property="og:title"'), 1)
+        self.assertIn('content="自分の題名"', text)
+        # the same page at another address is not the one kept for the first
+        layer = common.Layer(site(bare))
+        for query in ("?site=/val", "?site=/news", ""):
+            self.assertIn(f'content="http://{PUBLIC}/changes{query}"', page(layer, f"/changes{query}")[2].decode())
+
     def test_the_etag_is_that_of_the_page_with_the_parts(self):
         asked = {}
 
@@ -240,6 +278,17 @@ class CardTests(unittest.TestCase):
         _, _, body = page(common.Layer(site()), path="/val/")
         self.assertIn(b'content="/val/static/og.png"', body)
 
+    def test_an_article_keeps_its_own_photo(self):
+        photo = '<meta property="og:image" content="https://x.example/news/media/a/1.webp">'
+        article = PAGE.replace('<meta property="og:image" content="/val/static/og.png">', photo)
+        self.assertIn(photo, page(common.Layer(site(article)), path="/news/a/1")[2].decode())
+        for general in ("/val/static/og.png?v=04920f7afb", "https://x.example/news/static/icon-512.png"):
+            with self.subTest(general):
+                same = PAGE.replace("/val/static/og.png", general)
+                text = page(common.Layer(site(same)), path="/news/map")[2].decode()
+                self.assertNotIn(general, text)
+                self.assertEqual(text.count('property="og:image"'), 1)
+
     def test_title_and_site_name(self):
         self.assertEqual(ogcard.split_title("エージェント · VAL Tracker"), ("エージェント", "VAL Tracker"))
         self.assertEqual(
@@ -247,6 +296,11 @@ class CardTests(unittest.TestCase):
             ("CoreLab", "インフラ運用トレーニングゲーム"),
         )
         self.assertEqual(ogcard.split_title("NewsBridge"), ("NewsBridge", ""))
+        # the last separator is the site's, whatever stands in the title itself
+        self.assertEqual(ogcard.split_title("Sage - what's new · VAL Tracker"), ("Sage - what's new", "VAL Tracker"))
+        self.assertEqual(ogcard.split_title("停戦協議｜読み比べ | NewsBridge"), ("停戦協議", "NewsBridge · 読み比べ"))
+        long = "A headline - and what follows the dash is no name of a site"
+        self.assertEqual(ogcard.split_title(long), (long, ""))
 
     def test_long_titles_wrap_between_phrases(self):
         from PIL import ImageFont

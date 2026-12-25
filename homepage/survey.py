@@ -100,6 +100,4 @@ def page(portal, environ, visitor: bool, title: str) -> str:
         )
     )
     page_title = f"{e(i18n.text(lang, '診断のまとめ'))} · {e(title)}"
-    return shell(
-        lang, home, page_title, main, brand=title, body="notes survey", head=head, here="survey", colours=COLOURS
-    )
+    return shell(lang, home, page_title, main, body="notes survey", head=head, here="survey", colours=COLOURS)

@@ -33,8 +33,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      # Pillow and cryptography: the shared parts' link-preview cards and notifications (homepage/ogcard.py, push.py)
+      # Pillow and cryptography: the shared parts' link-preview cards and notifications (homepage/ogcard.py, push.py).
+      # The font is the one the VM draws the cards with: without it their tests are skipped
       - run: python -m pip install "waitress>=3.0,<4" "Pillow>=13,<14" "cryptography>=51,<52"
+      - name: The VM's font and Caddy
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q fonts-noto-cjk caddy
       - run: python -m unittest discover -s tests
       - name: The VM's scripts
         if: runner.os == 'Linux'
@@ -44,8 +50,6 @@ jobs:
       - name: The VM's Caddyfile (Ubuntu's own Caddy, as on the VM)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q caddy
           sed -e 's/@NAME@/example.duckdns.org/g' -e 's/@BIND@/127.0.0.1/g' deploy/Caddyfile > "$RUNNER_TEMP/Caddyfile"
           caddy validate --adapter caddyfile --config "$RUNNER_TEMP/Caddyfile"
 
