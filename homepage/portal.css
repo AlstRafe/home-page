@@ -445,7 +445,7 @@ h1 {
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 1rem; /* 16px and up: an iPhone zooms the page into any smaller field */
 }
 .find :is(input, select):focus-visible {
   outline: 0;

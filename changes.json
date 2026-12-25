@@ -3,6 +3,15 @@
     {
       "day": "2026-12-25",
       "kind": "fix",
+      "pr": [90],
+      "ja": "iPhone で検索欄を押すと、画面が拡大されたままになっていたのを直しました。",
+      "ko": "iPhone에서 검색란을 누르면 화면이 확대된 채로 남던 문제를 고쳤습니다.",
+      "en-GB": "Tapping a search box on an iPhone no longer leaves the page zoomed in.",
+      "zh-TW": "修正在 iPhone 點選搜尋欄後，頁面會一直維持放大狀態的問題。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
       "pr": [89],
       "ja": "PC アプリ「Hangar」の中の NewsBridge で、各社の数字や言葉の比べ、端末の引き継ぎ、一面に載せる分野、表示しない語・媒体が動かなかったのを直しました。",
       "ko": "PC 앱 ‘Hangar’ 안의 NewsBridge에서 매체별 숫자·표현 비교, 기기 간 이어보기, 1면에 실을 분야, 표시하지 않을 단어·매체가 동작하지 않던 문제를 고쳤습니다.",
