@@ -41,6 +41,7 @@ moved_to = "haruxera.duckdns.org" # 公開の名前のうちこれ以外（Funne
 # [[site]]
 # mount = "/memo"                  # アドレス（/ と英小文字・数字・ハイフン）
 # folder = "../Memo"               # このファイルからの相対パスか絶対パス
+# repo = "memo"                    # GitHub のリポジトリ名。上のフォルダが無いとき、隣にこの名前で clone してあればそれを使う
 # name = "Memo"                    # 表示名
 # subtitle = "ひとことで何のサイトか"
 # description = "初めての人に向けた 1〜2 文の説明"
@@ -76,6 +77,7 @@ moved_to = "haruxera.duckdns.org" # 公開の名前のうちこれ以外（Funne
 [[site]]
 mount = "/news"
 python = "../News Site/work/app"
+repo = "news-site"
 entry = "newsreader.hosting:site" # 名前と副題は News Site 側が返す
 description = "7 つの媒体の記事を 1 時間ごとに集めます。同じ出来事を各社がどう書いたか、並べて読めます。"
 bay = "paper"
@@ -108,6 +110,7 @@ links = ["今日摘要", "比較閱讀列表", "媒體比較"]
 [[site]]
 mount = "/infra"
 folder = "../Infra Game"
+repo = "infra-game"
 name = "CoreLab"
 subtitle = "インフラ運用トレーニングゲーム"
 description = "止まったサーバーやクラスタを、ブラウザの中のターミナルで直すゲームです。36 ミッション。"
@@ -145,6 +148,7 @@ links = ["學習", "指令辭典", "自由實驗室"]
 [[site]]
 mount = "/val"
 python = "../VALORANT-Project"
+repo = "valorant-project"
 entry = "valtracker.hosting:site" # 名前と副題は VAL Tracker 側が返す
 description = "Riot ID で、ランク、試合、エージェント別とマップ別の成績を調べます。"
 bay = "arena"
@@ -179,6 +183,7 @@ links = ["排行榜", "特務", "更新說明", "電競", "工具"]
 [[site]]
 mount = "/y2"
 python = "../y2-converter"
+repo = "y2-converter"
 entry = "y2conv.hosting:site" # 名前と副題は Y2 Converter 側が返す
 description = "手元の動画や音声を、ブラウザの中だけで MP3・WAV・MP4 に変換します。YouTube のリンクは PC アプリで変換します。"
 bay = "label"

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -127,6 +128,29 @@ entry = "nothing:site"
         ):
             self.assertEqual(server.main(["--config", str(self.config)]), 0)
         return said
+
+    def test_a_look_at_what_visitors_see_on_ones_own_pc(self):
+        module = self.tmp / "Shop" / "shopsite" / "__init__.py"
+        module.write_text(FACTORY.replace("environ['PATH_INFO']", "environ.get('homepage.visitor')"), encoding="utf-8")
+
+        def views(*options) -> list:
+            seen = []
+
+            def serve(app, *_, **__):
+                seen.extend(call(app, path)[2] for path in ("/", "/shop/"))
+                return 0
+
+            with mock.patch.object(server, "serve", serve), mock.patch.object(server.push, "watch"):
+                self.assertEqual(server.main(["--config", str(self.config), "--local", *options]), 0)
+            return seen
+
+        front, shop = views()
+        self.assertIn("no database", front)  # why /broken did not load is told to the owner
+        self.assertEqual(shop, "/shop None")
+        front, shop = views("--visitor")
+        self.assertIn("Buy things.", front)
+        self.assertNotIn("no database", front)
+        self.assertEqual(shop, "/shop True")
 
     def test_a_deploy_that_lands_while_a_site_is_loading_restarts_the_server(self):
         # 2026-12-24: VAL Tracker ran with its new pages and its old translations until the next deploy
@@ -531,11 +555,99 @@ class OwnerTests(unittest.TestCase):
         self.assertEqual(call(portal, "/owner", host="haruxera")[0], 302)
 
 
+def launcher_module():
+    spec = importlib.util.spec_from_file_location("homepage_launcher", ROOT / "launcher.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class SiteFolderTests(unittest.TestCase):
+    """Where the sites are: the folders sites.toml names (the VM, the owner's PC), or clones side by side."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.base = self.tmp / "home-page"
+        self.base.mkdir()
+        (self.base / "sites.toml").write_text(
+            """[[site]]
+mount = "/shop"
+python = "../The Shop/app"
+repo = "the-shop"
+entry = "shopclone:site"
+
+[[site]]
+mount = "/game"
+folder = "../The Game"
+repo = "the-game"
+name = "Game"
+""",
+            encoding="utf-8",
+        )
+
+    def make(self, name: str) -> Path:
+        folder = self.tmp / name
+        folder.mkdir(parents=True)
+        return folder
+
+    def test_the_named_folder_comes_first_and_a_clone_stands_in_for_it(self):
+        launcher = launcher_module()
+        launcher.CONFIG = self.base / "sites.toml"
+        entry = {"python": "../The Shop/app", "repo": "the-shop"}
+
+        def found(entry=entry) -> Path:
+            folder = homepage.site_folder(self.base, entry)
+            self.assertEqual(launcher.site_folder(entry), folder)  # one rule, written in both files
+            return folder
+
+        self.assertEqual(found(), self.tmp / "The Shop" / "app")  # neither is there: the note names this one
+        clone = self.make("the-shop")
+        self.assertEqual(found(), clone)
+        self.assertEqual(found({"python": "../The Shop/app"}), self.tmp / "The Shop" / "app")
+        for wrong in ("../the-shop", "home-page/../the-shop", ".", "", 5, ["the-shop"]):
+            with self.subTest(wrong):
+                self.assertEqual(found({"python": "../Gone", "repo": wrong}), self.tmp / "Gone")
+        self.assertEqual(found(), clone)
+        named = self.make("The Shop/app")
+        self.assertEqual(found(), named)
+
+    def test_clones_side_by_side_are_served_without_a_change(self):
+        package = self.make("the-shop") / "shopclone"
+        package.mkdir()
+        (package / "__init__.py").write_text(FACTORY, encoding="utf-8")
+        (self.make("the-game") / "index.html").write_text("<title>Game</title>", encoding="utf-8")
+        self.addCleanup(sys.modules.pop, "shopclone", None)
+        self.addCleanup(lambda: sys.path.remove(str(self.tmp / "the-shop")))
+        entries = server.read_settings(self.base / "sites.toml").python_sites
+        self.assertIn("the-shop を隣に clone", server.load_python_sites(entries, self.tmp / "far" / "away", {})[1][0])
+        apps, notes = server.load_python_sites(entries, self.base, {"name": "test"})
+        self.assertEqual((notes, [app.folder for app in apps]), ([], [self.tmp / "the-shop"]))
+        self.assertEqual(server.site_heads(entries, self.base), {"/shop": ""})  # looked for in the clone
+        portal = homepage.build(apps, config=self.base / "sites.toml")
+        for address, answer in (("/shop/a", "/shop /a"), ("/game/", "<title>Game</title>")):
+            with self.subTest(address):
+                status, _, body = call(portal, address)
+                self.assertEqual(status, 200)
+                self.assertIn(answer, body)
+
+    def test_every_site_of_this_list_says_its_repository_and_the_vm_puts_it_where_it_is_named(self):
+        """deploy/update.sh keeps the folders of the VM; the clones a developer makes have the names on GitHub."""
+        said = {
+            entry["repo"]: str(entry.get("python") or entry.get("folder")).removeprefix("../")
+            for entry in tomllib.loads((ROOT / "sites.toml").read_text("utf-8"))["site"]
+        }
+        for script in ("setup.sh", "update.sh"):
+            text = (ROOT / "deploy" / script).read_text("utf-8")
+            start = text.index('home-page "Home Page"')
+            table = re.findall(r"([a-z0-9-]+) \"([^\"]+)\"", text[start : text.index("\n}", start)])
+            with self.subTest(script):
+                self.assertEqual({repo: folder for repo, folder in table if repo != "home-page"}, said)
+
+
 class LauncherTests(unittest.TestCase):
     def setUp(self):
-        spec = importlib.util.spec_from_file_location("homepage_launcher", ROOT / "launcher.py")
-        self.launcher = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.launcher)
+        self.launcher = launcher_module()
 
     def test_the_logon_task_starts_the_launcher_in_the_background(self):
         xml = self.launcher.logon_task_xml(Path(r"C:\Python\pythonw.exe"), '"launcher.py" --background', "PC\\me")

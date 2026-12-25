@@ -1,4 +1,4 @@
-# 共通ルール（Home Page・News Site・Infra Game）
+# 5 つのリポジトリの共通ルール
 
 5 つのリポジトリ（[home-page](https://github.com/AlstRafe/home-page)・[news-site](https://github.com/AlstRafe/news-site)・[infra-game](https://github.com/AlstRafe/infra-game)・[valorant-project](https://github.com/AlstRafe/valorant-project)・[y2-converter](https://github.com/AlstRafe/y2-converter)）で揃えている書式・ツール・CI・Git の決まりと、サイト一覧に並ぶサイトの約束ごと。新しいプロジェクトも、ここをそのまま写して始められるように書いてある。
 
@@ -23,7 +23,7 @@
 | ------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------- |
 | [`.editorconfig`](../.editorconfig)        | 文字コード・改行・インデント・行の長さ（全ファイル）                   | 全リポジトリで同じファイル                  |
 | [`.prettierrc.json`](../.prettierrc.json)  | Prettier の設定                                                        | 全リポジトリで同じファイル                  |
-| [`.gitattributes`](../.gitattributes)      | チェックアウト時の改行（Windows でも LF、`.bat` は CRLF）              | 全リポジトリで同じファイル                  |
+| [`.gitattributes`](../.gitattributes)      | チェックアウト時の改行（Windows でも LF、`.bat` は CRLF）              | 全リポジトリで同じ（home-page は 1 行多い） |
 | [`ruff.toml`](../ruff.toml)                | Python の整形とチェック                                                | Python のリポジトリで同じファイル           |
 | [`.taplo.toml`](../.taplo.toml)            | TOML の整形                                                            | TOML のあるリポジトリで同じファイル         |
 | `eslint.config.mjs`                        | JS のチェック。最初の `rules` ブロックは共通、ファイルごとの部分は各自 | JS のあるリポジトリ（home-page 以外）       |
@@ -58,7 +58,7 @@
 | そのほか（`.bat`・systemd・Caddyfile） | EditorConfig だけ      | —                                     | EditorConfig（`editorconfig.editorconfig`）    |
 
 - Prettier（`.prettierrc.json`）: 120 字、LF、オブジェクトのキーの引用符は揃える（`quoteProps: consistent`）。ほかは既定のまま（ダブルクォート・セミコロンあり・末尾カンマあり）
-- Ruff（`ruff.toml`）: 120 字、Python 3.11 以上として書く（`target-version = "py311"`）。チェックは `E4 E7 E9 F I UP B`（構文と明らかな誤り・import の順・新しい書き方・バグになりやすい書き方）。外しているのは `B905`・`E402`・`E731`・`E741`・`UP031` で、理由はファイルのコメント
+- Ruff（`ruff.toml`）: 120 字、Python 3.15 以上として書く（`target-version = "py315"`。3.13 以前では `except A, B:` で止まる）。チェックは `E4 E7 E9 F I UP B`（構文と明らかな誤り・import の順・新しい書き方・バグになりやすい書き方）。外しているのは `B905`・`E402`・`E731`・`E741`・`UP031` で、理由はファイルのコメント
 - Taplo（`.taplo.toml`）: 120 字、コメントの位置は揃えない（揃えると長い行に引きずられて右へ飛ぶ）、配列は書いたままの形（短いものは 1 行、コメント付きは 1 行 1 項目）
 - ESLint: `@eslint/js` の recommended に、共通の `rules` ブロック（使わない引数・catch の変数は可、`no-useless-assignment`・`no-useless-escape`・`preserve-caught-error` は警告、全角空白は文字列の中なら可、`el.textContent = el.textContent` は可）。ブラウザのスクリプトは `sourceType: "script"` で、サイトの名前空間（CoreLab は `IG`、NewsBridge は `NR`）を globals に足す
 
@@ -75,10 +75,10 @@
 | ツール                        | 版                                                                                                                                               | 決めている場所                                               |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
 | Ruff                          | 0.17.7                                                                                                                                           | `ci.yml`（`uvx ruff@0.17.7`）、README のコマンド             |
-| Prettier                      | 3.10.3                                                                                                                                           | `package.json`（4 リポジトリ）                               |
+| Prettier                      | 3.10.3                                                                                                                                           | `package.json`（全リポジトリ）                               |
 | Taplo                         | 0.9.3                                                                                                                                            | `ci.yml`（`uvx taplo@0.9.3`）、README のコマンド             |
 | ESLint・`@eslint/js`・globals | 10.17.0・10.0.1・17.15.0                                                                                                                         | `package.json`（home-page 以外）                             |
-| Playwright                    | 1.66.0                                                                                                                                           | `package.json`（infra-game・valorant-project・y2-converter） |
+| Playwright                    | 1.66.0                                                                                                                                           | `package.json`（全リポジトリ）                               |
 | Python                        | 3.15（3.15.3）                                                                                                                                   | `ci.yml`、VM は `deploy/setup.sh` の `PYTHON`（uv で入れる） |
 | Node                          | 26（LTS）                                                                                                                                        | `ci.yml`                                                     |
 | Actions                       | checkout・setup-python・setup-node・setup-go・upload-artifact v7、setup-uv v10.4.2、setup-java v6.3.0・setup-gradle v6.5.0・setup-android v4.0.4 | `*.yml`                                                      |
@@ -91,7 +91,7 @@
 - `package.json` の版は `^` なしで固定する。`npm install` しておくと VS Code の Prettier・ESLint 拡張もリポジトリの版を使うので、保存時の整形と CI が一致する
 - Ruff・Taplo の VS Code 拡張は拡張に入っている版を使う。版の違いで差が出たら CI が正しい
 - Ruff と Taplo はネイティブ版を `uvx`（PyPI）で動かす。npm の `@taplo/cli` は Windows でファイルを 1 つも見つけられず、チェックが素通りになるので使わない
-- 版はいつも市場に出ている最新版（2026-12-14 の持ち主の決定）。上げるときは 4 リポジトリ同時に。`npm run format`・`uvx ruff@<新しい版> format .`・`uvx taplo@<新しい版> fmt` で差分を見て、整形だけのコミットは `.git-blame-ignore-revs` へ
+- 版はいつも市場に出ている最新版（2026-12-14 の持ち主の決定）。上げるときは 5 リポジトリ同時に。`npm run format`・`uvx ruff@<新しい版> format .`・`uvx taplo@<新しい版> fmt` で差分を見て、整形だけのコミットは `.git-blame-ignore-revs` へ
 - Go・Rust の成果物（VM が毎分動かす `deploy/bin/watchdog-<arch>`、ブラウザが読む infra-game `wasm/corelab-jq.wasm`）はコミットする。VM（1/8 OCPU）ではビルドしない。CI が同じ版で作り直して 1 バイトも違わないことを確かめるので、ソースを変えたら各フォルダの `build.sh` で作り直して一緒にコミットする
 - 新しいツールを足すときは、対になる VS Code 拡張も持ち主の VS Code に入れる（入れられないツールは使わない）
 
@@ -110,7 +110,15 @@ uvx taplo@0.9.3 fmt         # TOML の整形（--check で確認だけ）
 
 uv のない PC（持ち主の PC もそう）では、Ruff と Taplo は VS Code の拡張が保存時に整形し、確認は CI に任せる。
 
-テストはリポジトリごと: home-page `python -m unittest discover -s tests`、news-site `python -m pytest tests -q`、infra-game `npm test`。
+テストと画面の点検はリポジトリごと。画面の点検は、先に作り物のデータのサーバーを別の窓で動かす（初回だけ `npx playwright install chromium`）:
+
+| リポジトリ       | テスト                                      | 作り物のデータのサーバー                      | 画面の点検                                                        |
+| ---------------- | ------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------- |
+| home-page        | `python -m unittest discover -s tests`      | `python -m homepage.server --local --visitor` | `node tests/ui/browsers.js chromium --base=http://127.0.0.1:5000` |
+| news-site        | `python -m pytest tests -q`                 | `python tests/ui/serve.py`                    | `node tests/ui/check.js http://127.0.0.1:5077`                    |
+| infra-game       | `npm test`                                  | 要らない                                      | `npm run test:ui`                                                 |
+| valorant-project | `python -m unittest discover -s tests`      | `python tests/ui/serve.py`                    | `node tests/ui/audit.js http://127.0.0.1:5077`                    |
+| y2-converter     | `python -m unittest discover -s tests -t .` | `python tests/ui/serve.py`                    | `node tests/ui/check.js http://127.0.0.1:5077`                    |
 
 ## CI（GitHub Actions）
 
@@ -118,8 +126,9 @@ master は 1 分以内に VM から公開される。CI の赤が、公開前（
 
 - `.github/workflows/ci.yml`: すべてのブランチへの push と手動で動く（`pull_request` では動かさない。PR には枝の最後のコミットの結果が出るので二重になる）
 - `permissions: contents: read`、同じ枝の古い実行は止める（`concurrency: ci-${{ github.ref }}`）、各ジョブに `timeout-minutes`
-- Python のテストは `ubuntu-24.04`（VM と同じ）と `windows-latest`（持ち主の PC）の両方、`fail-fast: false`、`PYTHONUTF8: "1"`（Windows の runner は cp1252 で日本語を出せない）
-- 書式のジョブは Ruff・Taplo（`uvx`、キャッシュなし）→ `npm ci` → `npm run lint`。JS だけのリポジトリは 1 ジョブで `npm ci`・`npm test`・`npm run lint`
+- Python のテストは `ubuntu-26.04` と `windows-2025`（持ち主の PC）の両方、`fail-fast: false`、`PYTHONUTF8: "1"`（Windows の runner は cp1252 で日本語を出せない）
+- 書式のジョブは Ruff・Taplo（`uvx`、キャッシュなし）→ `npm ci` → `npm run lint`。JS だけの infra-game は 1 ジョブで `npm ci`・`npm test`・`npm run lint`
+- 画面のジョブは、作り物のデータで動かした全ページを 4 言語 × スマホから PC の幅で開き、はみ出し・切れ・重なり・スクリプトの失敗を探す（上の表の「画面の点検」）。本番を Safari と Firefox で開く点検は home-page の `browsers.yml`
 - 警告も 0 件にしてから merge する。緑にするためにテストを飛ばしたり消したりしない
 - home-page の [`live.yml`](../.github/workflows/live.yml) は公開中のサイトを外から確かめる（6 時間ごと、master への push のあと、手動）。push のあとは `/version.json` にその push のコミットが出るまで待ってから（`--expect`）、ページ・プレビュー画像・manifest・`/news/api/version`・カードの検索・robots.txt・セキュリティヘッダを見る（[`deploy/livecheck.py`](../deploy/livecheck.py)）。新しいサイトを足したらここにも足す。ほかのリポジトリで公開後を確かめるときも、決まった秒数待つ代わりに `/version.json` の `"/val"` などが自分のコミットになるのを待つ
 

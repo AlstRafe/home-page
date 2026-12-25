@@ -60,6 +60,7 @@ __all__ = [
     "StaticFiles",
     "build",
     "owner_page",
+    "site_folder",
 ]
 
 HOME = PACKAGE.parent
@@ -501,7 +502,7 @@ class Portal:
             raise ValueError(f"{mount} はサーバーが用意するサイトが使っています。")
         if not text["name"]:
             raise ValueError("name（表示名）がありません。")
-        root = (self.config.parent / folder).resolve()
+        root = site_folder(self.config.parent, entry, "folder")
         if not (root / "index.html").is_file():
             raise ValueError(f"{root} に index.html がありません（このPCにないサイトは表示しません）。")
         inside = {}
@@ -1417,6 +1418,23 @@ def _takes_an_argument(function) -> bool:
 #: A folder site's alias (sites.toml ``aliases``): an address in the site, and where it goes (a path, maybe with #).
 ALIAS = re.compile(r"/[a-z0-9][a-z0-9._/-]*")
 ALIAS_TARGET = re.compile(r"/(?!/)[A-Za-z0-9._~/?#=&-]*")
+
+
+#: The name of a site's repository on GitHub (sites.toml ``repo``): what ``git clone`` calls the folder.
+REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def site_folder(base: Path, entry: dict, key: str = "python") -> Path:
+    """Where a ``[[site]]`` is: the folder it names, seen from ``base`` (where sites.toml is), or, when that one is
+    not there, a clone under the repository's own name (``repo``) next to this repository: what a developer has
+    who has just cloned them all side by side. launcher.py finds them by the same rule."""
+    named = (base / str(entry.get(key, ""))).resolve()
+    repo = entry.get("repo")
+    if isinstance(repo, str) and REPO.fullmatch(repo) and not named.is_dir():
+        clone = (base.parent / repo).resolve()
+        if clone.is_dir():
+            return clone
+    return named
 
 
 def _text(entry: dict, key: str) -> str:

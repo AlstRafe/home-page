@@ -1,77 +1,93 @@
-# Home Page — サイト一覧とサーバー
+# Home Page — サイト一覧（Hangar）とサーバー
 
-サイト（News Site の NewsBridge、Infra Game の CoreLab など）の入口ページと、それらをまとめて配信するサーバー。
-`/` がサイト一覧、各サイトは `/news`・`/infra` のように自分のパスの下で動く。ポート 5000 で Tailscale・LAN・自分自身（Funnel の公開はここ経由）から受け付ける。
+[Hangar](https://haruxera.duckdns.org/) は、個人で作っている 5 つのサイトの入口のページと、それらをまとめて配信するサーバー。`/` がサイト一覧で、各サイトは自分のパスの下で動く。
 
-**配信はクラウドの VM（Oracle Cloud Always Free）で、GitHub に push すると 1 分以内に反映される。** 準備と移し方は [deploy/README.md](deploy/README.md)。以下の「起動と切り替え」は PC で動かすときの話。
+| パス     | サイト       | リポジトリ                                                       | 中身                                |
+| -------- | ------------ | ---------------------------------------------------------------- | ----------------------------------- |
+| `/news`  | NewsBridge   | [news-site](https://github.com/AlstRafe/news-site)               | ニュースの読み比べ。Python（Flask） |
+| `/infra` | CoreLab      | [infra-game](https://github.com/AlstRafe/infra-game)             | インフラ運用のゲーム。静的ファイル  |
+| `/val`   | VAL Tracker  | [valorant-project](https://github.com/AlstRafe/valorant-project) | VALORANT の戦績。Python（Flask）    |
+| `/y2`    | Y2 Converter | [y2-converter](https://github.com/AlstRafe/y2-converter)         | 動画と音声の変換。Python（Flask）   |
 
-## 構成
+公開しているのはクラウドの VM（Oracle Cloud Always Free）で、どのリポジトリも master に入ると 1〜2 分で本番に出る。VM の準備と手入れは [deploy/README.md](deploy/README.md)、書式・CI・サイトの約束ごとは [docs/CONVENTIONS.md](docs/CONVENTIONS.md)。
 
-```
-sites.toml            サーバー設定（[server]）と、一覧に並べるサイト（ここを書き換えればサイトが増える）
-launcher.py           起動役: 仮想環境の準備、ログオン時の自動起動、サーバーの見張りと再起動
-start.bat             launcher.py をダブルクリックで動かす
-homepage/server.py    サーバー本体（waitress）: 待ち受け、ホスト名の確認、テスト公開の https/noindex、自動再起動
-homepage/handover.py  VM での版の交代: 次の版を横で起動し、準備ができてから替わる（サイトを閉じない）
-homepage/__init__.py  ポータル（WSGI）: 振り分け、sites.toml、一覧ページ、区画の検索（/search?site=…）、/version.json、/portal.webmanifest
-homepage/find.py      全サイトの検索（/search?q=…、Ctrl+K の中身 /_common/find.json、404 の欄）
-homepage/static.py    フォルダのサイトの配信（ETag・gzip・?v= の版・戻るリンク・og:image の補完）
-homepage/pages.py     ポータル自身の小さなページ（404・持ち主のログイン）と、ダーク/ライト（THEME_SCRIPT。localStorage "theme" は全サイト共通）
-homepage/web.py       答え方の共通部品（セキュリティヘッダ、転送、アドレス、パッケージのファイル）
-homepage/health.py    稼働状況（/status・/status.json）: VM の見張りが毎分数える state/uptime.json を読む
-homepage/status.py    動いている版（各リポジトリの .git を直接読む）と、VM の負荷・メモリ・ディスク
-homepage/owner.py     持ち主のログイン（/owner）: パスワード、署名つきクッキー、試行回数の制限
-homepage/i18n.py      言語（日本語・한국어・English・中文）: 訪問者の選択、ブラウザの言語、言語メニュー、ページの文言
-homepage/page.html    一覧ページのひな形 / portal.css 全ページの見た目 / floor.css・floor.js 一覧ページだけの見た目と「今日の課題」 / fonts/ 名前の書体 / favicon.svg
-homepage/og.png       リンクを貼ったときのプレビュー画像（1200×630）/ apple-touch-icon.png ホーム画面のアイコン（180×180）
-homepage/icon-*.png   ホーム画面に追加したときのアプリのアイコン（192・512・maskable。favicon.svg から作った）
-homepage/__main__.py  python -m homepage --demo: 一覧の見た目だけを試す小さなサーバー
-tests/                python -m unittest discover -s tests
-deploy/               クラウドの VM で配信する: 準備（setup.sh）、GitHub からの自動反映（update.sh）、PC からの移行（migrate.py）
-docs/CONVENTIONS.md   3 リポジトリ共通のルール（書式・ツール・CI・Git・サイトの約束）
-instance/             server.log、owner-notes/（VM の setup.sh が一覧の持ち主欄に出すメモ）など（git 管理外）
+## 手元で動かす
+
+Python 3.15 以上。一覧だけなら、何も入れずに動く:
+
+```bash
+python -m homepage --demo    # http://127.0.0.1:5055/ （NewsBridge の代わりに仮のページ。ほかの Python のサイトは出ない）
 ```
 
-Python 3.15 以上。サーバー用の仮想環境は `%LOCALAPPDATA%\HomePage\venvs\<フォルダのハッシュ>`（waitress と、各 Python サイトの requirements.txt）。
+全サイトを動かすには、5 つのリポジトリを同じフォルダーに並べて取ってくる。設定は要らない（隣にあるリポジトリを、GitHub の名前で見つける）:
 
-## 書式とチェック
+```bash
+for name in home-page news-site infra-game valorant-project y2-converter; do git clone https://github.com/AlstRafe/$name; done
+cd home-page
+python -m venv .venv && . .venv/bin/activate     # Windows は .venv\Scripts\activate
+pip install -r ../news-site/requirements.txt -r ../valorant-project/requirements.txt -r ../y2-converter/requirements.txt
 
-News Site・Infra Game と共通のルール（1 行 120 字・ダブルクォート・LF ほか）。まとめは [docs/CONVENTIONS.md](docs/CONVENTIONS.md)。VS Code は推奨拡張（EditorConfig・Ruff・Prettier・Even Better TOML・ShellCheck ほか）を入れると保存時に整形する。
+python -m homepage.server --local                # http://127.0.0.1:5000/ （持ち主の画面。設定や状態も見える）
+python -m homepage.server --local --visitor      # 訪問者に見える画面
+```
+
+- 取ってきていないサイトは、一覧に出ないだけでほかは動く。理由は起動したときの画面と、一覧の下の「持ち主向け」の欄に出る
+- `.py` を変えたら Ctrl+C で止めて起動し直す。ページのひな形・CSS・sites.toml・静的サイトは再読み込みだけで変わる
+- NewsBridge は記事が 0 本から始まる。見本の記事で見るには news-site の `python tests/ui/serve.py`、VAL Tracker の見本の戦績は valorant-project の `python tests/ui/serve.py`、変換の見本は y2-converter の `python tests/ui/serve.py`
+
+## テストと画面の点検
+
+```bash
+python -m unittest discover -s tests         # 何も入れなくても動く（Pillow・cryptography・waitress の要るテストは飛ばす。CI では全部動く）
+npm install                                  # 初回だけ（Prettier と Playwright。サーバー自体は使わない）
+node tests/ui/browsers.js webkit --base=http://127.0.0.1:5000 / /settings    # iPhone の Safari と同じエンジンで開く（firefox・chromium も）
+```
+
+`tests/ui/browsers.js` は、`--base` を付けなければ公開中のサイトを開く。GitHub Actions の「Safari and Firefox」（`browsers.yml`）が毎週と、点検を変えた push で動かす。
+
+GitHub に push すると `ci.yml` がテスト（Ubuntu と Windows）・Ruff・Prettier・Taplo・ShellCheck・負荷試験（16 人が同時に 20 秒）・Go の見張りのビルドを通す。master は 1〜2 分で本番に出るので、赤くなったらすぐ直す。
+
+## 書式
+
+全リポジトリ共通のルール（1 行 120 字・ダブルクォート・LF ほか）で、まとめは [docs/CONVENTIONS.md](docs/CONVENTIONS.md)。VS Code は推奨拡張（EditorConfig・Ruff・Prettier・Even Better TOML・ShellCheck ほか）を入れると保存時に整形する。page.html は整形しない（`.prettierignore`）。
 
 ```bash
 uvx ruff@0.17.7 format .   # Python の整形
 uvx ruff@0.17.7 check .    # Python のチェック
 uvx taplo@0.9.3 fmt        # TOML の整形（確かめるだけなら --check）
-npm install                # 初回だけ（Prettier。サーバー自体は使わない）
-npm run format             # CSS・Markdown・JSON・YAML の整形
+npm run format             # CSS・JS・Markdown・JSON・YAML の整形
 npm run lint               # 整形済みかの確認
 ```
 
-GitHub に push すると Actions（`.github/workflows/ci.yml`）がテスト（Ubuntu と Windows）・Ruff・Prettier・Taplo・ShellCheck を通す。VM は master を 1 分以内に配信するので、赤くなったらすぐ直す。page.html は整形しない（`.prettierignore`）。
+## 構成
 
-## 起動と切り替え
-
-- 初めて（News Site のサーバーから切り替えるとき）: `py -3.15 launcher.py --take-over`
-  ログオン時の自動起動（タスク `HomePage-Server-<ハッシュ>`）を登録し、News Site 自身のサーバー（launcher.py・app.py。収集の collector は止めない）を止めて、このサーバーを裏で起動する
-- 以降はログオンの 30 秒後に自動で起動する。手で起動するなら `start.bat`（すでに動いていれば一覧を開くだけ）
-- ログは `instance\server.log`
-- 自動起動をやめる: `py -3.15 launcher.py --no-logon`
-- 元に戻す: `--no-logon` → このサーバーを止める → News Site の `launcher.py` を起動（News Site の設定画面で「ログオン時に起動」を入れ直す）
-
-サーバーは次のとき自動で再起動する（処理中の要求を返してから。約15秒以内に気づく）:
-
-- `homepage/*.py` が変わった（VM では、まず一覧のサーバー、続いて別のプロセスのサイトを 30 秒おきに 1 つずつ）
-- sites.toml の `[server]` か Python サイトの指定（mount・python・entry）が変わった
-- Python サイトの版が変わった（News Site は配備で `VERSION` が書き換わる）。requirements.txt が変わっていればパッケージも入れ直す
-- 起動後に Tailscale や LAN のアドレスが使えるようになった
-- VM で、新しいパッケージが入った（`deploy/setup.sh` が書く `state/requirements`）
-
-VM ではサイトを閉じずに替わる（`homepage/handover.py`）。動いている版が次の版を横に起動して待ち受けを渡し、よく開くページの準備が終わるまで自分が答え続ける。できたら交代して、処理中の要求を返してから終わる。起動できない版、最初のページが開けない版、4 分たっても準備の終わらない版には替わらない（今の版のまま動き、10 分後か次の push でもう一度試す。理由は journal）。PC では launcher.py が起動し直す（終了コード 75）。
+| ファイル                                                                  | 役割                                                                                                                         |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `sites.toml`                                                              | サーバーの設定（`[server]`）と、一覧に並べるサイト（`[[site]]`）。各項目の意味はファイルの中に                               |
+| `changes.json`                                                            | リリースノート。訪問者に見える変更を PR と一緒に 1 行足す（4 言語）                                                          |
+| `homepage/server.py`                                                      | サーバー本体（waitress）: 待ち受け、Python のサイトの読み込み、公開の名前の扱い、持ち主のログイン、新しいコードでの再起動    |
+| `homepage/__init__.py`                                                    | ポータル（WSGI）: 振り分け、一覧のページ、区画の検索（`/search?site=…`）、`/version.json`、`/portal.webmanifest`             |
+| `homepage/split.py`・`handover.py`・`warm.py`                             | VM で: サイトごとに別のプロセス、サイトを閉じずに次の版へ交代、よく開くページの下ごしらえ                                    |
+| `homepage/web.py`・`packed.py`・`static.py`・`pictures.py`                | 答え方の部品（セキュリティヘッダ、圧縮、転送）、フォルダのサイトの配信（ETag・`?v=` の版・スクリプトのまとめ）、絵の手元置き |
+| `homepage/common.py`・`common/`                                           | 全サイト共通の部品をどのページにも足す: 全サイトの検索（`Ctrl+K`）、文字の大きさ、電波がないときのページ、ダークモード       |
+| `homepage/find.py`                                                        | 全サイトの検索（`/search?q=…`、`Ctrl+K` の中身、404 の欄）                                                                   |
+| `homepage/page.html`・`floor.css`・`floor.js`・`portal.css`               | 一覧ページのひな形と見た目（格納庫の床）、ポータルの全ページの見た目。`fonts/` は名前の書体                                  |
+| `homepage/pages.py`・`owner.py`・`health.py`・`notes.py`・`changes.py`    | ポータル自身のページ: 404・500、持ち主のログイン（`/owner`）、稼働状況（`/status`）、リリースノート（`/changes`）            |
+| `homepage/survey.py`・`survey/`                                           | 診断のまとめ（`/survey`）と、5 リポジトリで同じ `survey.js`・`survey.css` の元                                               |
+| `homepage/corelab.py`                                                     | CoreLab が使う小さな保管場所（`/_corelab/*`）: 端末をまたぐ同期コード、解き方の比較                                          |
+| `homepage/push.py`・`previews.py`・`ogcard.py`                            | 通知（Web Push）、区画に出す「いまの中身」の控え、ページごとの共有カード                                                     |
+| `homepage/i18n.py`・`phrases/`                                            | 言語の決め方と 4 言語の文言、文節ごとの改行（BudouX の学習済みモデル）                                                       |
+| `homepage/ops.py`・`status.py`・`crawlers.py`                             | 保守用の窓口（`/_ops`）、動いている版と VM の負荷、検索ロボットの扱い                                                        |
+| `homepage/desktop.py`・`hangar.py`・`apppage.py`・`appbuild.py`・`shell/` | 全サイトの PC アプリ Hangar と、そのダウンロードページ（`/app`）。ビルドの入口と画面写真は `desktop/`                        |
+| `android/`                                                                | Android アプリ（公開サイトをそのまま開く TWA）                                                                               |
+| `deploy/`                                                                 | VM での配信: 準備（`setup.sh`）、GitHub からの反映（`update.sh`）、点検（`livecheck.py`・`uptime.py`）、毎分の見張り（Go）   |
+| `launcher.py`・`start.bat`                                                | Windows の PC で配信するとき: 仮想環境の準備、ログオン時の自動起動、サーバーの見張り（[下](#windows-の-pc-で配信する)）      |
+| `tests/`                                                                  | `unittest`。ファイルの名前は `homepage/` のモジュールに合わせてある                                                          |
+| `instance/`                                                               | 実行時のデータ（Git には入らない）: ログ、持ち主のメモ、控え                                                                 |
 
 ## サイトの足し方
 
-`sites.toml` に `[[site]]` を1つ書き足して、一覧ページを再読み込みするだけ（静的サイトは再起動不要）。
-書き方の見本と各項目の意味は sites.toml の先頭にある。最小限は次の4行:
+`sites.toml` に `[[site]]` を 1 つ書き足して、一覧ページを再読み込みする（静的サイトは再起動不要）。各項目の意味は sites.toml の先頭にある。最小限は次の 4 行:
 
 ```toml
 [[site]]
@@ -81,25 +97,19 @@ name = "Memo"
 ```
 
 - 静的ファイルは `.html .css .js .json .svg .png .jpg .gif .webp .ico .woff2 .mp3 .mp4 .webm .wasm` だけ配信。ドットファイル・ドットフォルダ・フォルダの外は 404、GET/HEAD のみ
-- 静的ファイルには ETag を付け、変わっていなければ 304（中身なし）で返す。1KB 以上のテキスト（html・css・js・json・svg・wasm）は gzip で送る（CoreLab のスクリプト約 1.2MB が 2 回目以降はほぼ 0、初回も約 1/5）
-- `preview = "portal.json"` で、サイトのフォルダにある JSON の中身を区画の画面の見本に並べる（`{"title": "見出し", "items": [["文", "/サイト内のパス"], ...]}`、最大 5 件、サイト内のパスだけ）。JSON を書き換えると一覧に即反映。CoreLab は「すぐ遊べるミッション」を Infra Game 側の portal.json で持つ
+- 静的ファイルには ETag を付け、変わっていなければ 304（中身なし）で返す。1 KB 以上のテキスト（html・css・js・json・svg・wasm）は圧縮して送る
+- `repo = "memo"` は GitHub のリポジトリ名。`folder`（`python`）のフォルダが無いとき、隣にこの名前で clone してあればそれを使う（フォルダの名前を変えて置いている VM と、取ってきたままの開発機の両方で動くように）
+- `preview = "portal.json"` で、サイトのフォルダにある JSON の中身を区画の画面の見本に並べる（`{"title": "見出し", "items": [["文", "/サイト内のパス"], ...]}`、最大 5 件、サイト内のパスだけ）。JSON を書き換えると一覧に即反映。CoreLab は「すぐ遊べるミッション」を infra-game の portal.json で持つ
 - 「← サイト一覧」へ戻るリンクは、サイトが自前で持っていなければポータルが各 HTML の左下に自動で付ける（自前で持つなら `home_link = "own"`）
 - HTML の `og:image`・`og:url` は相対で書いてよい（`content="og.png"`）。リンクのプレビューには完全なアドレスが要るので、ポータルが訪問者の使ったアドレスで補う（CoreLab の og.png）
 - `search = "/search?q={q}"` で区画の画面の見本に検索欄が付く（ページ最初の検索欄からも選べる）。入れた言葉を `{q}` に入れて、サイト内のそのアドレスへ送る（ポータルの `/search?site=/val&q=…` が転送するので、CoreLab の `/#/ref?q={q}` のような `#` の中も可）。薄い文字は `search_hint`
 - `find = "find.json"` で、そのフォルダの一覧（題名・道・ひとこと・ほかの言葉、4 言語）を全サイトの検索に出す。`takes = '正規表現'` は、その形の言葉（Riot ID、YouTube のリンク）をそのサイトがそのまま受け取る印（検索の先頭に出る）。その形しか受け取らないサイトは `takes_only = true`。形は homepage/find.py
 - `called = "ニュース, 新聞"` は、全サイトの検索で名前と同じに扱うほかの呼び名（間に「, 」。`[site.ko]` などにも）
 - `links = [["ランキング", "/leaderboard"], ...]` で区画に「よく使うページ」が並ぶ（中身があれば検索欄の下に、なければ区画の行として）。ほかの言語は `[site.ko]` などに `links = ["리더보드", ...]`（文だけを同じ順に）
-- `public = false` でテスト公開（Funnel）の名前からは隠す。このPC・LAN からは見えるので、公開前の確認に使える
-- 書き間違いや読み込めなかったサイトは、このPCから一覧を開いたときだけページ下の「このPCの持ち主向け」欄に理由が出る
-- Python の Web アプリは `python = "フォルダ"` と `entry = "モジュール:関数"` で足す。関数は `site(mount=..., host={...})` で `{"app": WSGIアプリ, "name", "subtitle", "preview", "find", "disallow", "legacy", "version"}` を返す（homepage/server.py の説明、News Site の newsreader/hosting.py が実例）
-
-デザイン（page.html・portal.css・floor.css）の変更は再読み込みで反映される。見た目だけ試すなら:
-
-```bash
-python -m homepage --demo
-```
-
-→ http://127.0.0.1:5055/
+- `public = false` で公開の名前からは隠す。このPC・LAN からは見えるので、公開前の確認に使える
+- 書き間違いや読み込めなかったサイトは、持ち主が一覧を開いたときだけページ下の「持ち主向け」の欄に理由が出る
+- Python の Web アプリは `python = "フォルダ"` と `entry = "モジュール:関数"` で足す。関数は `site(mount=..., host={...})` で `{"app": WSGIアプリ, "name", "subtitle", "preview", "find", "disallow", "legacy", "version"}` を返す（homepage/server.py の説明、news-site の newsreader/hosting.py が実例）
+- 公開するサイトは、ほかに `deploy/setup.sh` と `deploy/update.sh` のリポジトリの表と、`deploy/livecheck.py` にも足す
 
 ## PC アプリ（Hangar）
 
@@ -109,16 +119,15 @@ python -m homepage --demo
 - データは `%LOCALAPPDATA%\Hangar`（`HANGAR_HOME`）。初回に VAL Tracker のアプリのデータを `val` に写す。
 - ビルドは `.github/workflows/desktop.yml`: 4 リポジトリを VM と同じフォルダー名で並べ、PyInstaller、`--check`、印つき zip でのウィンドウ、自己更新を Windows で確かめて、master ではリリース "app"（zip と Hangar-build.txt）に置く。ほかのリポジトリの変更は定期実行で拾う（スタンプがリリースと同じなら何もしない）。
 - サイトは `/app`（ダウンロードページ）と `/app/latest`（リリースにあるビルド、`homepage/appbuild.py`）を答える。
-- ダウンロードページの画面（`homepage/shots/`、4 言語 × ライト/ダーク × 幅 1200/480 の WebP）は `python desktop/shots.py` で撮り直す。アプリの WSGI に VAL Tracker と Y2 Converter の作りもののデータを載せ、Playwright（`desktop/shots.js`）でアプリのウィンドウの大きさで撮る。画面が変わったら撮り直してコミットする（`python desktop/shots.py news` のように一部だけも可）。
-- ソースから: `PYTHONPATH="../VALORANT-Project;../y2-converter" python -m homepage.desktop`（`--check` でページだけ確かめる）。
+- ダウンロードページの画面（`homepage/shots/`、4 言語 × ライト/ダーク × 幅 1200/480 の WebP と AVIF）は `python desktop/shots.py` で撮り直す。アプリの WSGI に VAL Tracker と Y2 Converter の作りもののデータを載せ、Playwright（`desktop/shots.js`）でアプリのウィンドウの大きさで撮る。画面が変わったら撮り直してコミットする（`python desktop/shots.py news` のように一部だけも可）。
+- ソースから（隣に clone した valorant-project と y2-converter で）: `PYTHONPATH="../valorant-project;../y2-converter" python -m homepage.desktop`（`--check` でページだけ確かめる。Windows のほかでは区切りが `:`）。
 
-## 動いている版と VM の状態
+## 公開と、動いている版
 
-- `/version.json` は、いま公開中の各サイトのコミット（`"/"` が Home Page）とサーバーの起動時刻を返す。
-  Home Page の新しい .py は再起動してから、ページ・CSS・sites.toml・フォルダのサイトはすぐに数える
-- Live site（`.github/workflows/live.yml`）は master への push のあと、`deploy/livecheck.py --expect <コミット>` で
-  その版が出るのを待ってから（最大 8 分）ページを確かめる。ほかのリポジトリでも `--site /val` で同じように待てる。
-  ほかのリポジトリのマージは、Live site を手動で実行し site（`/infra` など）と commit（マージのコミット全体）を入れると同じ確認になる
+- VM は毎分 GitHub の master を見に行き、変わっていれば取ってきて、サイトを閉じずに交代する（`homepage/handover.py`）。動いている版が次の版を横に起動して待ち受けを渡し、よく開くページの準備が終わるまで自分が答え続ける。できたら交代して、処理中の要求を返してから終わる。起動できない版、最初のページが開けない版、4 分たっても準備の終わらない版には替わらない（今の版のまま動き、10 分後か次の push でもう一度試す。理由は journal）
+- 再起動が要るのは、`homepage/*.py`、sites.toml の `[server]` と Python のサイトの指定（mount・python・repo・entry）、Python のサイトの版（news-site は配備で `VERSION` が書き換わる）、パッケージ（`deploy/setup.sh` が書く `state/requirements`）が変わったとき。ページのひな形・CSS・静的サイトはそのまま変わる
+- `/version.json` は、いま公開中の各サイトのコミット（`"/"` が Home Page）とサーバーの起動時刻を返す
+- Live site（`.github/workflows/live.yml`）は master への push のあと、`deploy/livecheck.py --expect <コミット>` でその版が出るのを待ってから（最大 8 分）ページを確かめる。ほかのリポジトリでも `--site /val` で同じように待てる。ほかのリポジトリのマージは、Live site を手動で実行し site（`/infra` など）と commit（マージのコミット全体）を入れると同じ確認になる
 - 一覧の下の持ち主向けの欄に、各サイトの版と届いた時刻、再起動待ちかどうか、VM の負荷・メモリ・スワップ・ディスクが出る（訪問者には出ない）
 - 一覧はスマホのホーム画面にアプリとして追加できる（`/portal.webmanifest`。iPhone は apple-touch-icon）
 
@@ -126,22 +135,22 @@ python -m homepage --demo
 
 どのサイトも日本語・韓国語・英語（英国）・繁体字中国語（台湾）で表示できる。
 
-- 訪問者は各サイトの右上の言語メニュー（地球のマーク）で選ぶ。選んだ言語は `lang` クッキー（このホスト全体）に残り、一覧・NewsBridge・CoreLab のどれでも同じ言語になる
+- 訪問者は各サイトの右上の言語メニュー（地球のマーク）で選ぶ。選んだ言語は `lang` クッキー（このホスト全体）に残り、どのサイトでも同じ言語になる
 - まだ選んでいなければブラウザの言語（Accept-Language）で決める。対応していない言語だけなら英語、何も送ってこなければ日本語
 - どのアドレスでも `?lang=ko`（`ja` `ko` `en-GB` `zh-TW`）を付けると、その言語を覚えて同じアドレスへ戻す（ポータルが受けるので、静的サイトも Python サイトも同じ）
 - 一覧ページの文言は sites.toml の `[ko]` `[en-GB]` `[zh-TW]`、各サイトの紹介は `[[site]]` の下の `[site.ko]` など。書いていない項目は日本語のまま
 - `preview` の JSON の文は `{"ja": "…", "ko": "…", "en-GB": "…", "zh-TW": "…"}` でもよい。Python サイトの `preview` は言語を1つ受け取れる（`preview(lang)`）
 - 見つからないページは、ブラウザには訪問者の言語で「ページが見つかりません」とサイトのトップ・サイト一覧へのリンクを返す
 
-## News Site との関係
+## Windows の PC で配信する
 
-- News Site は sites.toml の `python = "../News Site/work/app"`、`entry = "newsreader.hosting:site"` でこのサーバーに読み込まれる（同じプロセスで動く）
-- 読み込まれた News Site は、自分のログオン時の自動起動を外し、`instance\hosted.json` に配信先を書く。News Site の launcher.py は、このサーバーが動いていれば2台目を起動せずにここを開く
-- News Site 単体（他のPC・テスト版）は今までどおり自分で起動し、`/` は `/news/` へ転送される
-- 旧アドレス（`/a/123` など）は `/news/…` へ 302 転送、`/relay/…` はそのまま News Site が答える（恒久的な 308 にしないのは、ブラウザがそれを覚え続け、あとで足したサイトのアドレスまで News Site へ行ってしまうため）
-- `News Site\work\app` には直接コミットしない。News Site 側の変更はパッチにして News Site プロジェクトに取り込んでもらう
+2026-10 までは PC がサーバーだった。いまは VM だが、同じコードで PC からも配信できる（ポート 5000 で、Tailscale・LAN・自分自身から受け付ける）。
 
-## 今後の候補
-
-- サイトを足したら og.png（一覧のプレビュー画像。いまは大きな名前の下に 4 サイトの区画）も作り直す
-- 区画の顔は `bay`（決まりは docs/CONVENTIONS.md の「デザイン」）
+- 初めて（NewsBridge 自身のサーバーから切り替えるとき）: `py -3.15 launcher.py --take-over`
+  ログオン時の自動起動（タスク `HomePage-Server-<ハッシュ>`）を登録し、NewsBridge 自身のサーバー（launcher.py・app.py。収集の collector は止めない）を止めて、このサーバーを裏で起動する
+- 以降はログオンの 30 秒後に自動で起動する。手で起動するなら `start.bat`（すでに動いていれば一覧を開くだけ）
+- 仮想環境は `%LOCALAPPDATA%\HomePage\venvs\<フォルダのハッシュ>`（waitress と、各 Python サイトの requirements.txt）、ログは `instance\server.log`
+- コード・設定・パッケージ・サイトの版が変わると、launcher.py が処理中の要求を返し終えてから起動し直す（終了コード 75）。あとから Tailscale や LAN のアドレスが使えるようになったときも同じ
+- 自動起動をやめる: `py -3.15 launcher.py --no-logon`
+- 読み込まれた NewsBridge は、自分のログオン時の自動起動を外し、`instance\hosted.json` に配信先を書く。NewsBridge の launcher.py は、このサーバーが動いていれば 2 台目を起動せずにここを開く。元に戻すには、`--no-logon` のあとこのサーバーを止めて NewsBridge の `launcher.py` を起動する
+- 昔のアドレス（`/a/123` など）は `/news/…` へ 302 で転送する（恒久的な 308 にしないのは、ブラウザがそれを覚え続け、あとで足したサイトのアドレスまで NewsBridge へ行ってしまうため）

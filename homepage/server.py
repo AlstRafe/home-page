@@ -64,6 +64,7 @@ from homepage import (
     packed,
     pages,
     push,
+    site_folder,
     split,
     status,
     warm,
@@ -171,7 +172,7 @@ def _depends_on(toml: bytes) -> str | None:
     picked = [
         data.get("server"),
         [
-            [entry.get(key) for key in ("mount", "python", "entry")]
+            [entry.get(key) for key in ("mount", "python", "repo", "entry")]
             for entry in sites
             if isinstance(entry, dict) and "python" in entry
         ],
@@ -443,6 +444,16 @@ class Public:
         return _answer(start_response, "303 See Other", [("Location", "/"), owner.cookie()])
 
 
+def as_visitor(app):
+    """``--visitor``: everyone is a visitor, on this PC's own names too (what the public name shows, for a look at it
+    while working on a site)."""
+
+    def seen(environ, start_response):
+        return app({**environ, VISITOR_KEY: True, OWNER_KEY: False}, start_response)
+
+    return seen
+
+
 def owner_heartbeat(path: Path) -> dict:
     """死活通知: the host of the saved URL ("" when none) and what diag.py's last ping got."""
     try:
@@ -470,13 +481,14 @@ def load_python_sites(entries: list, base: Path, host: dict) -> tuple[list[App],
     notes: list[str] = []
     for entry in entries:
         mount = str(entry.get("mount", ""))
-        folder = (base / str(entry.get("python", ""))).resolve()
+        folder = site_folder(base, entry)
         target = str(entry.get("entry", ""))
         try:
             if not MOUNT.fullmatch(mount):
                 raise ValueError("mount は /news のような、/ と英小文字・数字・ハイフンの名前です")
             if not folder.is_dir():
-                raise ValueError(f"フォルダ {folder} がありません")
+                beside = f"。{entry['repo']} を隣に clone しても出ます" if isinstance(entry.get("repo"), str) else ""
+                raise ValueError(f"フォルダ {folder} がありません{beside}")
             if ":" not in target:
                 raise ValueError('entry は "モジュール:関数" の形です')
             if str(folder) not in sys.path:
@@ -517,10 +529,7 @@ def _factory(target: str):
 
 def site_heads(entries: list, base: Path) -> dict[str, str]:
     """The commit checked out for each Python site (its mount -> commit, "" when it is no git clone)."""
-    return {
-        str(entry.get("mount", "")): status.git_head((base / str(entry.get("python", ""))).resolve())[0]
-        for entry in entries
-    }
+    return {str(entry.get("mount", "")): status.git_head(site_folder(base, entry))[0] for entry in entries}
 
 
 def moved(entries: list, base: Path, heads: dict[str, str]) -> list[str]:
@@ -690,6 +699,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=CONFIG, help="sites.toml の場所")
     parser.add_argument("--port", type=int, help="[server] port の代わり")
     parser.add_argument("--local", action="store_true", help="このPC（127.0.0.1）だけで待ち受ける")
+    parser.add_argument("--visitor", action="store_true", help="このPCで開いても、訪問者に見える画面を出す")
     args = parser.parse_args(argv)
     taken = handover.taken()
     config = args.config.resolve()
@@ -733,9 +743,7 @@ def main(argv: list[str] | None = None) -> int:
     for entry in settings.python_sites:
         mount = str(entry.get("mount", ""))
         if mount in separate:
-            remote = split.Remote(
-                mount, separate[mount], (config.parent / str(entry.get("python", ""))).resolve(), secret
-            )
+            remote = split.Remote(mount, separate[mount], site_folder(config.parent, entry), secret)
             apps.append(remote.app_entry(str(entry.get("name") or "")))
     portal = build(
         apps,
@@ -812,6 +820,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # 全サイト共通の部品（homepage/common.py）: どのプロセスでも、どのページにも同じに
     layered = common.Layer(portal)
+    if args.visitor:
+        layered = as_visitor(layered)
     app = Public(layered, names.visitor, settings.moved_to, Owner())
     from_main = split.FromMain(app, layered, apps, secret) if only else None
     app = Guard(from_main or app)
