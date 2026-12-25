@@ -264,7 +264,7 @@ class Guard:
         self.app = app
 
     def __call__(self, environ, start_response):
-        began = time.monotonic()
+        began, before = time.monotonic(), ops.used()
         seen = {"status": ""}
 
         def start(status, headers, exc_info=None):
@@ -282,7 +282,8 @@ class Guard:
             ops.TALLY.error(environ, exc)
             return pages.server_error(environ, start, "500", sys.exc_info())
         finally:
-            ops.TALLY.add(environ, time.monotonic() - began, seen["status"])
+            after = ops.used()
+            ops.TALLY.add(environ, time.monotonic() - began, seen["status"], after[0] - before[0], after[1] - before[1])
 
 
 class Public:

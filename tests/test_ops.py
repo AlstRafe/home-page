@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy"))
 import diag
+import vmbench
 from test_homepage import PUBLIC, H, call
 
 import homepage
@@ -126,6 +127,30 @@ class OpsTests(unittest.TestCase):
         self.assertEqual(errors["by_kind"], {"KeyError /val/p": 1})
         self.assertIn("test_percentiles_statuses_and_errors", errors["last"][0]["where"])
         self.assertEqual(ops.percentiles([0] * (len(ops.BUCKETS) + 1))["p95"], 0.0)
+
+    def test_the_first_request_after_a_pause_is_tallied_apart(self):
+        tally = ops.Tally()
+        browser = {"PATH_INFO": "/news/", "HTTP_USER_AGENT": "Mozilla/5.0 Firefox"}
+        with mock.patch.object(ops.time, "monotonic") as clock:
+            clock.return_value = tally._latest + 10
+            tally.add(browser, 0.1)
+            clock.return_value += ops.IDLE_SECONDS + 5
+            for own in ({"HTTP_USER_AGENT": "sites-watchdog"}, {"PATH_INFO": "/robots.txt"}):
+                tally.add({**browser, **own}, 0.0)
+            tally.add(browser, 0.3, "200 OK", 0.05, 12)
+            tally.add(browser, 0.02, "200 OK", 0.01)
+        report = tally.report()
+        self.assertEqual(report["cold"]["count"], 1, "the checks of the VM itself are no visitors")
+        self.assertEqual(report["cold"]["last"], [["/news/", 125, 0.3, 0.05, 12]])
+        detail = report["detail"]["person /news/"]
+        self.assertEqual((detail["cpu"], detail["disk_pages"]), (0.06, 12))
+
+    def test_a_thread_counts_its_own_cpu(self):
+        before = ops.used()
+        until = ops.time.thread_time() + 0.05
+        while ops.time.thread_time() < until:
+            sum(range(500))
+        self.assertGreater(ops.used()[0] - before[0], 0.03)
 
     def test_the_encrypted_backup_only_with_the_token(self):
         offsite = self.tmp / "offsite.tar.gz.age"
@@ -275,6 +300,41 @@ class DiagTests(unittest.TestCase):
         (folder / "core18" / "current").symlink_to("3267")
         (folder / "bin").mkdir()
         self.assertEqual(diag.snaps(folder), ["core18 3267"])
+
+    def test_each_service_says_where_its_memory_and_waiting_go(self):
+        folder = Path(tempfile.mkdtemp())
+        service = folder / "homepage.service"
+        service.mkdir()
+        for name, text in {
+            "memory.stat": "anon 4096\nfile 8192\nother 1\npgmajfault 7\n",
+            "memory.events": "high 3\noom 0\n",
+            "io.stat": "8:0 rbytes=10 wbytes=20 rios=1 wios=2 dbytes=0\n8:16 rbytes=5 wbytes=0 rios=1 wios=0\n",
+            "cpu.pressure": "some avg10=1.00 avg60=2.00 avg300=3.50 total=9\nfull avg10=0 avg60=0 avg300=0 total=0\n",
+        }.items():
+            (service / name).write_text(text, encoding="ascii")
+        found = diag.cgroups(folder)["homepage.service"]
+        self.assertEqual(found["memory"], {"anon": 4096, "file": 8192, "pgmajfault": 7})
+        self.assertEqual(found["io"], {"rbytes": 15, "wbytes": 20, "rios": 2, "wios": 2})
+        self.assertEqual(found["waiting"], {"cpu": "3.50"})
+        self.assertEqual(diag.cgroups(folder / "none"), {})
+
+    @unittest.skipUnless(Path("/proc/diskstats").exists(), "Linux")
+    def test_disks_and_network_are_read(self):
+        self.assertIn("disks", diag.storage())
+        self.assertIn("Tcp.OutSegs", diag.network()["counted"])
+
+    @unittest.skipUnless(hasattr(vmbench.os, "preadv"), "Linux")
+    def test_the_bench_measures_every_part(self):
+        folder = Path(tempfile.mkdtemp())
+        big = folder / "big"
+        big.write_bytes(bytes(3 << 20))
+        self.assertEqual(vmbench.spread([3.0, 1.0, 2.0]), {"p50": 2.0, "p90": 3.0, "max": 3.0})
+        self.assertEqual(vmbench.spread([]), {})
+        self.assertIn("2", vmbench.bursts(1.0, sizes=(2,), rounds=1, pause=0))
+        self.assertLessEqual(vmbench.steady(0.05)["running_share"], 1)
+        self.assertGreater(vmbench.pair(0.05)["both"], 0)
+        found = vmbench.disk(big, folder, reads=3, blocks=1, writes=2)
+        self.assertIn("p50", found["fsync_ms"])  # O_DIRECT is not taken by every file system: "error" then
 
     def test_databases_names_a_file_that_is_not_sqlite(self):
         folder = Path(tempfile.mkdtemp())

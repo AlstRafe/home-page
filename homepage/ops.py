@@ -10,7 +10,8 @@ Query (any mix): ``memory=1`` (what this process holds), ``profile=N`` (N second
 which threads burn CPU and where: /proc per thread plus sampled stacks), ``site=/val`` (the same,
 answered by that site's own process, homepage/split.py). Every answer carries ``requests``: what this
 process was asked since it started, by address prefix, with the time spent and its percentiles
-(p50/p95/p99), the answers by status class, and ``errors``: the exceptions by kind and address with
+(p50/p95/p99), the CPU and the pages read from the disk, the answers by status class, ``cold`` (the first request
+after two idle minutes: what a visitor of a small site mostly gets), and ``errors``: the exceptions by kind and address with
 the last few tracebacks (each one also goes to the journal as one JSON line, ``"event": "error"``).
 """
 
@@ -32,6 +33,11 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from homepage import crawlers
+
+try:  # what the kernel counts per thread (Linux only)
+    import resource
+except ImportError:  # Windows
+    resource = None
 
 STATE = Path(__file__).resolve().parents[2] / "state"
 #: SHA-256 of the maintenance token (hex), beside owner.json. No file: /_ops is off.
@@ -56,6 +62,19 @@ TALLY_KEYS = 200
 BUCKETS = tuple(0.005 * 2**step for step in range(15))
 #: The last tracebacks kept for /_ops (the journal has them all).
 ERRORS_KEPT = 20
+#: A request that comes after this long without one is a visitor who finds the server cold: tallied apart ("cold").
+IDLE_SECONDS = 120.0
+#: Clients of the VM itself: they neither wake a server for a visitor nor are one.
+OWN_AGENTS = ("sites-watchdog", "sites-diag", "sites-warmup")
+
+
+def used() -> tuple[float, int]:
+    """(CPU seconds, pages read from the disk) of this thread so far: before and after a request they say whether
+    it computed, waited for memory that had been put away, or waited for something else."""
+    if resource is None or not hasattr(resource, "RUSAGE_THREAD"):
+        return time.thread_time(), 0
+    now = resource.getrusage(resource.RUSAGE_THREAD)
+    return now.ru_utime + now.ru_stime, now.ru_majflt
 
 
 def _expected() -> str:
@@ -96,6 +115,9 @@ def _process() -> dict:
                 found[key] = value.strip()
     except OSError:
         pass
+    if resource is not None:
+        now = resource.getrusage(resource.RUSAGE_SELF)
+        found.update(cpu_seconds=round(now.ru_utime + now.ru_stime, 1), disk_pages=now.ru_majflt)
     return found
 
 
@@ -170,13 +192,16 @@ class Tally:
     def __init__(self) -> None:
         self.started = time.time()
         self._lock = threading.Lock()
-        self._rows: dict[str, list] = defaultdict(lambda: [0, 0.0, 0.0, [0] * (len(BUCKETS) + 1), Counter()])
+        self._rows: dict[str, list] = defaultdict(lambda: [0, 0.0, 0.0, [0] * (len(BUCKETS) + 1), Counter(), 0.0, 0])
         self._agents: Counter = Counter()
         self._all = [0] * (len(BUCKETS) + 1)  # people's requests only: what a visitor waits
         self._errors: Counter = Counter()
         self._last: deque = deque(maxlen=ERRORS_KEPT)
+        self._latest = time.monotonic()  # when somebody last asked
+        self._cold = [0] * (len(BUCKETS) + 1)  # the first request after IDLE_SECONDS
+        self._cold_last: deque = deque(maxlen=20)
 
-    def add(self, environ, seconds: float, status: str = "") -> None:
+    def add(self, environ, seconds: float, status: str = "", cpu: float = 0.0, faults: int = 0) -> None:
         path = environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "")
         prefix = "/".join(path.split("/")[:3]) or "/"
         agent = environ.get("HTTP_USER_AGENT", "")
@@ -192,6 +217,14 @@ class Tally:
             row[2] = max(row[2], seconds)
             row[3][bucket] += 1
             row[4][(status[:1] or "?") + "xx"] += 1
+            row[5] += cpu
+            row[6] += faults
+            if not agent.startswith(OWN_AGENTS) and path != "/robots.txt":
+                now = time.monotonic()
+                idle, self._latest = now - seconds - self._latest, now
+                if idle >= IDLE_SECONDS:
+                    self._cold[bucket] += 1
+                    self._cold_last.append([path[:60], round(idle), round(seconds, 3), round(cpu, 3), faults])
             if who == "person":
                 self._all[bucket] += 1
             if who != "person" and (agent[:120] in self._agents or len(self._agents) < TALLY_KEYS):
@@ -227,17 +260,20 @@ class Tally:
             people = list(self._all)
             errors = self._errors.most_common(30)
             last = list(self._last)
+            cold, cold_last = list(self._cold), list(self._cold_last)
         return {
             "since": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.started)),
             # [count, total s, longest s]: kept in this shape (scripts read it); the rest is in "detail"
             "by_seconds": {
-                key: [count, round(total, 2), round(most, 2)] for key, (count, total, most, _, _) in rows[:40]
+                key: [count, round(total, 2), round(most, 2)] for key, (count, total, most, *_) in rows[:40]
             },
             "detail": {
-                key: {**percentiles(buckets), "status": dict(statuses)}
-                for key, (_, _, _, buckets, statuses) in rows[:40]
+                key: {**percentiles(buckets), "status": dict(statuses), "cpu": round(cpu, 3), "disk_pages": faults}
+                for key, (_, _, _, buckets, statuses, cpu, faults) in rows[:40]
             },
             "people": {"count": sum(people), **percentiles(people)},
+            # The first request after IDLE_SECONDS without one: [address, idle s, answer s, its CPU s, pages from the disk]
+            "cold": {"count": sum(cold), **percentiles(cold), "last": cold_last},
             "agents": dict(agents),
             "errors": {"by_kind": dict(errors), "last": last},
         }

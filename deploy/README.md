@@ -94,7 +94,7 @@ VM へは鍵の SSH でも入れる（Tailscale がなくてよい）: PC の公
 - **外形監視**: Uptime（15 分ごと、GitHub の都合でよく遅れる）が止まると issue「サイトが答えていません」。`OPS_TOKEN` の Actions secret があると VM の中の警告（CPU・メモリの予算、ディスク、答えないプロセス、この 1 時間の例外）も issue「VM の警告（予算・エラー）」に
 - **死活通知**: `/owner`（ログイン中）に healthchecks.io などの ping URL を入れると、VM が 5 分ごとに合図を送る（問題があれば `/fail`）。合図が途絶えるとそのサービスからメールが来る。GitHub の cron より確実
 - **予算**: `deploy/diag.py` の `CPU_BUDGET`（プロセスごとの CPU、5 分平均）、`MemoryHigh` の 90 %、空きメモリ 60 MB、ディスク 2 GB、CPU 待ち 40 %。2 回続いたら警告（`/_ops` の `diag.alerts`）。keepalive は数えない（Oracle の回収よけで、わざと使っている）
-- **数字**: `/_ops` の `requests.detail`（アドレスごとの p50/p95/p99 と状態コード）、`requests.people`（人の要求だけの p50/p95/p99）、`requests.errors`（例外の種類別の数と最後の 20 件）。例外は journal にも 1 行の JSON（`"event": "error"`）
+- **数字**: `/_ops` の `requests.detail`（アドレスごとの p50/p95/p99 と状態コード、CPU 秒、ディスクから読み戻したページ数）、`requests.cold`（2 分以上だれも来なかった後の最初の 1 回: 小さいサイトの訪問者がいちばん多く当たる待ち）、`diag.services`（サービスごとのメモリ・ディスク・待ち）、`requests.people`（人の要求だけの p50/p95/p99）、`requests.errors`（例外の種類別の数と最後の 20 件）。例外は journal にも 1 行の JSON（`"event": "error"`）
 - **別リージョンへのバックアップ**: 毎日のバックアップの最新を VM が [`backup-recipients.txt`](backup-recipients.txt) の公開鍵で暗号化（age）し、`.github/workflows/offsite-backup.yml` が毎朝 6:10 に `/_ops/backup` から取って Actions の artifact に 90 日残す。開けるのは持ち主の秘密鍵（`Home Page\instance\backup-key.txt`）だけ。戻すとき: `age -d -i backup-key.txt offsite.tar.gz.age > news-instance.tar.gz`
 - **持ち主の操作履歴**: `/owner` の下に、ログイン・パスワード違い・ログアウト・合言葉の作成（日本時間、接続元の上 3 つ、端末）
 - **負荷試験**: `python deploy/loadtest.py http://127.0.0.1:5000`（CI の Load でも毎回）
@@ -117,6 +117,7 @@ update.sh                1 分ごとに GitHub から取り込む（sites-update
 import_news_data.py      PC から来た News Site のデータを取り込む
 backup.py                News Site の instance/ を毎日保存（sites-backup.timer）
 diag.py                  VM の状態を state/diag.json に（root、5 分ごと、sites-diag.timer）。/_ops が合言葉つきで返す
+vmbench.py               VM の CPU の上限の効き方とディスクの速さを測る（ファイルが変わったときに 1 度、40 秒。/_ops の diag.bench）
 watchdog/                サーバーが 3 分続けて答えないと再起動（Go、root、1 分ごと、sites-watchdog.timer）。答えた・答えないを
                          state/uptime.json に日ごとに数える（公開の稼働状況 /status の元）。毎分動くので Python をやめた:
                          1 回の CPU 約 75 ms → 6 ms、systemctl 13 回 → 1 回（2026-12-17 測定）

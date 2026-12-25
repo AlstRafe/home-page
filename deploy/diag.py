@@ -322,11 +322,16 @@ def system() -> dict:
         "vm/page-cluster",
         "vm/watermark_scale_factor",
         "vm/min_free_kbytes",
+        "vm/dirty_background_ratio",
+        "vm/dirty_ratio",
         "net/ipv4/tcp_congestion_control",
         "net/core/default_qdisc",
         "net/ipv4/tcp_fastopen",
         "net/ipv4/tcp_slow_start_after_idle",
         "net/core/somaxconn",
+        "net/core/rmem_max",
+        "net/core/wmem_max",
+        "net/ipv4/tcp_notsent_lowat",
     ):
         knobs[name] = read(f"/proc/sys/{name}")
     for name in ("enabled", "compressor", "zpool", "max_pool_percent", "shrinker_enabled"):
@@ -337,6 +342,11 @@ def system() -> dict:
     cpu_units = {}
     for name in UNITS + (
         "sites-diag.service",
+        "snap.oracle-cloud-agent.oracle-cloud-agent.service",
+        "snap.oracle-cloud-agent.oracle-cloud-agent-updater.service",
+        "apt-daily.service",
+        "apt-daily-upgrade.service",
+        "man-db.service",
         "snapd.service",
         "multipathd.service",
         "tailscaled.service",
@@ -354,6 +364,7 @@ def system() -> dict:
         "knobs": knobs,
         "top_rss": tail(run("ps", "-eo", "pid,rss,pcpu,cputime,etime,comm,args", "--sort=-rss"), 400)[:25],
         "top_cpu": tail(run("ps", "-eo", "pid,rss,pcpu,cputime,etime,comm", "--sort=-cputime"), 400)[:15],
+        "top_faults": tail(run("ps", "-eo", "pid,maj_flt,min_flt,etime,comm", "--sort=-maj_flt"), 400)[:12],
         "running_services": run(
             "systemctl", "list-units", "--type=service", "--state=running", "--no-legend", "--plain"
         ).splitlines(),
@@ -362,6 +373,107 @@ def system() -> dict:
         "journal_disk": run("journalctl", "--disk-usage"),
         "snaps": snaps(),
     }
+
+
+#: Per service: what of its cgroup's files says where memory, disk reads and waiting go.
+MEMORY_KEYS = (
+    "anon",
+    "file",
+    "file_mapped",
+    "kernel",
+    "zswap",
+    "zswapped",
+    "workingset_refault_anon",
+    "workingset_refault_file",
+    "pgmajfault",
+    "pgscan",
+)
+
+
+def cgroups(folder: Path = Path("/sys/fs/cgroup/system.slice")) -> dict:
+    """Each running service's own counters since it started: memory by kind, pages read back after they were
+    dropped (refaults) and read from the disk (pgmajfault), bytes read and written, and the share of the last five
+    minutes its work stood waiting for CPU, memory and disk (PSI some avg300)."""
+    found = {}
+    for unit_folder in sorted(folder.glob("*.service")) if folder.is_dir() else []:
+        item: dict = {}
+        pairs = dict(line.split(" ", 1) for line in read(str(unit_folder / "memory.stat")).splitlines() if " " in line)
+        item["memory"] = {key: int(pairs[key]) for key in MEMORY_KEYS if pairs.get(key, "").isdigit()}
+        item["events"] = read(str(unit_folder / "memory.events")).split()
+        disk_io: dict = {}
+        for line in read(str(unit_folder / "io.stat")).splitlines():
+            for part in line.split()[1:]:
+                key, _, value = part.partition("=")
+                if key in ("rbytes", "wbytes", "rios", "wios") and value.isdigit():
+                    disk_io[key] = disk_io.get(key, 0) + int(value)
+        item["io"] = disk_io
+        item["waiting"] = {
+            kind: line.split("avg300=")[1].split()[0]
+            for kind in ("cpu", "memory", "io")
+            for line in read(str(unit_folder / f"{kind}.pressure")).splitlines()[:1]
+            if "avg300=" in line
+        }
+        found[unit_folder.name] = item
+    return found
+
+
+def storage() -> dict:
+    """The disks (reads, writes and the time they took since the boot), their queues' settings, how / is mounted,
+    and whether anything uses iSCSI or multipath (their daemons hold 40 MB)."""
+    disks = {}
+    for line in read("/proc/diskstats").splitlines():
+        fields = line.split()
+        if len(fields) < 14 or not Path(f"/sys/block/{fields[2]}/device").exists():
+            continue
+        queue = f"/sys/block/{fields[2]}/queue"
+        disks[fields[2]] = {
+            "reads": int(fields[3]),
+            "read_mb": int(fields[5]) // 2048,
+            "read_ms": int(fields[6]),
+            "writes": int(fields[7]),
+            "written_mb": int(fields[9]) // 2048,
+            "write_ms": int(fields[10]),
+            "busy_ms": int(fields[12]),
+            "settings": {
+                name: read(f"{queue}/{name}")
+                for name in ("scheduler", "read_ahead_kb", "nr_requests", "rotational", "write_cache", "wbt_lat_usec")
+            },
+        }
+    return {
+        "disks": disks,
+        "root": [line for line in read("/proc/mounts").splitlines() if line.split()[1:2] == ["/"]],
+        "iscsi_sessions": [item.name for item in Path("/sys/class/iscsi_session").glob("*")],
+        "mapped": sorted(item.name for item in Path("/dev/mapper").glob("*")),
+        "command_line": read("/proc/cmdline"),
+    }
+
+
+def network() -> dict:
+    """TCP and UDP as the kernel counts them since the boot (sent again, connections it had no room for), and the
+    route out (its window at the start, when set)."""
+    counted: dict = {}
+    for file, wanted in (
+        ("/proc/net/snmp", {"Tcp": ("PassiveOpens", "OutSegs", "RetransSegs"), "Udp": ("InDatagrams", "RcvbufErrors")}),
+        (
+            "/proc/net/netstat",
+            {"TcpExt": ("ListenOverflows", "ListenDrops", "TCPFastOpenPassive", "TCPTimeouts", "TCPLossProbes")},
+        ),
+    ):
+        lines = read(file).splitlines()
+        for names, values in zip(lines[::2], lines[1::2], strict=False):
+            kind = names.partition(":")[0]
+            row = dict(zip(names.split()[1:], values.split()[1:], strict=False))
+            counted.update({f"{kind}.{name}": int(row[name]) for name in wanted.get(kind, ()) if name in row})
+    return {"counted": counted, "route": run("ip", "-4", "route", "show", "default")}
+
+
+def bench() -> dict:
+    """What deploy/vmbench.py last measured (once per change of it)."""
+    try:
+        found = json.loads((ROOT / "state" / "bench.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
 
 
 def snaps(folder: Path = Path("/snap")) -> list[str]:
@@ -543,6 +655,10 @@ def collect(previous: dict | None = None) -> dict:
         "watchdog": watchdog(),
         "versions": guarded(versions),
         "system": guarded(system),
+        "services": guarded(cgroups),
+        "storage": guarded(storage),
+        "network": guarded(network),
+        "bench": bench(),
         "backups": [
             f"{p.name} {p.stat().st_size // 1024} KB" for p in sorted((ROOT / "backup").glob("news-instance-*"))[-5:]
         ],
