@@ -8,10 +8,13 @@ Everything is read from files (``.git``, ``/proc``): no program is started for i
 
 from __future__ import annotations
 
+import functools
 import os
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from homepage import web
 
 JST = timezone(timedelta(hours=9))
 
@@ -24,15 +27,15 @@ def git_head(folder: Path) -> tuple[str, datetime | None]:
     try:
         if git.is_file():  # a worktree: "gitdir: <path>"
             git = (git.parent / git.read_text(encoding="utf-8").strip().removeprefix("gitdir: ")).resolve()
-        head = (git / "HEAD").read_text(encoding="utf-8").strip()
+        head = web.read(git / "HEAD").decode("utf-8").strip()  # web.read: from the disk only when it changed
         if not head.startswith("ref: "):
-            return head, _changed(git / "HEAD")
+            return (head, _changed(git / "HEAD")) if head else ("", None)
         ref = head[5:]
-        loose = git / ref
-        if loose.is_file():
-            return loose.read_text(encoding="utf-8").strip(), _changed(loose)
+        loose = web.read(git / ref).decode("utf-8").strip()
+        if loose:
+            return loose, _changed(git / ref)
         packed = git / "packed-refs"
-        for line in packed.read_text(encoding="utf-8").splitlines():
+        for line in web.read(packed).decode("utf-8").splitlines():
             if line.endswith(" " + ref):
                 return line.split(" ", 1)[0], _changed(packed)
     except OSError, UnicodeDecodeError:
@@ -99,13 +102,12 @@ def size(value: float) -> str:
 def repository(folder: Path | None) -> str:
     """The GitHub page of the clone in ``folder`` (its first remote on github.com, as
     https://github.com/owner/name), or "" when there is none. Read from .git/config, as git_head does."""
-    if folder is None:
-        return ""
-    try:
-        text = (Path(folder) / ".git" / "config").read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
-        return ""
-    for line in text.splitlines():
+    return _on_github(web.read(Path(folder) / ".git" / "config")) if folder is not None else ""
+
+
+@functools.lru_cache(maxsize=32)
+def _on_github(config: bytes) -> str:
+    for line in config.decode("utf-8", "replace").splitlines():
         key, _, value = line.strip().partition("=")
         if key.strip() != "url":
             continue

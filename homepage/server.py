@@ -22,10 +22,13 @@ when it is deployed), or a network address that came up after the start.
 from __future__ import annotations
 
 import argparse
+import functools
+import gc
 import hashlib
 import importlib
 import ipaddress
 import json
+import math
 import os
 import shutil
 import socket
@@ -41,20 +44,25 @@ from urllib.parse import parse_qs, quote
 
 from homepage import (
     CONFIG,
+    FRONT_SECONDS,
+    HOME,
     MOUNT,
     OWNER_KEY,
     PACKAGE,
     PREVIEW_ROUND_SECONDS,
     VISITOR_KEY,
     App,
+    StaticFiles,
     build,
     common,
     ops,
     owner_page,
+    packed,
     pages,
     push,
     split,
     status,
+    warm,
 )
 from homepage import owner as owner_history
 from homepage.owner import Owner, without_cookie
@@ -134,8 +142,16 @@ def settings_stamp(config: Path = CONFIG) -> str | None:
     """What of sites.toml the running server depends on (``[server]`` and where the Python sites are),
     or None while the file cannot be read (a half-written file restarts nothing)."""
     try:
-        data = tomllib.loads(config.read_text(encoding="utf-8"))
-    except OSError, UnicodeDecodeError, tomllib.TOMLDecodeError:
+        return _depends_on(config.read_bytes())
+    except OSError:
+        return None
+
+
+@functools.lru_cache(maxsize=4)  # looked at every few seconds, and reading TOML is slow
+def _depends_on(toml: bytes) -> str | None:
+    try:
+        data = tomllib.loads(toml.decode("utf-8"))
+    except UnicodeDecodeError, tomllib.TOMLDecodeError:
         return None
     sites = data.get("site") if isinstance(data.get("site"), list) else []
     picked = [
@@ -487,42 +503,14 @@ def _version(app: App) -> str:
         return ""
 
 
-#: 起動時のウォームアップ: how long after the start the pages are first asked (the listener is up by
-#: then) and in which languages (each one renders its own templates and phrase tables once).
-WARM_DELAY = 3.0
-WARM_LANGS = ("ja", "ko", "en-GB", "zh-TW")
-
-
-def warm_pages(port: int, paths: list[str], delay: float = WARM_DELAY, langs=WARM_LANGS) -> threading.Thread:
-    """Asks this server for ``paths`` in every language once it is listening, one at a time, so the first
-    visitor after a restart (a push restarts the processes) does not pay for imports, templates and caches."""
-
-    def run() -> None:
-        import urllib.request
-
-        time.sleep(delay)
-        began = time.monotonic()
-        for path in paths:
-            for lang in langs:
-                request = urllib.request.Request(
-                    f"http://{LOOPBACK}:{port}{quote(path)}",
-                    headers={"Accept": "text/html", "Accept-Language": lang, "User-Agent": "sites-warmup"},
-                )
-                try:
-                    with urllib.request.urlopen(request, timeout=60) as answer:
-                        answer.read()
-                except OSError:
-                    break  # a page that fails is the watchdog's business: no more tries for it
-        print(
-            f"ウォームアップ: {len(paths)} ページ × {len(langs)} 言語（{time.monotonic() - began:.1f} 秒）", flush=True
-        )
-
-    thread = threading.Thread(target=run, name="warm-up", daemon=True)
-    thread.start()
-    return thread
-
-
 # -- serving --------------------------------------------------------------------------------------------
+
+
+def settle() -> None:
+    """After the start: what is loaded by now stays, so the garbage collector need not walk through it again
+    (News Site holds a million objects: a stop of a tenth of a second or more each time)."""
+    gc.collect()
+    gc.freeze()
 
 
 def _bindable(host: str, port: int) -> bool:
@@ -707,7 +695,17 @@ def main(argv: list[str] | None = None) -> int:
             return "別のプロセスのサイトの名前や説明が変わりました"
         return None
 
-    portal.restart_pending = lambda: changed() is not None
+    looked: list = [-math.inf, "", False]  # when, at which commit, and what was seen
+
+    def pending() -> bool:
+        """Whether new code waits for the restart. Pages ask for it: looked at again when the commit moved, or after a
+        while (all of ``changed`` for every page was half of the list's work)."""
+        head, now = status.git_head(HOME)[0], time.monotonic()
+        if head != looked[1] or now - looked[0] >= POLL_SECONDS:
+            looked[:] = now, head, changed() is not None
+        return looked[2]
+
+    portal.restart_pending = pending
 
     last = [started["code"], 0]  # the newest code seen, and the round that saw it first
     mounts = [str(entry.get("mount", "")) for entry in settings.python_sites]
@@ -739,11 +737,16 @@ def main(argv: list[str] | None = None) -> int:
         push.watch(portal.release_lines)
     app = Guard(app)
     if os.environ.get("HOME_SUPERVISED") == "1":  # the VM and launcher.py: not tests, not a quick run by hand
-        if only:
-            warm = [f"{item.mount}/" for item in apps]
-        else:  # the list, and the sites this process serves itself (CoreLab's folder; not the split ones)
-            warm = ["/", "/changes", "/status", *(f"{s.mount}/" for s in portal.sites if not hasattr(s.app, "ops"))]
-        warm_pages(settings.port, warm)
+        gc.callbacks.append(ops.PAUSES)
+        packed.folder = config.parent / "instance" / "packed"
+        portal.front_seconds = FRONT_SECONDS
+        StaticFiles.LOOK_SECONDS = 2.0
+        away = tuple(site.mount + "/" for site in portal.sites if hasattr(site.app, "ops"))  # in their own process
+        tops = [] if only else ["/"]
+        tops += [f"{site.mount}/" for site in portal.sites if not f"{site.mount}/".startswith(away)]
+        others = [] if only else ["/changes", "/status"]
+        host = settings.moved_to or next(iter(settings.public), "")
+        warm.Warmer(layered, host, tops, others, lambda path: not path.startswith(away)).start(ready=settle)
     try:
         return serve(
             app,
