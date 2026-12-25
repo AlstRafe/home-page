@@ -16,7 +16,8 @@ and optionally name, subtitle, description, preview, find, disallow, legacy and 
 Supervised (``HOME_SUPERVISED=1``, set by launcher.py) the server restarts itself (exit code 75, after
 answering the requests in flight) when what it loaded changed: the Home Page code, the ``[server]``
 settings or the Python sites in sites.toml, a Python site's version (News Site writes its VERSION file
-when it is deployed), or a network address that came up after the start.
+when it is deployed), or a network address that came up after the start. On the VM it starts its successor
+itself and answers until that one is ready (homepage/handover.py).
 """
 
 from __future__ import annotations
@@ -55,6 +56,7 @@ from homepage import (
     StaticFiles,
     build,
     common,
+    handover,
     ops,
     owner_page,
     packed,
@@ -76,8 +78,14 @@ TURN_ROUNDS = 2
 #: Every this many polls (about a minute), look for a network address that came up.
 NETWORK_POLL_ROUNDS = 4
 THREADS = 16
+#: What deploy/setup.sh writes once the packages of every requirements.txt are in place: a checksum of them all.
+PACKAGES = ops.STATE / "requirements"
 #: How long a restart waits for the requests being answered.
 DRAIN_SECONDS = 20.0
+#: How long the last connections of a server that handed over may take to ask for something.
+LAST_SECONDS = 1.0
+#: How long a successor waits for a site's own preparations (``ready`` of its factory).
+READY_SECONDS = 150.0
 FUNNEL_SUFFIX = ".ts.net"
 #: The login form's size at most.
 FORM_BYTES = 4096
@@ -176,6 +184,14 @@ def code_stamp(package: Path = PACKAGE) -> tuple:
         return tuple(sorted(entry(file) for file in package.rglob("*.py") if "__pycache__" not in file.parts))
     except OSError:
         return ()
+
+
+def packages_stamp() -> str:
+    """Which packages are installed on the VM; "" where nobody says (the PC: launcher.py sees to them)."""
+    try:
+        return PACKAGES.read_text(encoding="utf-8").strip()
+    except OSError, UnicodeDecodeError:
+        return ""
 
 
 # -- this PC's addresses and names ------------------------------------------------------------------
@@ -472,6 +488,7 @@ def load_python_sites(entries: list, base: Path, host: dict) -> tuple[list[App],
                 disallow=tuple(made.get("disallow") or ()),
                 legacy=tuple(legacy) if legacy is not None else None,
                 version=made.get("version"),
+                ready=made.get("ready"),
                 folder=folder,
             )
         )
@@ -532,6 +549,25 @@ def _listen_spec(hosts: list[str], port: int) -> str:
     return " ".join(f"[{h}]:{port}" if ipaddress.ip_address(h).version == 6 else f"{h}:{port}" for h in hosts)
 
 
+def _sockets(hosts: list[str], port: int, taken) -> list[socket.socket]:
+    """The listening sockets ``taken`` over, for where this server is to listen. An address that came up since gets one
+    of its own, one that is gone is closed."""
+    found = {sock.getsockname()[:2]: sock for sock in taken}
+    kept = []
+    for host in hosts:
+        sock = found.pop((host, port), None)
+        if sock is None and _bindable(host, port):
+            family = socket.AF_INET6 if ipaddress.ip_address(host).version == 6 else socket.AF_INET
+            sock = socket.create_server((host, port), family=family)
+        if sock is not None:
+            kept.append(sock)
+    for sock in found.values():
+        sock.close()
+    if not kept:
+        raise OSError(f"ポート {port} で待ち受けられません。")
+    return kept
+
+
 def serve(
     app,
     hosts: list[str],
@@ -541,8 +577,14 @@ def serve(
     reason=None,
     poll_seconds: float = POLL_SECONDS,
     drain_seconds: float = DRAIN_SECONDS,
+    taken=(),
+    started=None,
 ) -> int:
     """Serve until stopped (0) or, supervised, until ``reason(round)`` names a reason to restart (75).
+
+    ``taken``: the listening sockets of the server this one takes over from (homepage/handover.py). ``started()`` is
+    called when it listens. Where it can hand over, a restart waits until the successor answers, and one that does not
+    get that far leaves this server as it is.
 
     A restart first stops taking connections, lets the requests being answered finish (at most
     ``drain_seconds``), then closes the rest (idle keep-alive connections: Caddy and Funnel open new
@@ -554,10 +596,14 @@ def serve(
     from waitress.channel import HTTPChannel
     from waitress.server import BaseWSGIServer, create_server
 
-    if not _bindable(LOOPBACK, port) and LOOPBACK in hosts:
-        raise OSError(f"ポート {port} はこのPCでほかのプログラムが使っています（もう起動していませんか）。")
-    hosts = [item for item in hosts if item == LOOPBACK or _bindable(item, port)]
-    server = create_server(app, listen=_listen_spec(hosts, port), threads=THREADS, ident="HomePage")
+    if taken:
+        where = {"sockets": _sockets(hosts, port, taken)}
+    else:
+        if not _bindable(LOOPBACK, port) and LOOPBACK in hosts:
+            raise OSError(f"ポート {port} はこのPCでほかのプログラムが使っています（もう起動していませんか）。")
+        hosts = [item for item in hosts if item == LOOPBACK or _bindable(item, port)]
+        where = {"listen": _listen_spec(hosts, port)}
+    server = create_server(app, threads=THREADS, ident="HomePage", **where)
     single = isinstance(server, BaseWSGIServer)
     everything = server._map if single else server.map  # listeners, their triggers, the connections
     listeners = (
@@ -582,24 +628,39 @@ def serve(
         wasyncore.close_all(everything)
 
     def watch() -> None:
-        rounds = 0
+        rounds, failed, until = 0, "", 0.0
+        handing_over = handover.possible()
         while not restarting.wait(poll_seconds):
             rounds += 1
             why = reason(rounds) if reason else None
-            if why:
+            if not why or (why == failed and time.monotonic() < until):
+                continue
+            if handing_over:
+                print(f"{why}。次の版を用意します（できるまで、この版が答えます）。", flush=True)
+                if not handover.start([listener.socket for listener in listeners]):
+                    failed, until = why, time.monotonic() + handover.RETRY_SECONDS
+                    print("次の版を用意できませんでした。この版のまま続けます。", file=sys.stderr, flush=True)
+                    continue
+                print("次の版に交代しました。処理中の要求を終えてから終わります。", flush=True)
+            else:
                 print(f"{why}。処理中の要求を終えてから再起動します。", flush=True)
-                restarting.set()
-                listeners[0].trigger.pull_trigger(stop_taking)
-                until = time.monotonic() + drain_seconds
-                while time.monotonic() < until and busy():
-                    time.sleep(0.05)
-                listeners[0].trigger.pull_trigger(finish)
-                return
+            restarting.set()
+            listeners[0].trigger.pull_trigger(stop_taking)
+            if handing_over:
+                handover.end_soon(RESTART_EXIT_CODE)
+                time.sleep(LAST_SECONDS)  # a connection taken a moment ago has yet to say what it wants
+            until = time.monotonic() + drain_seconds
+            while time.monotonic() < until and busy():
+                time.sleep(0.05)
+            listeners[0].trigger.pull_trigger(finish)
+            return
 
     if supervised:
         threading.Thread(target=watch, name="restart-watch", daemon=True).start()
-    for where in _listen_spec(hosts, port).split():
-        print(f"サイト一覧: http://{where}/ （終了は Ctrl+C）", flush=True)
+    for address in _listen_spec(hosts, port).split():
+        print(f"サイト一覧: http://{address}/ （終了は Ctrl+C）", flush=True)
+    if started is not None:
+        started()
     try:
         server.run()
     except KeyboardInterrupt:
@@ -615,6 +676,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, help="[server] port の代わり")
     parser.add_argument("--local", action="store_true", help="このPC（127.0.0.1）だけで待ち受ける")
     args = parser.parse_args(argv)
+    taken = handover.taken()
     config = args.config.resolve()
     settings = read_settings(config)
     if args.port:
@@ -650,10 +712,9 @@ def main(argv: list[str] | None = None) -> int:
     apps, notes = load_python_sites(local, config.parent, host)
     mixed = moved(local, config.parent, heads)
     missing = [entry for entry in local if str(entry.get("mount", "")) not in {app.mount for app in apps}]
+    if taken and only and not apps:  # the version that answers now has its site
+        return 1
     secret = split.key() if only or separate else ""
-    if only:
-        for app in apps:
-            split.write_info(app)
     for entry in settings.python_sites:
         mount = str(entry.get("mount", ""))
         if mount in separate:
@@ -672,13 +733,16 @@ def main(argv: list[str] | None = None) -> int:
     if not only:  # a site's own process: the main server asks for its previews
         portal.warm(every=PREVIEW_ROUND_SECONDS)
     listing = split.listing_stamp(separate)
-    started = {"code": code_stamp(), "settings": settings_stamp(config), **{app.mount: _version(app) for app in apps}}
+    started = {"settings": settings_stamp(config), **{app.mount: _version(app) for app in apps}}
+    code, packages = code_stamp(), packages_stamp()
 
     def changed(shared: bool = True) -> str | None:
-        """Why the code that runs is not the code there is now, or None. ``shared=False``: apart from the Home Page's
-        own, which every process runs."""
-        if shared and code_stamp() != started["code"]:
-            return "Home Page のコードが変わりました"
+        """Why the code that runs is not the code there is now, or None. ``shared=False``: apart from what every process
+        runs, the Home Page's own and the packages."""
+        if shared and code_stamp() != code:
+            return f"Home Page のコードが変わりました（{status.git_head(HOME)[0][:7]}）"
+        if shared and packages_stamp() not in ("", packages):
+            return "パッケージが新しくなりました"
         stamp = settings_stamp(config)
         if not (args.port or args.local) and stamp is not None and stamp != started["settings"]:
             return "sites.toml のサーバー設定か Python サイトの指定が変わりました"
@@ -707,14 +771,14 @@ def main(argv: list[str] | None = None) -> int:
 
     portal.restart_pending = pending
 
-    last = [started["code"], 0]  # the newest code seen, and the round that saw it first
+    last = [(code, packages), 0]  # the newest code and packages seen, and the round that saw them first
     mounts = [str(entry.get("mount", "")) for entry in settings.python_sites]
     turn = 1 + TURN_ROUNDS * (mounts.index(only) + 1 if only in mounts else 0)
 
     def reason(rounds: int) -> str | None:
-        code = code_stamp()
-        if code != started["code"] and code != last[0]:
-            last[:] = code, rounds  # files are still being written: restart once a round has seen them unchanged
+        newest = code_stamp(), packages_stamp()
+        if newest not in ((code, packages), last[0]):
+            last[:] = newest, rounds  # files are still being written: restart once a round has seen them unchanged
             return None
         why = changed(shared=rounds - last[1] >= turn)
         if why:
@@ -733,9 +797,16 @@ def main(argv: list[str] | None = None) -> int:
     app = Public(layered, names.visitor, settings.moved_to, Owner())
     if only:
         app = split.FromMain(app, layered, apps, secret)
-    else:  # 新しいリリースノートの行を、通知を選んだ端末へ（homepage/push.py）
-        push.watch(portal.release_lines)
     app = Guard(app)
+
+    def started_answering() -> None:
+        if only:
+            for site in apps:
+                split.write_info(site)  # the version the list says is live
+        else:  # 新しいリリースノートの行を、通知を選んだ端末へ（homepage/push.py）
+            push.watch(portal.release_lines)
+        handover.ready()
+
     if os.environ.get("HOME_SUPERVISED") == "1":  # the VM and launcher.py: not tests, not a quick run by hand
         gc.callbacks.append(ops.PAUSES)
         packed.folder = config.parent / "instance" / "packed"
@@ -746,7 +817,18 @@ def main(argv: list[str] | None = None) -> int:
         tops += [f"{site.mount}/" for site in portal.sites if not f"{site.mount}/".startswith(away)]
         others = [] if only else ["/changes", "/status"]
         host = settings.moved_to or next(iter(settings.public), "")
-        warm.Warmer(layered, host, tops, others, lambda path: not path.startswith(away)).start(ready=settle)
+        warmer = warm.Warmer(layered, host, tops, others, lambda path: not path.startswith(away))
+        if taken:  # what the first visitors would wait for, while the version before this one still answers
+            broken = [path for path in warmer.first() if path in tops]
+            if broken:
+                print(f"{'・'.join(broken)} が開けないので、この版は使いません。", file=sys.stderr, flush=True)
+                return 1
+            until = time.monotonic() + READY_SECONDS
+            for site in apps:
+                if site.ready is not None:
+                    site.ready(max(0.0, until - time.monotonic()))
+            settle()
+        warmer.start(ready=settle, first=not taken)
     try:
         return serve(
             app,
@@ -754,6 +836,8 @@ def main(argv: list[str] | None = None) -> int:
             settings.port,
             supervised=os.environ.get("HOME_SUPERVISED") == "1",
             reason=reason,
+            taken=taken,
+            started=started_answering,
         )
     except OSError as exc:
         print(f"起動できませんでした: {exc}", file=sys.stderr, flush=True)

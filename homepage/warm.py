@@ -5,7 +5,8 @@ first visitor does not pay for imports, templates, caches and compression. After
 minute: a small site's last visitor was hours ago, and what a page needs was put away to the disk meanwhile (on the VM
 the list then took 0.3 s instead of 0.02, 2026-12-25).
 
-It calls the app itself, not over the network: no request is counted, and no listener is needed.
+It calls the app itself, not over the network: no request is counted, and no listener is needed. So a new version does
+all of the first round before it takes over from the one that runs (homepage/handover.py).
 """
 
 from __future__ import annotations
@@ -42,7 +43,8 @@ class Warmer:
     def __init__(self, app, host: str, tops: list[str], others=(), own: Callable[[str], bool] = lambda path: True):
         self.app, self.host, self.tops, self.others, self.own = app, host, list(tops), list(others), own
         self._assets: set[str] = set()
-        self._failed: set[str] = set()
+        #: Pages that raised or answered 5xx, and what they said first.
+        self._failed: dict[str, str] = {}
 
     def open(self, address: str, lang: str = i18n.DEFAULT, encoding: str = "", owner: bool = False):
         """(status, headers, body) of ``address`` as a visitor's browser asks for it, or the signed-in owner's."""
@@ -92,11 +94,13 @@ class Warmer:
         began = time.monotonic()
         try:
             status, headers, body = self.open(path, lang, encoding, owner)
+            if status >= 500:
+                self._failed.setdefault(path, f"HTTP {status}")
             if status == 200 and "text/html" in headers.get("content-type", ""):
                 self._load(path, _plain(body, headers.get("content-encoding", "")))
         except Exception as exc:  # what fails for a visitor too is the watchdog's business: said once
             if path not in self._failed:
-                self._failed.add(path)
+                self._failed[path] = repr(exc)
                 print(f"ウォームアップで {path} を開けませんでした: {exc!r}", file=sys.stderr, flush=True)
         time.sleep(min(time.monotonic() - began, 1.0))
 
@@ -109,11 +113,16 @@ class Warmer:
                     self.open(address, encoding=encoding)
         self._assets |= named
 
-    def first(self) -> None:
-        """Everything once, in every language."""
+    def first(self) -> list[str]:
+        """Everything once, in every language; the pages that failed."""
+        began = time.monotonic()
         for path in [*self.tops, *self.others]:
             for lang in i18n.LANGS:
                 self.page(path, lang)
+        self.again()
+        count, seconds = len(self.tops) + len(self.others), time.monotonic() - began
+        print(f"ウォームアップ: {count} ページ × {len(i18n.LANGS)} 言語（{seconds:.1f} 秒）", flush=True)
+        return list(self._failed)
 
     def again(self, everything: bool = False) -> None:
         """The tops once more."""
@@ -125,22 +134,23 @@ class Warmer:
             for lang in i18n.LANGS if everything else ():
                 self.page(path, lang)
 
-    def start(self, ready: Callable[[], None] | None = None, delay: float = DELAY, every: float = EVERY):
-        """In the background; ``ready`` is called once after the first round."""
+    def start(
+        self, ready: Callable[[], None] | None = None, first: bool = True, delay: float = DELAY, every: float = EVERY
+    ):
+        """In the background. ``first``: with the first round, and ``ready`` is called after it; False when it was done
+        before the start (a server that takes over from another: homepage/handover.py)."""
 
         def run() -> None:
-            time.sleep(delay)
-            began = time.monotonic()
-            self.first()
-            count, seconds = len(self.tops) + len(self.others), time.monotonic() - began
-            print(f"ウォームアップ: {count} ページ × {len(i18n.LANGS)} 言語（{seconds:.1f} 秒）", flush=True)
-            if ready is not None:
-                ready()
+            if first:
+                time.sleep(delay)
+                self.first()
+                if ready is not None:
+                    ready()
             rounds = 0
             while True:
+                time.sleep(every)
                 rounds += 1
                 self.again(everything=rounds % ALL_LANGUAGES == 0)
-                time.sleep(every)
 
         thread = threading.Thread(target=run, name="warm-up", daemon=True)
         thread.start()

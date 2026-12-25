@@ -155,8 +155,10 @@ class App:
     mount crawlers should not call. ``legacy``: this site also answers the addresses it had before
     the portal: unknown GET paths are redirected under its mount, paths starting with one of these
     prefixes (and requests that are not GET/HEAD) go to it unchanged. ``version()``: what the
-    site's code is now; the server restarts into new code when it changes. ``folder``: where its
-    code is (its git commit is the version /version.json and the owner's box show)."""
+    site's code is now; the server restarts into new code when it changes. ``ready(seconds)``: waits at most
+    that long until the site has made what its first visitors ask for (before it takes over from the version
+    that runs: homepage/handover.py). ``folder``: where its code is (its git commit is the version
+    /version.json and the owner's box show)."""
 
     key: str
     mount: str
@@ -170,6 +172,7 @@ class App:
     disallow: tuple = ()
     legacy: tuple | None = None
     version: Callable | None = None
+    ready: Callable | None = None
     folder: Path | None = None
     #: () -> (commit, when): the commit live now, when the site runs in a process of its own (split.Remote).
     commit: Callable | None = None

@@ -6,7 +6,7 @@ PC を切っても `/`・`/news`・`/infra`・`/val`・`/y2` が動き続ける�
 
 - **VM**: Oracle Cloud の Always Free、Arm の VM.Standard.A1.Flex（2 OCPU・12 GB、Ubuntu 24.04）
 - **公開**: Tailscale Funnel（`https://<名前>.<tailnet>.ts.net/`）。ポート開放もドメインもいらない。移行のときに PC の今のアドレスを VM に引き継ぐので、配ったリンクはそのまま使える。ただし Funnel は接続のたびに暗号化の握手で 0.7〜5 秒かかるので、速くするには下の「直接配信」で VM から直接配信する（DuckDNS の無料の名前と Caddy）
-- **コード**: GitHub の `home-page`・`news-site`・`infra-game`・`valorant-project`・`y2-converter`。VM が 1 分ごとに見に行き、**master** に push されたものに切り替える（`update.sh`。リポジトリの既定ブランチではなく、いつも master）。サーバーは新しいコードで自分で再起動する
+- **コード**: GitHub の `home-page`・`news-site`・`infra-game`・`valorant-project`・`y2-converter`。VM が 1 分ごとに見に行き、**master** に push されたものに切り替える（`update.sh`。リポジトリの既定ブランチではなく、いつも master）。サーバーは新しいコードに自分で替わる（サイトは閉じない）
 - **データ**: News Site の DB・設定・記事は VM の中（`/srv/sites/News Site/work/app` の `instance/` と `articles/`）。git には入れない。毎時の収集も VM で動く。毎日 4:30 ごろ `instance/` を `/srv/sites/backup` に保存（14 日分）
 - **止められないために**: Always Free の VM は「7 日間、CPU・ネットワーク・メモリがどれも 20% 未満」だと Oracle に回収されることがある。`keepalive.py` がメモリの 25%（4 GB 以上のとき）と、毎晩 3〜5 時（日本時間）の 2 時間だけ CPU を使う。日中は何もしない（1/8 OCPU の VM では、どんなに譲っても使った分だけサイトが遅くなるため）
 
@@ -110,6 +110,7 @@ VM.Standard.E2.1.Micro は 1/8 OCPU・メモリ 952 MB・ネットワーク越�
 - **何度も配るものは圧縮し直さない**（`homepage/packed.py`）: CoreLab のスクリプト（2.8 MB）を小さく圧縮すると VM で 4 秒。最初の 1 回は速い圧縮で返し、小さいほうは裏で少しずつ作って `instance/packed/` に残す。再起動のあとは読むだけ
 - **トップページはサーバーが毎分自分で開く**（`homepage/warm.py`）: 間が空くと、ページに要るコードとデータがメモリから追い出されていて、一覧が 0.3 秒かかった。起動直後は 4 言語とスクリプト・スタイルも開いておく
 - **ページを描くたびに見るファイルは少なく**: 更新の確認（全ファイルの日時と sites.toml の読み直し）は一覧を描く時間の半分だった。`web.read` は変わったときだけ読む
+- **更新のときにサイトを閉じない**（`homepage/handover.py`）: 再起動は 5〜15 秒の停止と、冷えた最初の 1 回だった。いまは次の版が横で起動し、ページを作っておいてから替わる。メモリが 2 版ぶん要るので、1 度に 1 サイト（`instance/handover.lock`）、`MemoryHigh` と `MemoryMax` もその分を見込む。サイトは、最初のページができるまで待たせられる（`hosting.site` の `ready(seconds)`）。`systemctl restart` は今も閉じる
 - **制限だけの変更は再起動しない**: `setup.sh` の `needs_start`。`MemoryLow` や `CPUWeight` は動いているサービスにそのまま入る
 
 ## うまくいかないとき

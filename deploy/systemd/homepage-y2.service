@@ -24,6 +24,9 @@ MemoryLow=40M
 MemoryHigh=300M
 MemoryMax=380M
 MemorySwapMax=200M
+# A new version closes nothing: the server starts it beside itself, and tells systemd which process is the service once
+# the new one answers (homepage/handover.py). MemoryHigh and MemoryMax leave room for both.
+NotifyAccess=main
 ExecStart=/srv/sites/venv/bin/python -m homepage.server
 Restart=always
 SuccessExitStatus=75
