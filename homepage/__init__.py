@@ -68,7 +68,7 @@ MOUNT = re.compile(r"/[a-z0-9][a-z0-9-]*")
 SEARCH = re.compile(r"/[!#$%&'()*+,\-./0-9:;=?@A-Z\[\]_a-z{}~]*")
 #: What a language table may say (sites.toml ``[ko]`` and so on, and ``[site.ko]`` under a site).
 PAGE_TEXTS = ("title", "headline", "lead", "about")
-SITE_TEXTS = ("name", "subtitle", "description", "open", "search_hint", "links")
+SITE_TEXTS = ("name", "subtitle", "description", "open", "search_hint", "called", "links")
 #: What a site's bay on the list looks like (sites.toml ``bay``, floor.css): a front page, a terminal, a match
 #: broadcast, a tape label, or plain.
 BAYS = ("plain", "paper", "console", "arena", "label")
@@ -190,10 +190,13 @@ class Site:
     #: The card's search box: an address in the site with {q} for the words, and the box's hint.
     search: str = ""
     search_hint: str = ""
-    #: The search over every site (homepage/find.py): what this site has for some words, and the form of the words
-    #: it takes as they are (a Riot ID, a YouTube link).
+    #: The search over every site (homepage/find.py): what this site has for some words, the form of the words
+    #: it takes as they are (a Riot ID, a YouTube link), and whether its search box takes no others.
     find: Callable | None = None
     takes: re.Pattern | None = None
+    takes_only: bool = False
+    #: Other words people look for the site by, commas between them ("ニュース, 新聞").
+    called: str = ""
     #: The card's shortcuts: (text, path in the site).
     links: tuple = ()
     #: lang -> {"name": ..., "subtitle": ..., "description": ..., "tags": (...), "open": ..., ...} from sites.toml.
@@ -216,6 +219,7 @@ class Site:
             "description": self.description,
             "open": self.open_label,
             "search_hint": self.search_hint,
+            "called": self.called,
         }[key]
         return self.texts.get(lang, {}).get(key, default)
 
@@ -425,6 +429,7 @@ class Portal:
                 "preview",
                 "search",
                 "search_hint",
+                "called",
                 "find",
                 "takes",
             )
@@ -451,6 +456,8 @@ class Portal:
             "search": text["search"],
             "search_hint": text["search_hint"],
             "takes": takes,
+            "takes_only": _flag(entry, "takes_only", False),
+            "called": text["called"],
             "links": links,
             "texts": texts,
         }
@@ -747,8 +754,8 @@ class Portal:
             )
         if path == "/_common/find.json":  # 横断検索の中身（homepage/find.py）
             asked = find.words(environ)
-            groups = find.gather(self._shown(visitor), asked, i18n.chosen(environ))
-            body = find.as_json(groups, asked)
+            lang = i18n.chosen(environ)
+            body = find.as_json(find.gather(self._shown(visitor), asked, lang), asked, lang)
             return send(start_response, "application/json", body, "private, max-age=60", vary=True, environ=environ)
         if path == "/_common/sites.json":
             from homepage import common
@@ -1363,8 +1370,8 @@ def _text(entry: dict, key: str) -> str:
     return value.strip()
 
 
-def _flag(entry: dict, key: str) -> bool:
-    value = entry.get(key, True)
+def _flag(entry: dict, key: str, otherwise: bool = True) -> bool:
+    value = entry.get(key, otherwise)
     if not isinstance(value, bool):
         raise ValueError(f"{key} は true か false です。")
     return value

@@ -557,10 +557,41 @@ TEXTS = {
         "en-GB": "Settings for every site",
         "zh-TW": "所有網站共用的設定",
     },
-    "設定（文字の大きさ・通知・最近見たもの）": {
-        "ko": "설정 (글자 크기, 알림, 최근 본 항목)",
-        "en-GB": "Settings (text size, notifications, recently viewed)",
-        "zh-TW": "設定（文字大小、通知、最近看過）",
+    "設定（文字の大きさ・ダークモード・通知・最近見たもの）": {
+        "ko": "설정 (글자 크기, 다크 모드, 알림, 최근 본 항목)",
+        "en-GB": "Settings (text size, dark mode, notifications, recently viewed)",
+        "zh-TW": "設定（文字大小、深色模式、通知、最近看過）",
+    },
+    # 全サイトの検索で、上のページと同じものとして探す言葉（画面には出ない。その言語の人が打ちそうなもの。間に「, 」）
+    "Hangar, ホーム, トップページ": {
+        "ko": "Hangar, 홈, 메인, 첫 화면",
+        "en-GB": "Hangar, home, start",
+        "zh-TW": "Hangar, 首頁, 主頁",
+    },
+    "文字サイズ, フォント, テーマ, 夜間モード, 言語, 履歴, オフライン": {
+        "ko": "글씨 크기, 글꼴, 폰트, 테마, 야간 모드, 언어, 기록, 오프라인",
+        "en-GB": "font size, theme, night mode, language, history, offline",
+        "zh-TW": "字體大小, 字級, 主題, 夜間模式, 語言, 瀏覽記錄, 離線",
+    },
+    "リリースノート, 新機能, アップデート": {
+        "ko": "릴리스 노트, 새 기능, 업데이트",
+        "en-GB": "changelog, what's new, updates",
+        "zh-TW": "版本資訊, 新功能, 更新日誌",
+    },
+    "障害情報, 重い, 遅い, つながらない": {
+        "ko": "장애 정보, 느림, 접속 안 됨",
+        "en-GB": "outage, uptime, slow, is it down",
+        "zh-TW": "故障資訊, 很慢, 連不上",
+    },
+    "Hangar, Windows, ダウンロード, インストール": {
+        "ko": "Hangar, Windows, 윈도우, 다운로드, 설치",
+        "en-GB": "Hangar, Windows, download, install",
+        "zh-TW": "Hangar, Windows, 下載, 安裝",
+    },
+    "クイズ, アンケート": {
+        "ko": "퀴즈, 설문, 테스트",
+        "en-GB": "quiz, survey, test",
+        "zh-TW": "測驗, 問卷",
     },
     "全サイトの更新履歴": {
         "ko": "모든 사이트의 변경 기록",

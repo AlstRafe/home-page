@@ -291,9 +291,9 @@
     input.setAttribute("aria-controls", "common-palette-list");
     input.setAttribute("autocomplete", "off");
     input.setAttribute("enterkeyhint", "go");
-    var shut = make("button", "common-palette-close", "\u00d7");
+    // 言葉で: 欄の中の「×」（文字を消す）と並ぶので
+    var shut = make("button", "common-palette-close", w.done);
     shut.type = "button";
-    shut.setAttribute("aria-label", w.done);
     shut.addEventListener("click", function () {
       box.close();
     });
@@ -308,8 +308,8 @@
     var chosen = 0;
     var found = { q: "", sites: [] }; // 各サイトの中身（find.json の答え）と、その言葉
 
-    function option(group, text, note, href) {
-      return { group: group, text: text, note: note || "", href: href };
+    function option(group, text, note, href, fit) {
+      return { group: group, text: text, note: note || "", href: href, fit: fit || 0 };
     }
     // その形の言葉（Riot ID、YouTube のリンク）をそのまま受け取るサイトか（sites.toml の takes）
     function takes(site, raw) {
@@ -322,65 +322,124 @@
     function searchIn(site, raw) {
       return "/search?site=" + encodeURIComponent(site.mount) + "&q=" + encodeURIComponent(raw);
     }
+    // 見比べるときの形: 全角・半角、大文字・小文字、ひらがな・カタカナ（変換する前の「らんきんぐ」）を同じに（find.py と同じ）
+    function folded(text) {
+      return text
+        .replace(/[\u200b\u2060]/g, "") // 改行の印（homepage/common.py の broken）
+        .normalize("NFKC")
+        .toLowerCase()
+        .trim()
+        .replace(/[\u3041-\u3096]/g, function (kana) {
+          return String.fromCharCode(kana.charCodeAt(0) + 0x60);
+        });
+    }
     function matches(find, words) {
+      var text = folded(words);
       return find.split(/\s+/).every(function (part) {
-        return words.toLowerCase().indexOf(part) >= 0;
+        return text.indexOf(part) >= 0;
       });
     }
-    function draw() {
-      var find = input.value.trim().toLowerCase();
-      var raw = input.value.trim();
-      var before = chosen > 0 && options[chosen] ? options[chosen].href : "";
-      options = [];
-      if (raw)
-        data.sites.forEach(function (site) {
-          if (takes(site, raw))
-            options.push(option(w.find, say(w.openIn, { q: raw, site: site.name }), "", searchIn(site, raw)));
+    // 題名の近さ: 同じ 4、その言葉で始まる 3、含む 2、ひとことやアドレスだけ 1。
+    // others（ほかの呼び名。「ニュース, 新聞」）にそのままあれば、題名が同じなのと同じ
+    function fit(find, title, others) {
+      var text = folded(title);
+      if (text === find || (others && folded(others).split(/,\s*/).indexOf(find) >= 0)) return 4;
+      return text.indexOf(find) === 0 ? 3 : matches(find, title) ? 2 : 1;
+    }
+    // 近いものから（同じ近さなら、もとの順）
+    function nearest(rows) {
+      return rows.slice().sort(function (a, b) {
+        return b.fit - a.fit;
+      });
+    }
+    // いちばん近いものを持つ所から出し、上に出たページはくり返さない（同じ所の中のくり返しは、そのサイトの答えのまま）
+    function arranged(groups) {
+      var shown = {};
+      return groups
+        .filter(function (rows) {
+          return rows.length;
+        })
+        .sort(function (a, b) {
+          return b[0].fit - a[0].fit;
+        })
+        .map(function (rows) {
+          var fresh = rows.filter(function (row) {
+            return !shown[row.href];
+          });
+          fresh.forEach(function (row) {
+            shown[row.href] = true;
+          });
+          return fresh;
         });
+    }
+    function draw() {
+      var raw = input.value.trim();
+      var find = folded(raw);
+      var before = chosen > 0 && options[chosen] ? options[chosen].href : "";
       var seen = recent().filter(function (item) {
         return !find || matches(find, item.t + " " + item.u);
       });
-      seen.slice(0, find ? 6 : 5).forEach(function (item) {
-        options.push(option(w.recent, item.t, ago(item.at), item.u));
+      seen = seen.slice(0, find ? 6 : 5).map(function (item) {
+        return option(w.recent, item.t, ago(item.at), item.u, find && fit(find, item.t));
       });
+      var places = [];
       data.sites.forEach(function (site) {
-        if (!find || matches(find, site.name + " " + site.about + " " + site.mount))
-          options.push(option(w.sites, site.name, site.about, site.mount + "/"));
+        var near = 0;
+        if (find) {
+          if (!matches(find, [site.name, site.about, site.called, site.mount].join(" "))) return;
+          near = Math.max(2, fit(find, site.name, site.called)); // 説明にある言葉は、名前にあるのと同じに
+        }
+        places.push(option(w.sites, site.name, site.about, site.mount + "/", near));
       });
+      var pages = [];
       if (find)
         data.sites.forEach(function (site) {
           (site.links || []).forEach(function (link) {
-            if (matches(find, link[0] + " " + site.name)) options.push(option(w.pages, link[0], site.name, link[1]));
+            if (matches(find, link[0] + " " + site.name))
+              pages.push(option(w.pages, link[0], site.name, link[1], fit(find, link[0])));
           });
         });
       // PC アプリ（Hangar）のブックマークと設定（homepage/shell/hangar.js が window.hangarPages に入れる）
       (data.pages || []).concat(window.hangarPages || []).forEach(function (page) {
-        if (!find || matches(find, page[0])) options.push(option(w.pages, page[0], "", page[1]));
+        if (!find || matches(find, page[0] + " " + (page[2] || "")))
+          pages.push(option(w.pages, page[0], "", page[1], find && fit(find, page[0], page[2])));
       });
+      var groups = [nearest(seen), nearest(places), nearest(pages)];
+      var first = [];
+      var last = [];
       if (raw) {
-        // 各サイトの中身。続きを打っている間は、前の答えのうちまだ当てはまるものを出しておく
+        // 各サイトの中身（並びはサイトの答えのまま）。続きを打っている間は、前の答えのうちまだ当てはまるものを出しておく
         found.sites.forEach(function (site) {
           var from = siteOf(site.mount, data.sites);
-          if (!from || !found.q || find.indexOf(found.q.toLowerCase()) !== 0) return;
-          site.items.forEach(function (item) {
-            if (find === found.q.toLowerCase() || matches(find, item[0] + " " + item[2]))
-              options.push(option(from.name, item[0], item[2], item[1]));
-          });
+          var asked = folded(found.q);
+          if (!from || !asked || find.indexOf(asked) !== 0) return;
+          groups.push(
+            site.items
+              .filter(function (item) {
+                return find === asked || matches(find, item[0] + " " + item[2]);
+              })
+              .map(function (item) {
+                return option(from.name, item[0], item[2], item[1], fit(find, item[0]));
+              }),
+          );
         });
-        options.push(option(w.find, say(w.searchAll, { q: raw }), "", "/search?q=" + encodeURIComponent(raw)));
-        // 入れた言葉で 1 つのサイトを検索（いまいるサイトを先に）
+        groups = arranged(groups);
+        // その形の言葉を受け取るサイトは先頭、入れた言葉での検索（いまいるサイトを先に）は終わりに
         var mine = siteOf(here, data.sites);
+        last.push(option(w.find, say(w.searchAll, { q: raw }), "", "/search?q=" + encodeURIComponent(raw)));
         data.sites
-          .filter(function (site) {
-            return site.search && !site.only && !takes(site, raw);
-          })
+          .slice()
           .sort(function (a, b) {
             return (b === mine) - (a === mine);
           })
           .forEach(function (site) {
-            options.push(option(w.find, say(w.searchIn, { q: raw, site: site.name }), site.hint, searchIn(site, raw)));
+            if (takes(site, raw))
+              first.push(option(w.find, say(w.openIn, { q: raw, site: site.name }), "", searchIn(site, raw)));
+            else if (site.search && !site.only)
+              last.push(option(w.find, say(w.searchIn, { q: raw, site: site.name }), site.hint, searchIn(site, raw)));
           });
       }
+      options = [].concat.apply(first, groups).concat(last);
       list.replaceChildren();
       var group = "";
       options.forEach(function (item, n) {
@@ -478,6 +537,15 @@
     box.addEventListener("click", function (event) {
       if (event.target === box) box.close();
     });
+    // スマホの画面のキーボードは一覧の下に重なり、そこの行はスクロールしても出てこない: 見えている所に収める
+    var seen = window.visualViewport;
+    var whole = 0;
+    if (seen)
+      seen.addEventListener("resize", function () {
+        whole = Math.max(whole, window.innerHeight, seen.height);
+        box.classList.toggle("over-keyboard", whole - seen.height > 120 && seen.scale < 1.01);
+        box.style.setProperty("--seen", Math.floor(seen.height) + "px");
+      });
     sites().then(function (got) {
       data = got;
       if (box.open) draw();

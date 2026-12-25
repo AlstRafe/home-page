@@ -293,6 +293,7 @@ def sites_json(portal, environ, visitor: bool) -> dict:
                 "mount": site.mount,
                 "name": site.say(lang, "name"),
                 "about": site.say(lang, "subtitle") or site.say(lang, "description"),
+                "called": site.say(lang, "called"),
                 "intro": broken(site.say(lang, "description"), lang),
                 "search": bool(site.search),
                 "takes": site.takes.pattern if site.takes else "",
@@ -311,27 +312,31 @@ def sites_json(portal, environ, visitor: bool) -> dict:
     }
 
 
-def own_pages(lang: str, outer: str) -> list[tuple[str, str]]:
-    """一覧のサーバーの (ページの名前, アドレス)。"""
+def own_pages(lang: str, outer: str) -> list[tuple[str, str, str]]:
+    """一覧のサーバーの (ページの名前, アドレス, 検索で同じものとして探すほかの言葉。間に「, 」)。"""
     say = lambda ja: i18n.text(lang, ja)  # noqa: E731
     return [
-        (say("サイト一覧"), outer + "/"),
-        (say("設定（文字の大きさ・通知・最近見たもの）"), outer + "/settings"),
-        (say("全サイトの更新履歴"), outer + "/changes"),
-        (say("稼働状況"), outer + "/status"),
-        (say("PC アプリ"), outer + "/app"),
-        (say("診断のまとめ（好み・傾向・力だめし）"), outer + "/survey"),
+        (say("サイト一覧"), outer + "/", say("Hangar, ホーム, トップページ")),
+        (
+            say("設定（文字の大きさ・ダークモード・通知・最近見たもの）"),
+            outer + "/settings",
+            say("文字サイズ, フォント, テーマ, 夜間モード, 言語, 履歴, オフライン"),
+        ),
+        (say("全サイトの更新履歴"), outer + "/changes", say("リリースノート, 新機能, アップデート")),
+        (say("稼働状況"), outer + "/status", say("障害情報, 重い, 遅い, つながらない")),
+        (say("PC アプリ"), outer + "/app", say("Hangar, Windows, ダウンロード, インストール")),
+        (say("診断のまとめ（好み・傾向・力だめし）"), outer + "/survey", say("クイズ, アンケート")),
     ]
 
 
-def site_pages(sites: list, lang: str, outer: str) -> list[tuple[str, str]]:
-    """各サイトのトップとよく使うページ: 「VAL Tracker」「ランキング（VAL Tracker）」。"""
+def site_pages(sites: list, lang: str, outer: str) -> list[tuple[str, str, str]]:
+    """各サイトのトップとよく使うページ: 「VAL Tracker」「ランキング（VAL Tracker）」。形は own_pages と同じ。"""
     left, right = ("（", "）") if lang in ("ja", "zh-TW") else (" (", ")")
     found = []
     for site in sites:
         name = site.say(lang, "name")
-        found.append((name, f"{outer}{site.mount}/"))
-        found += [(f"{text}{left}{name}{right}", outer + site.mount + path) for text, path in site.shortcuts(lang)]
+        found.append((name, f"{outer}{site.mount}/", site.say(lang, "called")))
+        found += [(f"{text}{left}{name}{right}", outer + site.mount + path, "") for text, path in site.shortcuts(lang)]
     return found
 
 

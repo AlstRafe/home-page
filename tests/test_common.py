@@ -260,7 +260,9 @@ class PortalPartsTests(unittest.TestCase):
             self.assertTrue(item["name"])
             for _, path in item["links"]:
                 self.assertTrue(path.startswith(item["mount"] + "/"), path)
-        self.assertIn("/settings", [path for _, path in data["pages"]])
+        words = {path: words for _, path, words in data["pages"]}  # 画面には出ない、探すためのほかの言葉
+        self.assertIn("文字サイズ", words["/settings"])
+        self.assertTrue(all(item["called"] for item in data["sites"]))
 
     def test_settings_page(self):
         status, _, body = call(self.portal, "/settings", host=PUBLIC)

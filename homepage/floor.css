@@ -93,7 +93,6 @@
   display: grid;
   gap: 0.875rem;
   padding: 1.25rem var(--gutter) 3.5rem;
-  scroll-margin-top: var(--nav);
 }
 .bay {
   --edge: currentColor;
@@ -105,7 +104,7 @@
   padding: 1.25rem 1.35rem 1.35rem;
   background: var(--face);
   color: var(--ink);
-  scroll-margin-top: calc(var(--nav) + 0.5rem);
+  scroll-margin-top: 0.5rem;
 }
 .bay .no {
   position: absolute;
