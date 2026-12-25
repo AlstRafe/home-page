@@ -954,6 +954,18 @@ public = false
         self.assertEqual(log.count('<a href="/infra/">CoreLab</a>'), homepage.CHANGES_SHOWN - homepage.CHANGES_PER_SITE)
         self.assertLess(log.index("2099-01-09"), log.index("2099-01-07"))  # still newest first
 
+    def test_of_a_days_changes_the_list_shows_what_is_new_first(self):
+        self.notes(
+            [
+                {"day": "2099-01-02", "kind": "fix", "ja": "直した所。"},
+                {"day": "2099-01-02", "kind": "new", "ja": "足した物。"},
+                {"day": "2099-01-01", "kind": "new", "ja": "前の日の物。"},
+            ]
+        )
+        page = call(self.portal, "/")[2].replace("<wbr>", "")
+        self.assertLess(page.index("足した物。"), page.index("直した所。"))
+        self.assertLess(page.index("直した所。"), page.index("前の日の物。"))
+
     def test_the_index_ends_with_what_changed_lately(self):
         self.notes(
             [
@@ -1147,7 +1159,8 @@ public = false
     def test_the_list_can_be_put_on_a_phones_home_screen(self):
         self.write(self.config.read_text(encoding="utf-8").replace("title =", 'headline = "Hangar"\ntitle =', 1))
         page = call(self.portal, "/")[2]
-        self.assertIn('<link rel="manifest" href="/portal.webmanifest">', page)
+        # asked for with cookies: without them Android names the app in the default language
+        self.assertIn('<link rel="manifest" href="/portal.webmanifest" crossorigin="use-credentials">', page)
         status, headers, body = call(self.portal, "/portal.webmanifest", HTTP_COOKIE="lang=zh-TW")
         self.assertEqual((status, headers["Content-Type"]), (200, "application/manifest+json"))
         self.assertIn("Cookie", headers["Vary"])
@@ -1162,6 +1175,59 @@ public = false
             width, height = int.from_bytes(picture[16:20], "big"), int.from_bytes(picture[20:24], "big")
             self.assertEqual(f"{width}x{height}", icon["sizes"], icon["src"])
         self.assertIn("manifest-src 'self'", call(self.portal, "/")[1]["Content-Security-Policy"])
+
+    def test_the_menu_of_the_home_screen_icon_holds_the_sites_a_visitor_sees(self):
+        self.write("""
+[[site]]
+mount = "/infra"
+folder = "Infra Game"
+name = "CoreLab"
+subtitle = "インフラ運用トレーニングゲーム"
+icon = "/apple-touch-icon.png"
+
+[site.en-GB]
+subtitle = "Infrastructure operations training game"
+
+[[site]]
+mount = "/memo"
+folder = "Memo"
+name = "Memo"
+public = false
+""")
+        asked = {"HTTP_COOKIE": "lang=en-GB"}
+        menu = json.loads(call(self.portal, "/portal.webmanifest", host=PUBLIC, **asked)[2])["shortcuts"]
+        self.assertEqual(
+            menu[0],
+            {
+                "name": "CoreLab",
+                "description": "Infrastructure operations training game",
+                "url": "/infra/",
+                "icons": [{"src": "/infra/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}],
+            },
+        )
+        self.assertEqual([item["name"] for item in menu], ["CoreLab", "NewsBridge"])
+        menu = json.loads(call(self.portal, "/portal.webmanifest", **asked)[2])["shortcuts"]
+        self.assertEqual([(item["name"], item["icons"]) for item in menu][1:], [("Memo", []), ("NewsBridge", [])])
+        self.write(self.config.read_text(encoding="utf-8").replace("/apple-touch-icon.png", "/icon.svg"))
+        self.assertIn("icon はサイトの中の PNG", call(self.portal, "/")[2])
+
+    def test_scroll_motion_begins_readable(self):
+        """A picture of the whole page (an iPhone's "Full Page" screenshot) shows what was not scrolled to yet in the
+        first state of its animation: the release notes were blank in it (2026-12-26). So what is tied to the scroll
+        begins out of its place or smaller, never pale, cut away or behind a shutter."""
+        tied = {}
+        for name in ("portal.css", "floor.css"):
+            css = (homepage.PACKAGE / name).read_text(encoding="utf-8")
+            frames = dict(re.findall(r"@keyframes ([\w-]+) \{\n(.*?)\n\}", css, re.S))
+            for rule in re.findall(r"\{([^{}]*animation-timeline:[^{}]*)\}", css):
+                for used in re.findall(r"animation: ([\w-]+)", rule):
+                    tied[used] = frames[used]
+        self.assertGreater(len(tied), 3)
+        for name, frame in tied.items():
+            self.assertNotRegex(frame, r"opacity|clip-path|visibility|filter", name)
+        self.assertRegex(tied["shutter-up"], r"\A  from \{\n    transform: translateY\(-102%\);")  # open
+        # a bay that is a scroll container of its own would keep the page's scroll from its shutter
+        self.assertIn("overflow: clip;", (homepage.PACKAGE / "floor.css").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
