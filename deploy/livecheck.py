@@ -199,7 +199,7 @@ def check(base: str) -> list[str]:
     _, agents = get("/val/agents", "text/html", "/val/media/")
     picture = re.search(r'src="(/val/media/[^"]+)"', agents)
     if picture:
-        get(picture.group(1), "image/png")
+        get(picture.group(1), "image/")  # a WebP once the smaller picture is made
     # Y2 Converter: the page leads to the PC app (it converts only there), and the app's download page
     get("/y2/", "text/html", 'href="/app"')
     get("/y2/api/health", "application/json", '"ok":true')
