@@ -222,7 +222,7 @@ html[data-text-size="xl"] {
   right: 1.25rem;
   bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
-  width: min(23rem, calc(100vw - 2rem));
+  width: min(23rem, calc(100% - 2rem));
   padding: 1.25rem 1.25rem 1rem;
   border: 1px solid var(--edge, #7d7f84);
   border-radius: var(--r, 2px);
