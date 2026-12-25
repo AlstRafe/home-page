@@ -20,5 +20,7 @@ MemoryMax=260M
 MemorySwapMax=150M
 ExecStart=/srv/sites/venv/bin/python collector.py --once
 # Lowest priority: on the 1/8-OCPU VM every CPU-second the collector takes is one the sites wait for.
+Slice=upkeep.slice
+CPUWeight=20
 Nice=19
 TimeoutStartSec=50min

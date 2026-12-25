@@ -99,6 +99,16 @@ VM へは鍵の SSH でも入れる（Tailscale がなくてよい）: PC の公
 - **持ち主の操作履歴**: `/owner` の下に、ログイン・パスワード違い・ログアウト・合言葉の作成（日本時間、接続元の上 3 つ、端末）
 - **負荷試験**: `python deploy/loadtest.py http://127.0.0.1:5000`（CI の Load でも毎回）
 
+## 速さのための設定（2026-12-25 に測った値）
+
+VM.Standard.E2.1.Micro は 1/8 OCPU・メモリ 952 MB・ネットワーク越しのディスク。何が効くかは `vmbench.py` が測る（`/_ops` の `diag.bench`）。
+
+- **CPU は VM 全体で 0.1 秒あたり約 0.05 秒**。使い切ると、次の 0.1 秒までどの処理も止まる。40 ms までの仕事はそのままの速さで終わり、160 ms の仕事は 300 ms かかる。だから 1 ページの計算は 40 ms までに収める。並べて動かしても速くならない（2 つの CPU で 1 つの枠）
+- **裏の仕事は [`systemd/upkeep.slice`](systemd/upkeep.slice) に入れる**（取り込み・収集・バックアップ・点検・Ubuntu の更新）。合わせて 0.1 秒あたり 0.025 秒まで。優先度（Nice・CPUWeight）は、枠を使い切ったあとの待ちには効かない
+- **`MemoryLow` は上の slice にも要る**。サービスだけに書いても効かない（`tune.sh` が system.slice に合計を置く）
+- **ディスク**: `tune.sh` が、4 KB のために 2 MB 読む先読みを 128 KB に下げる
+- **制限だけの変更は再起動しない**: `setup.sh` の `needs_start`。`MemoryLow` や `CPUWeight` は動いているサービスにそのまま入る
+
 ## うまくいかないとき
 
 - **ssh で入れない**: 古い tailnet だと SSH の許可がない。管理画面の Access controls の `"ssh"` に `{"action": "check", "src": ["autogroup:member"], "dst": ["autogroup:self"], "users": ["autogroup:nonroot", "root"]}` を足す
@@ -118,6 +128,7 @@ import_news_data.py      PC から来た News Site のデータを取り込む
 backup.py                News Site の instance/ を毎日保存（sites-backup.timer）
 diag.py                  VM の状態を state/diag.json に（root、5 分ごと、sites-diag.timer）。/_ops が合言葉つきで返す
 vmbench.py               VM の CPU の上限の効き方とディスクの速さを測る（ファイルが変わったときに 1 度、40 秒。/_ops の diag.bench）
+tune.sh                  カーネルと systemd の設定: メモリ・ディスク・TCP、使わない常駐を止める（起動のたびと、変わったとき）
 watchdog/                サーバーが 3 分続けて答えないと再起動（Go、root、1 分ごと、sites-watchdog.timer）。答えた・答えないを
                          state/uptime.json に日ごとに数える（公開の稼働状況 /status の元）。毎分動くので Python をやめた:
                          1 回の CPU 約 75 ms → 6 ms、systemctl 13 回 → 1 回（2026-12-17 測定）

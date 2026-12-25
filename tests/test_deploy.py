@@ -9,6 +9,7 @@ import json
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -287,6 +288,58 @@ class WatchdogTest(unittest.TestCase):
             with self.subTest(arch):
                 self.assertTrue(binary.is_file())
                 self.assertEqual(binary.read_bytes()[:4], b"\x7fELF")
+
+
+class UnitsTest(unittest.TestCase):
+    """The limits in deploy/systemd and tune.sh that only work together."""
+
+    UNITS = ROOT / "deploy" / "systemd"
+
+    @staticmethod
+    def values(text: str, name: str) -> list[str]:
+        return re.findall(rf"^{name}=(.*)$", text, re.M)
+
+    def test_the_slice_grants_what_its_services_ask_to_keep(self):
+        # memory.low of a service counts only as far as the slice above has it too
+        tune = (ROOT / "deploy" / "tune.sh").read_text("utf-8")
+        granted = int(re.search(r"^drop_in system\.slice .*MemoryLow=(\d+)M", tune, re.M)[1])
+        asked = int(re.search(r"^drop_in caddy\.service .*MemoryLow=(\d+)M", tune, re.M)[1])
+        for file in self.UNITS.glob("homepage*.service"):
+            low, high = (
+                int(self.values(file.read_text("utf-8"), name)[0][:-1]) for name in ("MemoryLow", "MemoryHigh")
+            )
+            self.assertLess(low, high, file.name)
+            asked += low
+        self.assertLessEqual(asked, granted)
+        self.assertLessEqual(granted, 500, "half of the VM's 952 MB at most: the kernel and the upkeep need the rest")
+
+    def test_upkeep_leaves_the_cpu_to_the_pages(self):
+        slices = {file.name: self.values(file.read_text("utf-8"), "Slice") for file in self.UNITS.glob("*.service")}
+        upkeep = {name for name, found in slices.items() if found == ["upkeep.slice"]}
+        self.assertEqual(
+            upkeep,
+            {"news-collector.service", "sites-backup.service", "sites-diag.service", "sites-duckdns.service"}
+            | {"sites-update.service"},
+        )
+        quota = self.values((self.UNITS / "upkeep.slice").read_text("utf-8"), "CPUQuota")
+        self.assertLessEqual(int(quota[0].rstrip("%")), 25)
+
+    @unittest.skipIf(sys.platform == "win32", "bash")
+    def test_only_what_a_service_starts_with_restarts_it(self):
+        """setup.sh needs_start: a changed limit or comment reaches a running service without a restart."""
+        setup = (ROOT / "deploy" / "setup.sh").read_text("utf-8")
+        function = setup[setup.index("needs_start() {") :].split("\n}\n", 1)[0] + "\n}\n"
+        folder = Path(tempfile.mkdtemp())
+        unit = (self.UNITS / "homepage-news.service").read_text("utf-8")
+        for name, text in {
+            "same": unit,
+            "limits": unit.replace("MemoryHigh=250M", "MemoryHigh=240M\nCPUQuota=90%").replace("# ", "# x "),
+            "port": unit.replace("HOME_PORT=5001", "HOME_PORT=5009"),
+        }.items():
+            (folder / name).write_text(text, encoding="utf-8", newline="\n")
+        script = function + "for name in same limits port missing; do needs_start same $name && echo $name; done; true"
+        done = subprocess.run(["bash", "-c", script], cwd=folder, capture_output=True, text=True, check=True)
+        self.assertEqual(done.stdout.split(), ["port", "missing"], done.stderr)
 
 
 class UptimeTest(unittest.TestCase):

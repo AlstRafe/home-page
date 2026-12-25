@@ -1,0 +1,13 @@
+# What is not a visitor's page: the look at GitHub every minute, the hourly collection, the backup, the VM's report on
+# itself, and Ubuntu's own jobs (tune.sh puts apt, man-db, … here).
+# The hypervisor lets this VM run for about 50 ms of every 100, all of it together (vmbench.py, 2026-12-25). Whoever
+# used that up, a visitor's page waits for the next 100 ms, however low the priority of what used it (Nice and
+# CPUWeight only choose between two that want to run at the same moment). So all of these together get 25 ms of every
+# 100, which leaves a page as much at any time, and half of what the disk can read (about 24 MB/s at its size).
+[Unit]
+Description=Upkeep of the sites and the VM, out of the visitors' way
+
+[Slice]
+CPUQuota=25%
+CPUWeight=20
+IOReadBandwidthMax=/ 12M
