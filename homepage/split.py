@@ -274,17 +274,19 @@ class FromMain:
         lang = dict(item.split("=", 1) for item in environ.get("QUERY_STRING", "").split("&") if "=" in item).get(
             "lang", "ja"
         )
-        made: dict = {}
+        return self._json(start_response, self.preview(lang))
+
+    def preview(self, lang: str) -> dict:
+        """What the site has now, for its card on the list."""
         for app in self.apps:
             if app.preview is not None:
                 try:
-                    made = app.preview(lang)
+                    return app.preview(lang)
                 except TypeError:
-                    made = app.preview()
+                    return app.preview()
                 except Exception:  # a preview never breaks the list
-                    made = {}
-                break
-        return self._json(start_response, made)
+                    return {}
+        return {}
 
     def _find(self, environ, start_response):
         asked = dict(parse_qsl(environ.get("QUERY_STRING", "")))

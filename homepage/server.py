@@ -58,6 +58,7 @@ from homepage import (
     build,
     common,
     handover,
+    i18n,
     ops,
     owner_page,
     packed,
@@ -811,9 +812,8 @@ def main(argv: list[str] | None = None) -> int:
     # 全サイト共通の部品（homepage/common.py）: どのプロセスでも、どのページにも同じに
     layered = common.Layer(portal)
     app = Public(layered, names.visitor, settings.moved_to, Owner())
-    if only:
-        app = split.FromMain(app, layered, apps, secret)
-    app = Guard(app)
+    from_main = split.FromMain(app, layered, apps, secret) if only else None
+    app = Guard(from_main or app)
 
     def started_answering() -> None:
         if only:
@@ -843,6 +843,9 @@ def main(argv: list[str] | None = None) -> int:
             for site in apps:
                 if site.ready is not None:
                     site.ready(max(0.0, until - time.monotonic()))
+            if from_main is not None:  # the list asks for them next, and the first takes a second or two
+                for lang in i18n.LANGS:
+                    from_main.preview(lang)
             settle()
         warmer.start(ready=settle, first=not taken)
     try:

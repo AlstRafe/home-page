@@ -18,7 +18,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from homepage import App, handover, server, split
+from homepage import App, handover, i18n, server, split
 
 #: A server of its own on homepage.server.serve: every answer names the version it read at its start, and its process.
 SERVER = """
@@ -198,7 +198,14 @@ class TakingOverTests(unittest.TestCase):
         return [b"<!doctype html><title>x</title>"]
 
     def run_main(self, taken, sites=None) -> int:
-        app = App("/shop", "/shop", self.shop, "Shop", ready=lambda seconds: self.did.append("ready"))
+        app = App(
+            "/shop",
+            "/shop",
+            self.shop,
+            "Shop",
+            preview=lambda lang: self.did.append(f"preview {lang}"),
+            ready=lambda seconds: self.did.append("ready"),
+        )
 
         def serve(app, hosts, port, *, supervised, reason, taken, started):
             self.did.append("serve")
@@ -224,7 +231,8 @@ class TakingOverTests(unittest.TestCase):
 
     def test_the_first_pages_come_before_the_visitors(self):
         self.assertEqual(self.run_main([object()]), 0)
-        self.assertEqual([*dict.fromkeys(self.did)], ["page", "ready", "serve", "live"])
+        previews = [f"preview {lang}" for lang in i18n.LANGS]
+        self.assertEqual([*dict.fromkeys(self.did)], ["page", "ready", *previews, "serve", "live"])
 
     def test_a_start_with_nothing_to_take_over_answers_at_once(self):
         self.assertEqual(self.run_main([]), 0)
