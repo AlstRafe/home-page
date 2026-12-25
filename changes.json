@@ -2,6 +2,33 @@
   "changes": [
     {
       "day": "2026-12-25",
+      "kind": "fix",
+      "pr": [106],
+      "ja": "リンクを X・Discord・LINE などに貼ると、どのページでもサイト共通の絵しか出ていませんでした。そのページの題名を大きく入れた絵と、説明が出るようにしました（全サイト）。",
+      "ko": "링크를 카카오톡·X·Discord 등에 붙이면 어느 페이지든 사이트 공통 이미지만 나왔습니다. 이제 그 페이지의 제목을 크게 넣은 이미지와 설명이 나옵니다(모든 사이트). 카카오톡 미리보기는 한국어로 나옵니다.",
+      "en-GB": "A link pasted into X, Discord, LINE and other apps showed one picture for the whole site. It now shows a picture with that page's title and a description, on every site.",
+      "zh-TW": "把連結貼到 LINE、X、Discord 等 App 時，不管哪一頁都只顯示網站共用的圖片。現在會顯示印有該頁標題的圖片和說明（所有網站）。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "fix",
+      "pr": [106],
+      "ja": "リリースノートのフィードを RSS リーダーに登録すると、どの言語で見ていても日本語で届いていました。見ていた言語で届くようにしました。",
+      "ko": "릴리스 노트의 피드를 RSS 리더에 등록하면 어떤 언어로 보고 있었든 일본어로 왔습니다. 이제 보고 있던 언어로 옵니다.",
+      "en-GB": "The feed of the release notes always reached an RSS reader in Japanese. It now comes in the language you were reading.",
+      "zh-TW": "把版本資訊的訂閱加入 RSS 閱讀器後，不論當時用哪種語言瀏覽，收到的都是日文。現在會以你瀏覽時的語言送達。"
+    },
+    {
+      "day": "2026-12-25",
+      "kind": "better",
+      "pr": [106],
+      "ja": "ブラウザーのタブとブックマーク、スマホのホーム画面での名前を、「サイト一覧」から「Hangar」にしました。",
+      "ko": "브라우저 탭과 북마크, 휴대폰 홈 화면에 나오는 이름을 ‘사이트 목록’에서 ‘Hangar’로 바꿨습니다.",
+      "en-GB": "Browser tabs, bookmarks and a phone's home screen now say “Hangar” instead of “All sites”.",
+      "zh-TW": "瀏覽器分頁、書籤和手機主畫面上的名稱，從「網站列表」改為「Hangar」。"
+    },
+    {
+      "day": "2026-12-25",
       "kind": "better",
       "pr": [104],
       "ja": "初めて開いたときの案内を短くしました。ページに書いてあることは繰り返しません。閉じなくても、2 ページ見たあとは出なくなります（全サイト）。",

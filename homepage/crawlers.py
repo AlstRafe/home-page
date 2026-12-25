@@ -13,12 +13,15 @@ import re
 
 #: Words in the User-Agent of a crawler (case-insensitive).
 CRAWLER = re.compile(r"bot\b|bot/|crawl|spider|slurp|scrap|fetcher|archiver|bytespider|petalbot|semrush|ahrefs", re.I)
-#: Fetchers that make the card of a link someone pasted: they read a page once, as a person would.
+#: Fetchers that make the card of a link someone pasted: they read a page once, as a person would. They ask with
+#: ``Accept: */*`` and name neither a language nor what the page is for (no ``Sec-Fetch-Dest``).
 PREVIEW = re.compile(
-    r"discordbot|twitterbot|slackbot|slack-imgproxy|facebookexternalhit|facebot|telegrambot|whatsapp|"
-    r"linkedinbot|skypeuripreview|line/|linespider|embedly|mastodon|bluesky|cardyb|redditbot|applebot",
+    r"discordbot|twitterbot|slackbot|slack-imgproxy|facebookexternalhit|facebot|kakaotalk|telegrambot|whatsapp|"
+    r"linkedinbot|skypeuripreview|line/|linespider|embedly|summalybot|mastodon|bluesky|cardyb|redditbot|applebot",
     re.I,
 )
+#: The ones of them that keep to robots.txt: they may read every page there (Portal.robots).
+POLITE = ("Twitterbot", "facebookexternalhit", "LinkedInBot", "Discordbot")
 #: How a browser's name begins. Anything else is a program (curl, the server's own warm-up, the live check): counted
 #: apart, never blocked.
 BROWSER = re.compile(r"(Mozilla|Opera)/", re.I)
@@ -31,6 +34,14 @@ def kind(agent: str) -> str:
     if CRAWLER.search(agent):
         return "crawler"
     return "person" if BROWSER.match(agent) else "script"
+
+
+def language(environ) -> str:
+    """What ``Accept-Language`` would say of a preview fetcher whose readers have one language ("" for the rest):
+    a link pasted into KakaoTalk is read in Korean, and its fetcher does not say so."""
+    if environ.get("HTTP_ACCEPT_LANGUAGE", "").strip():
+        return ""
+    return "ko" if "kakaotalk" in environ.get("HTTP_USER_AGENT", "").lower() else ""
 
 
 def _pattern(rule: str) -> re.Pattern:

@@ -312,4 +312,4 @@ def page(environ, sites: list, own: list[tuple[str, str, str]], title: str) -> s
         f'<div class="notes-days found">{"".join(parts)}</div>'
     )
     head = '<meta name="robots" content="noindex">'
-    return shell(lang, home, f"{e(heading)} · {e(title)}", main, brand=title, body="notes search", head=head)
+    return shell(lang, home, f"{e(heading)} · {e(title)}", main, body="notes search", head=head)

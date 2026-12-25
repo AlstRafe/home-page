@@ -347,9 +347,7 @@ def page(environ, rows: list[Row], title: str, data: dict | None = None, now: fl
         f'<p class="notes-feed"><a href="{e(home)}status.json">status.json</a></p></div></section>'
     )
     head = f'<meta name="description" content="{e(lead)}">'
-    return shell(
-        lang, home, f"{e(heading)} · {e(title)}", main, brand=title, body="notes status-page", head=head, here="status"
-    )
+    return shell(lang, home, f"{e(heading)} · {e(title)}", main, body="notes status-page", head=head, here="status")
 
 
 def _row(row: Row, state: dict, data: dict, today: date, lang: str) -> str:

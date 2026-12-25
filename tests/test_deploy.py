@@ -253,12 +253,30 @@ class LivecheckTest(unittest.TestCase):
 
         def fetch(url, more=None):
             asked.append(url)
-            old = url.endswith("/val/") and asked.count(url) <= 4  # both visits of the first two rounds
+            old = url.endswith("/val/") and asked.count(url) <= 6  # the three visits of the first two rounds
             return 200, {}, b"<p>" if old else page, 0.1
 
         with mock.patch.object(livecheck, "fetch", fetch), mock.patch("sys.stdout", io.StringIO()):
             self.assertEqual(livecheck.parts_problems("https://x", limit=60, step=0), [])
-        self.assertEqual((asked.count("https://x/val/"), asked.count("https://x/news/")), (6, 2))
+        self.assertEqual((asked.count("https://x/val/"), asked.count("https://x/news/")), (9, 3))
+
+    def test_a_pasted_link_without_a_picture_of_its_title_is_reported(self):
+        def answers(image: str, picture: tuple[int, dict]):
+            def fetch(url, more=None):
+                self.assertEqual(more, livecheck.SHARED)
+                if url == "https://x/changes":
+                    return 200, {}, f'<meta property="og:image" content="{image}">'.encode(), 0.1
+                self.assertEqual(url, "https://x/_common/og.png?t=a&k=b")
+                return *picture, b"", 0.1
+
+            return mock.patch.object(livecheck, "fetch", fetch)
+
+        card, drawn = "https://x/_common/og.png?t=a&amp;k=b", (200, {"Content-Type": "image/png"})
+        with answers(card, drawn):
+            self.assertEqual(livecheck.card_problems("https://x"), [])
+        for image, picture in (("https://x/og.png?v=1", drawn), (card, (404, {"Content-Type": "text/plain"}))):
+            with self.subTest(image), answers(image, picture):
+                self.assertEqual(len(livecheck.card_problems("https://x")), 1)
 
     def test_the_page_for_a_site_that_is_down_is_looked_at(self):
         page = livecheck.DOWN_PAGE.encode()

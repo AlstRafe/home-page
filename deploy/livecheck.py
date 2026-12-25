@@ -57,6 +57,10 @@ RESTART_SECONDS = 4 * 60
 HEADERS = {"Accept": "text/html,*/*", "Accept-Encoding": "gzip", "Accept-Language": "ja", "User-Agent": "livecheck"}
 #: How a page is asked for from the second visit on: by the site's service worker, not by the browser itself.
 AGAIN = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Sec-Fetch-Dest": "empty"}
+#: How the fetcher of a pasted link asks (X, Discord, LINE): for anything, and not saying that it is for a page.
+SHARED = {"Accept": "*/*", "User-Agent": "Twitterbot/1.0"}
+#: The picture a pasted link shows, drawn from the page's title (homepage/ogcard.py).
+CARD = "/_common/og.png?"
 #: In the page for a site that is down (deploy/fallback/index.html).
 DOWN_PAGE = "一時的に表示できません"
 #: In every page of every site (homepage/common.py): the search across all sites, the text size.
@@ -209,6 +213,7 @@ def check(base: str) -> list[str]:
     _, robots = get("/robots.txt", "text/plain", "User-agent")
     problems += sitemap_problems(base, robots)
     problems += parts_problems(base)
+    problems += card_problems(base)
     # What runs (for --expect), the list as a phone app, and a card's search box (Riot IDs carry a #).
     get("/version.json", "application/json", '"versions"')
     get("/portal.webmanifest", "application/manifest+json", '"icons"')
@@ -235,17 +240,34 @@ def lacks_parts(base: str, path: str, more: dict[str, str]) -> bool:
 
 def parts_problems(base: str, limit: float = RESTART_SECONDS, step: float = WAIT_STEP) -> list[str]:
     """The sites whose pages come without the parts all sites share, on the first visit or on a later one (NewsBridge
-    lost them on nearly every later visit until 2026-12-25, and no check opened a page twice). The sites' own processes
-    follow a new version one after another, so a page without them is asked again for ``limit`` seconds."""
+    lost them on nearly every later visit until 2026-12-25, and no check opened a page twice), or as the fetchers of a
+    pasted link get them (none had them until 2026-12-25). The sites' own processes follow a new version one after
+    another, so a page without them is asked again for ``limit`` seconds."""
     start = time.monotonic()
     paths = ("/", "/news/", "/infra/", "/val/", "/y2/")
-    left = [(path, visit, more) for path in paths for visit, more in (("最初に", {}), ("2 回目からの", AGAIN))]
+    visits = (("最初に", {}), ("2 回目からの", AGAIN), ("貼ったリンクを読みに来るものの", SHARED))
+    left = [(path, visit, more) for path in paths for visit, more in visits]
     while left := [one for one in left if lacks_parts(base, one[0], one[2])]:
         if time.monotonic() - start >= limit:
             break
         print(f"待っています: 共通の部品がまだない所 {len(left)}", flush=True)
         time.sleep(step)
     return [f"{path}: {visit}開き方で、共通の部品（全サイト検索、文字の大きさ）がありません" for path, visit, _ in left]
+
+
+def card_problems(base: str) -> list[str]:
+    """Whether a pasted link shows a picture of its own page's title: the server needs Pillow and the font for it, and
+    leaves the sites' own pictures in the pages without a word when one is missing."""
+    try:
+        _, _, body, _ = fetch(base + "/changes", SHARED)
+        image = html.unescape(meta(body.decode("utf-8", "replace"), "og:image"))
+        if not image.startswith(base + CARD):
+            return [f"/changes: 貼ったリンクに出る絵が、題名の入ったカードではありません（{image!r}）"]
+        status, headers, _, _ = fetch(image, SHARED)
+    except ConnectionError as error:
+        return [f"/changes: 貼ったリンクに出る絵を確かめられません（{error}）"]
+    kind = headers.get("Content-Type", "")
+    return [] if (status, kind) == (200, "image/png") else [f"{CARD}…: 共有カードの絵が出ません（{status} {kind}）"]
 
 
 def down_page_problems(base: str, limit: float = 90.0, step: float = WAIT_STEP) -> list[str]:

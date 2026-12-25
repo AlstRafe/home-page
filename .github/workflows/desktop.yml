@@ -73,6 +73,13 @@ jobs:
         run: >-
           python -m pip install -r VALORANT-Project/requirements.txt -r VALORANT-Project/requirements-desktop.txt
           -r y2-converter/requirements.txt pyinstaller==6.22.3 pillow==13.0.0
+      # ほかのサイトが隣にあるここでだけ動くテスト（ci.yml には home-page しか無いので、飛ばされる）
+      - name: The app's pages
+        if: steps.stamp.outputs.skip != '1'
+        working-directory: Home Page
+        env:
+          PYTHONPATH: ${{ github.workspace }}/VALORANT-Project;${{ github.workspace }}/y2-converter
+        run: python -m unittest discover -s tests -p test_desktop.py
       # パッケージ（とそのテンプレートなど。--collect-data は --paths のパッケージを見つけない）は bundle の最上位、各リポジトリの changes.json と CoreLab はクローンと同じ名前のフォルダー
       # （homepage/desktop.py の _own_folders）。VAL Tracker の changes.json は最上位にも（VAL のシェルが読む）
       - name: Build

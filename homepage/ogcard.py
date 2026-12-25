@@ -21,7 +21,7 @@ import secrets
 import threading
 from pathlib import Path
 
-from homepage import HOME
+from homepage import HOME, web
 
 FOLDER = HOME / "instance"
 KEY = FOLDER / "common.key"
@@ -30,6 +30,8 @@ KEEP = 400
 WIDTH, HEIGHT = 1200, 630
 #: 題名の後ろに付くサイト名の区切り（「Player#JP1 | VAL Tracker」→ 題名と「VAL Tracker」）
 SEPARATORS = (" | ", "｜", " – ", " — ", " - ", " · ")
+#: 区切りの後ろの長さ（文字）: これより長ければ、サイト名ではなく題名の続き
+LABEL = 32
 #: CJK の太字と標準（Linux: fonts-noto-cjk、Windows: 游ゴシック／メイリオ）。Pan-CJK の ttc は日本語の字形が 0 番
 FONTS = (
     ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
@@ -104,13 +106,18 @@ def ready() -> bool:
 
 
 def split_title(title: str) -> tuple[str, str]:
-    """「題名 | サイト名」→ (題名, サイト名)。区切りが無ければ (題名, "")。"""
-    title = " ".join(title.split())
-    for separator in SEPARATORS:
-        head, found, tail = title.rpartition(separator)
-        if found and head.strip() and 0 < len(tail.strip()) <= 32:
-            return head.strip(), tail.strip()
-    return title, ""
+    """「題名 | サイト名」→ (題名, サイト名)、「題名｜読み比べ | サイト名」→ (題名, サイト名 · 読み比べ): カードに大きく
+    描くのは、そのページだけの言葉。区切りが無ければ (題名, "")。"""
+    title, label = _last_part(" ".join(title.split()), SEPARATORS)
+    title, part = _last_part(title, ("｜",)) if label else (title, "")
+    return title, f"{label} · {part}" if part else label
+
+
+def _last_part(title: str, separators) -> tuple[str, str]:
+    """いちばん後ろの区切りで 2 つに。後ろが長いとき（区切りではなく題名の中の線）と、区切りが無いときは (題名, "")。"""
+    at, separator = max((title.rfind(separator), separator) for separator in separators)
+    head, tail = title[:at].strip(), title[at + len(separator) :].strip()
+    return (head, tail) if at > 0 and head and 0 < len(tail) <= LABEL else (title, "")
 
 
 def _tokens(text: str) -> list[str]:
@@ -168,8 +175,9 @@ def wrap(text: str, font, width: int, lines: int) -> list[str]:
 def _face(draw, face: str, label: str, big) -> int:
     """サイトの顔: 印とサイト名。題名に使える幅を返す。"""
     _, ink, _, act = FACES[face]
-    if face == "":  # 格納庫の床: 名前を右下に、床に沈めて（アドレスには重ねない）
-        draw.text((452, HEIGHT - 196), "HANGAR", font=big(210), fill=act)
+    if face == "":  # 格納庫の床: 名前を右下に、床に沈めて（右端の余白まで。アドレスには重ねない）
+        name = big(180)
+        draw.text((WIDTH - LEFT // 2 - name.getlength("HANGAR"), HEIGHT - 176), "HANGAR", font=name, fill=act)
     elif face == "/survey":  # 方眼紙
         for at in range(0, WIDTH, 30):
             draw.line((at, 0, at, HEIGHT), fill=act)
@@ -222,7 +230,8 @@ def card(title: str, label: str, host: str, signature: str, face: str = "") -> b
     """署名が合っていれば PNG（取っておいたものか、今描いたもの）、合わなければ None。"""
     if face not in FACES or not hmac.compare_digest(signature, sign(title, label, host, face)):
         return None
-    name = hashlib.sha256(f"{title}\0{label}\0{host}\0{face}".encode()).hexdigest()[:32] + ".png"
+    drawn = web.version(Path(__file__))  # このファイル（描き方）を変えたら、取っておいた絵は使わない
+    name = hashlib.sha256(f"{drawn}\0{title}\0{label}\0{host}\0{face}".encode()).hexdigest()[:32] + ".png"
     kept = CACHE / name
     try:
         return kept.read_bytes()

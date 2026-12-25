@@ -12,6 +12,7 @@ a text without a translation is shown in Japanese.
 from __future__ import annotations
 
 import html
+import re
 from datetime import datetime
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
@@ -827,6 +828,19 @@ def _shown_before(environ) -> str:
     if page.netloc != environ.get("HTTP_HOST") or unquote(page.path) != here:
         return ""
     return _without_lang(parse_qsl(page.query, keep_blank_values=True))
+
+
+#: Addresses a program reads again and again by itself: a feed in a reader, a calendar.
+SUBSCRIBED = re.compile(r"\.(?:atom|xml|ics)$")
+
+
+def speaking(environ, lang: str) -> dict:
+    """``environ`` with ``lang`` as the choice, for this answer alone. ``/changes.atom?lang=ko`` is answered in Korean
+    at once: a feed reader keeps no cookie and sends no language, so its address says it (a redirect to the address
+    without it always came out in Japanese). The query stays as it is: a site's own feed names its language too."""
+    others = [part.strip() for part in environ.get("HTTP_COOKIE", "").split(";")]
+    kept = [part for part in others if part and part.partition("=")[0].strip() != COOKIE]
+    return dict(environ, HTTP_COOKIE="; ".join([*kept, f"{COOKIE}={lang}"]))
 
 
 def set_cookie(lang: str, secure: bool = False) -> tuple[str, str]:

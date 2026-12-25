@@ -25,6 +25,10 @@ class CrawlerTests(unittest.TestCase):
         self.assertEqual(crawlers.kind("Mozilla/5.0 (compatible; AhrefsBot/7.0)"), "crawler")
         self.assertEqual(crawlers.kind(DISCORD), "preview")
         self.assertEqual(crawlers.kind("facebookexternalhit/1.1"), "preview")
+        self.assertEqual(crawlers.kind("kakaotalk-scrap/1.0"), "preview")
+        self.assertEqual(crawlers.kind("Mozilla/5.0 (compatible; SummalyBot/5.2.0)"), "preview")  # Misskey
+        for name in crawlers.POLITE:
+            self.assertEqual(crawlers.kind(f"{name}/1.0"), "preview", name)
         self.assertEqual(crawlers.kind(CHROME), "person")
         self.assertEqual(crawlers.kind("curl/8.5.0"), "script")
         self.assertEqual(crawlers.kind("sites-warmup"), "script")  # the server's own, and no visitor who waits
