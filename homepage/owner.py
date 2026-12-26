@@ -15,7 +15,7 @@ is made to be slow), so tries cannot keep the small server busy either: a few wa
 button pressed twice), more are refused.
 
 A cookie may carry the tag of the account's device it was given to (homepage/accounts.py: an owner's
-account signs in with its code): signing that device out puts the tag in ``REVOKED`` beside ``FILE``,
+account signs in with its ID and password): signing that device out puts the tag in ``REVOKED`` beside ``FILE``,
 which every site's process reads. What happened when, from where and on what device is kept there too.
 """
 
@@ -62,7 +62,7 @@ def _unb64(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def _hash(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+def scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
     return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, maxmem=64 * 1024 * 1024, dklen=32)
 
 
@@ -72,7 +72,7 @@ def write(password: str, path: Path = FILE) -> None:
         raise ValueError(f"パスワードは {SHORTEST} 文字以上にしてください。")
     salt = secrets.token_bytes(16)
     data = {
-        "scrypt": {**SCRYPT, "salt": _b64(salt), "hash": _b64(_hash(password, salt, **SCRYPT))},
+        "scrypt": {**SCRYPT, "salt": _b64(salt), "hash": _b64(scrypt(password, salt, **SCRYPT))},
         "key": _b64(secrets.token_bytes(32)),
     }
     _put(path, json.dumps(data))
@@ -148,7 +148,7 @@ class Owner:
             if not self._trying.acquire(timeout=PATIENCE):
                 return "busy"
             try:
-                right = hmac.compare_digest(_hash(password[:1024], data["salt"], **data["cost"]), data["hash"])
+                right = hmac.compare_digest(scrypt(password[:1024], data["salt"], **data["cost"]), data["hash"])
             finally:
                 self._trying.release()
         finally:

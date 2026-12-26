@@ -1,9 +1,10 @@
 """アカウントのページ（保管場所は homepage/accounts.py、同期は homepage/accountsync.py）。一覧のプロセスだけが答える:
 
-- ``/account``: コードを作る・入る。入ったあとは、同期の様子、端末の一覧、自分の履歴（見るだけ）、コードの作り直し、退会
+- ``/account``: 登録とログイン（ID とパスワード）。入ったあとは、同期の様子、端末の一覧、自分の履歴（見るだけ）、ID と
+  パスワードの決め直し、退会
 - ``/account/data.json``: 自分の記録の書き出し
 - ``/_account/sync``: 同期（homepage/common/account.js から）
-- ``/owner/users``・``/owner/log``: owner だけ。利用者（名前・停止・ログアウト・データを見る・削除・登録の開閉）と、
+- ``/owner/users``・``/owner/log``: owner だけ。利用者（名前・仮のパスワード・停止・ログアウト・データを見る・削除・登録の開閉）と、
   全員の履歴（確認・メモ・削除）。ほかの人には「無いページ」
 
 フォームはふつうの POST で、JavaScript なしでも動く（同期だけは要る）。
@@ -27,11 +28,16 @@ LOG_SHOWN = 20
 LOG_PAGE = 50
 #: 試したあとの言葉と、答えの状態
 PROBLEMS = {
-    "wrong": ("401 Unauthorized", "コードが違います。16 文字をもう一度確かめてください。"),
+    "wrong": ("401 Unauthorized", "ID かパスワードが違います。"),
     "busy": ("429 Too Many Requests", "試した回数が多すぎます。少し待ってからもう一度どうぞ。"),
     "stopped": ("403 Forbidden", "このアカウントは管理者が止めています。"),
     "closed": ("403 Forbidden", "いまは新しいアカウントを作れません。"),
     "full": ("503 Service Unavailable", "いまは新しいアカウントを作れません。"),
+    "id": ("400 Bad Request", "ID は、半角の英数字と「.」「_」「-」の 3〜20 文字で、英数字から始めてください。"),
+    "taken": ("409 Conflict", "この ID はもう使われているか、使えないものです。ほかの ID にしてください。"),
+    "short": ("400 Bad Request", "パスワードが短すぎます。{n} 文字以上にしてください。"),
+    "long": ("400 Bad Request", "パスワードは 128 文字までです。"),
+    "easy": ("400 Bad Request", "推測されやすいパスワードです。ほかのものにしてください。"),
 }
 
 
@@ -123,6 +129,26 @@ class Page:
         return (
             f'<form method="post"{where} class="settings-row"><input type="hidden" name="do" value="{do}">{fields}{check}'
             f'<button type="submit" class="button{" quiet" if quiet else ""}">{self.say(words)}</button></form>'
+        )
+
+    def alert(self, problem: str, least: int) -> str:
+        words = PROBLEMS[problem][1] if problem in PROBLEMS else ""
+        return f'<p class="problem" role="alert">{mark(self.text(words, n=least), self.lang)}</p>' if words else ""
+
+    def sign(self, do: str, words: str, *, login: str = "", new: bool = False, least: int = 0, need: bool = True):
+        """ID とパスワードのフォーム。``new``: 決めるとき（ブラウザが強いものを勧め、覚える）。``need``: ID が要る。"""
+        password = "新しいパスワード" if do == "set" and login else "パスワード"
+        return (
+            f'<form method="post" action="/account" class="signin"><input type="hidden" name="do" value="{do}">'
+            f'<label for="{do}-id">ID</label><input id="{do}-id" name="id" value="{html.escape(login)}"'
+            f' maxlength="{accounts.LOGIN_MAX}" autocomplete="username" autocapitalize="none" autocorrect="off"'
+            f' spellcheck="false"{" required" if need else ""}>'
+            f'<label for="{do}-password">{self.say(password)}</label><input id="{do}-password" name="password" type="password"'
+            f' maxlength="{accounts.PASSWORD_MAX}"'
+            + (f' minlength="{least}" autocomplete="new-password"' if new else ' autocomplete="current-password"')
+            + f' required><label class="choice" hidden><input type="checkbox" data-reveal="{do}-password">'
+            f"<span>{self.say('パスワードを表示')}</span></label>"
+            f'<button class="button" type="submit">{self.say(words)}</button></form>'
         )
 
     def table(self, rows) -> str:
@@ -231,26 +257,29 @@ def _sync(page: Page):
 # -- /account ---------------------------------------------------------------------------------------------
 
 
-def _account(page: Page, found, visitor: bool, problem: str = "", typed: str = ""):
+def _least(visitor: bool) -> int:
+    """パスワードの長さ。owner になるアカウントは /owner のパスワードと同じだけ。"""
+    return accounts.PASSWORD_MIN if visitor else owner_login.SHORTEST
+
+
+def _account(page: Page, found, visitor: bool, problem: str = "", typed: str = "", at: str = ""):
+    """``problem``: 送ったフォーム（``at``）を断ったわけ。``typed``: そこに入れた ID。"""
     if found is None:
-        return _signed_out(page, visitor, problem, typed)
-    return _signed_in(page, *found, visitor)
+        return _signed_out(page, visitor, problem, typed, at)
+    return _signed_in(page, *found, visitor, problem, typed)
 
 
-def _signed_out(page: Page, visitor: bool, problem: str, name: str):
-    say = page.say
-    status, message = PROBLEMS.get(problem, ("200 OK", ""))
-    alert = f'<p class="problem" role="alert">{mark(page.text(message), page.lang)}</p>' if message else ""
-    making = problem in ("closed", "full")
-    if page.store.open or not visitor:
+def _signed_out(page: Page, visitor: bool, problem: str, typed: str, at: str):
+    say, store, least = page.say, page.store, _least(visitor)
+    alert = page.alert(problem, least)
+    if store.open or not visitor:
         new = (
             page.lead(
-                "メールアドレスもパスワードも要りません。作ると「合言葉コード」が 1 つ出るので、それを控えてください。"
+                "ID は半角の英数字と「.」「_」「-」で 3〜20 文字、パスワードは {n} 文字以上です。メールアドレスは要りません。",
+                n=least,
             )
-            + '<form method="post" class="signin"><input type="hidden" name="do" value="new">'
-            f'<label for="account-name">{say("名前（なくてもよい）")}</label>'
-            f'<input id="account-name" name="name" maxlength="{accounts.NAME_MAX}" autocomplete="nickname" value="{html.escape(name)}">'
-            f'<button class="button" type="submit">{say("アカウントを作る")}</button></form>'
+            + (alert if at == "new" else "")
+            + page.sign("new", "アカウントを作る", login=typed if at == "new" else "", new=True, least=least)
             + page.lead(
                 "このサイトの管理者は、預かった記録を見たり消したりできます。ログインの日時・IP アドレス・端末の種類は 1 年残します。400 日使わないアカウントは消えます。",
                 "fine",
@@ -258,29 +287,41 @@ def _signed_out(page: Page, visitor: bool, problem: str, name: str):
         )
     else:
         new = page.lead("いまは新しいアカウントを作れません。")
+    codes = store.codes
     old = (
-        f'{"" if making else alert}<form method="post" class="signin"><input type="hidden" name="do" value="login">'
-        '<input type="text" name="username" value="Hangar" autocomplete="username" class="visually-hidden" tabindex="-1" aria-hidden="true">'
-        f'<label for="account-code">{say("合言葉コード（16 文字）")}</label>'
-        '<input id="account-code" name="code" type="password" autocomplete="current-password" autocapitalize="characters"'
-        ' spellcheck="false" required>'
-        f'<button class="button" type="submit">{say("ログイン")}</button></form>'
-        + page.lead("大文字と小文字、間の「-」は、どちらでも入れます。", "fine")
+        (alert if at == "login" else "")
+        + page.sign("login", "ログイン", login=typed if at == "login" else "", need=not codes)
+        + page.lead(
+            "パスワードを忘れたら、ログイン中の端末のこのページで決め直せます。ログイン中の端末が無いときは、管理者に頼んでください。",
+            "fine",
+        )
+        + (
+            page.lead(
+                "前の「合言葉コード」を持っている人は、ID を空けて、パスワードの欄にコードを入れてください。", "fine"
+            )
+            if codes
+            else ""
+        )
     )
     main = (
         f'<div class="notes-head"><h1>{say("アカウント")}</h1>'
         + page.lead(
             "ログインすると、保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、どの端末でも同じになります。ログインしなくても、すべてのサイトを今までどおり使えます。"
         )
-        + f'{alert if making else ""}</div><div id="common-account" class="notes-days">'
-        + page.part("コードを持っている", old)
-        + page.part("はじめて使う", new)
+        + '</div><div id="common-account" class="notes-days">'
+        + "".join(
+            page.part(heading, body)
+            # 断ったフォームを上に: 開いてすぐ、わけが見える
+            for heading, body in sorted(
+                (("ログイン", old), ("はじめて使う", new)), key=lambda one: at == "new" and one[1] is old
+            )
+        )
         + "</div>"
     )
-    return page.send(page.text("アカウント"), main, status)
+    return page.send(page.text("アカウント"), main, PROBLEMS[problem][0] if problem in PROBLEMS else "200 OK")
 
 
-def _signed_in(page: Page, user, device, visitor: bool):
+def _signed_in(page: Page, user, device, visitor: bool, problem: str = "", typed: str = ""):
     say, store, e = page.say, page.store, html.escape
     owner = store.is_owner(user)
     words = {
@@ -322,9 +363,30 @@ def _signed_in(page: Page, user, device, visitor: bool):
         + "</li>"
         for item in store.devices(user["id"])
     )
-    code = page.lead(
-        "コードを忘れたときや、だれかに知られたかもしれないときに。前のコードは使えなくなり、ほかの端末はログアウトします。"
-    ) + page.button("code", "新しいコードを作る")
+    # ID とパスワード: 決めたあと、断ったとき、まだコードのアカウントのときは、いちばん上に出す
+    done = page.environ.get("QUERY_STRING", "") == "done=set" and not problem
+    least = _least(visitor and not owner)
+    if done:
+        said = f'<p class="ask" role="status">{mark(page.text("ID とパスワードを決めました。ほかの端末はログアウトしました。"), page.lang)}</p>'
+    elif user["login"]:
+        said = page.lead("変えると、ほかの端末はログアウトします。パスワードを忘れたときも、ここで決め直せます。")
+    else:
+        said = page.lead(
+            "ログインが ID とパスワードに変わりました。ここで決めてください。決めるまでは、今までのコードで入れます。",
+            "ask",
+        )
+    secret = page.part(
+        "ID とパスワード",
+        said
+        + page.alert(problem, least)
+        + page.sign("set", "変える" if user["login"] else "決める", login=typed or user["login"], new=True, least=least)
+        + page.lead(
+            "ID は半角の英数字と「.」「_」「-」で 3〜20 文字、パスワードは {n} 文字以上です。メールアドレスは要りません。",
+            "fine",
+            n=least,
+        ),
+    )
+    first = done or bool(problem) or not user["login"]
     rename = (
         '<form method="post" class="signin"><input type="hidden" name="do" value="name">'
         f'<label for="account-name">{say("名前（なくてもよい）")}</label>'
@@ -346,25 +408,26 @@ def _signed_in(page: Page, user, device, visitor: bool):
         )
         if owner:
             admin = page.lead(
-                "このアカウントは owner です。このコードで入った端末では、すべてのサイトのすべての機能が使えます。"
+                "このアカウントは owner です。このアカウントでログインした端末では、すべてのサイトのすべての機能が使えます。"
             )
         elif store.owner is not None and store.owner.ready:
             admin = page.lead(
-                "この端末は owner としてログインしています。このアカウントを owner にすると、ほかの端末でもコードだけで全権限になります。"
+                "この端末は owner としてログインしています。このアカウントを owner にすると、ほかの端末でも ID とパスワードだけで全権限になります。"
             ) + page.button("owner", "このアカウントを owner にする", quiet=False)
         admin = page.part("owner", admin + links)
     main = (
-        f'<div class="notes-head"><h1>{e(user["name"]) or say("アカウント")}</h1></div>'
+        f'<div class="notes-head"><h1>{e(user["name"] or user["login"]) or say("アカウント")}</h1></div>'
         f'<div id="common-account" class="notes-days"{data}>'
+        + (secret if first else "")
         + page.part("記録の同期", sync)
         + admin
         + page.part("ログイン中の端末", f'<ul class="devices">{rows}</ul>')
         + page.part(
             "自分の履歴",
-            page.lead("心当たりのないログインがあれば、新しいコードを作ってください。")
+            page.lead("心当たりのないログインがあれば、パスワードを変えてください。")
             + page.own_log(user["id"], device["made"]),
         )
-        + page.part("合言葉コード", code)
+        + ("" if first else secret)
         + page.part("名前", rename)
         + page.part("ログアウト", leave)
         + page.part(
@@ -374,30 +437,8 @@ def _signed_in(page: Page, user, device, visitor: bool):
         )
         + "</div>"
     )
-    return page.send(user["name"] or page.text("アカウント"), main)
-
-
-def _code_page(page: Page, code: str, user, extra=()):
-    """コードを見せる（この 1 度だけ）。フォームを送ると、ブラウザがコードをパスワードとして覚えるか聞く。"""
-    say, e = page.say, html.escape
-    shown = accounts.spaced(code)
-    main = (
-        f'<div class="notes-head"><h1>{say("合言葉コード")}</h1>'
-        + page.lead("このコードを控えてください。見られるのはこの 1 度だけです。")
-        + f'<p class="code-shown"><code class="copy" id="code-shown">{e(shown)}</code></p>'
-        f'<p class="settings-row"><button type="button" class="button quiet" data-copy="code-shown"'
-        f' data-done="{say("コピーしました")}" aria-live="polite" hidden>{say("コピー")}</button></p>'
-        + page.lead(
-            "ほかの端末では、/account でこのコードを入れるとログインできます。コードを知っている人はだれでも入れるので、人に見せないでください。"
-        )
-        + '<form method="post" class="signin"><input type="hidden" name="do" value="kept">'
-        f'<input type="text" name="username" value="{e(user["name"] or "Hangar")}" autocomplete="username" class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>'
-        f'<input type="password" name="code" value="{e(shown)}" autocomplete="new-password" class="visually-hidden" tabindex="-1" aria-hidden="true" readonly>'
-        f'<button class="button" type="submit">{say("控えました")}</button></form>'
-        + page.lead("ブラウザに保存するか聞かれたら、保存しておくと次から選ぶだけで入れます。", "fine")
-        + f'</div><div id="common-account" data-id="{e(user["id"])}"></div>'
-    )
-    return page.send(page.text("合言葉コード"), main, "200 OK", extra)
+    status = PROBLEMS[problem][0] if problem in PROBLEMS else "200 OK"
+    return page.send(user["name"] or user["login"] or page.text("アカウント"), main, status)
 
 
 def _give(page: Page, user, token: str) -> list[tuple[str, str]]:
@@ -411,25 +452,20 @@ def _give(page: Page, user, token: str) -> list[tuple[str, str]]:
 
 def _posted(page: Page, form: dict, found, visitor: bool):
     store, environ, do = page.store, page.environ, form.get("do", "")
-    if do == "kept":
-        return page.go("/account")
-    if do in ("new", "login") and found is not None:
-        return page.go("/account")
-    if do == "new":
-        name = accounts.clean_text(form.get("name"), accounts.NAME_MAX)
-        made = store.create(name, environ, owner=not visitor)
-        if isinstance(made, str):
-            return _account(page, None, visitor, made, name)
-        user, code, token = made
-        store.record("account-new", environ, user)
-        return _code_page(page, code, user, _give(page, user, token))
-    if do == "login":
-        entered = store.login(form.get("code", ""), environ)
+    if do in ("new", "login"):
+        if found is not None:
+            return page.go("/account")
+        login, password = form.get("id", ""), form.get("password", "")
+        if do == "new":
+            entered = store.create(login, password, environ, owner=not visitor)
+        else:
+            entered = store.login(login, password, environ)
         if isinstance(entered, str):
-            store.record("busy" if entered == "busy" else f"account-{entered}", environ)
-            return _account(page, None, visitor, entered)
+            if do == "login":  # ある ID なら、本人の履歴にも（打たれた文字は残さない: パスワードのこともある）
+                store.record("busy" if entered == "busy" else f"account-{entered}", environ, store.by_login(login))
+            return _account(page, None, visitor, entered, login[: accounts.LOGIN_MAX], do)
         user, token = entered
-        store.record("account-login", environ, user)
+        store.record("account-new" if do == "new" else "account-login", environ, user)
         return page.go("/account", *_give(page, user, token))
     if found is None:
         return page.go("/account")
@@ -447,10 +483,13 @@ def _posted(page: Page, form: dict, found, visitor: bool):
     elif do == "name":
         store.rename(user["id"], form.get("name", ""))
         store.record("account-name", environ, store.user(user["id"]))
-    elif do == "code":
-        code = store.renew_code(user["id"], device["id"])
-        store.record("account-code", environ, user)
-        return _code_page(page, code, user)
+    elif do == "set":
+        owner = not visitor or store.is_owner(user)
+        why = store.set_login(user["id"], form.get("id", ""), form.get("password", ""), owner, keep=device["id"])
+        if why:
+            return _account(page, found, visitor, why, form.get("id", "")[: accounts.LOGIN_MAX])
+        store.record("account-password", environ, store.user(user["id"]))
+        return page.go("/account?done=set")
     elif do == "owner" and not visitor and store.owner is not None and store.owner.ready:
         store.make_owner(user["id"])
         store.record("account-owner", environ, user)
@@ -496,7 +535,7 @@ def _users(page: Page, asked: dict):
         return _user(page, user) if user else page.go("/owner/users")
     people = store.users()
     rows = "".join(
-        f'<li><p><a href="/owner/users?id={person["id"]}"><strong>{e(person["name"] or person["id"])}</strong></a>'
+        f'<li><p><a href="/owner/users?id={person["id"]}"><strong>{e(accounts.called(person))}</strong></a>'
         + (' <span class="chip">owner</span>' if store.is_owner(person) else "")
         + (f' <span class="chip warn">{say("停止中")}</span>' if person["stopped"] else "")
         + f"<br>{say('最後に使った日時')}: {ownerpage.stamp(person['seen'], False)}"
@@ -562,7 +601,15 @@ def _user(page: Page, user):
     )
     rights = ""
     if not mine:  # owner のアカウントは、本人の /account で
-        rights = page.part(
+        if user["login"]:
+            rights = page.part(
+                "パスワード",
+                page.lead(
+                    "忘れた人に渡す、仮のパスワードを作ります。今のパスワードは使えなくなり、全端末がログアウトします。"
+                )
+                + page.button("lend", "仮のパスワードを作る", fields=ident),
+            )
+        rights += page.part(
             "停止と削除",
             (
                 page.button("start", "停止を解除する", fields=ident)
@@ -572,11 +619,14 @@ def _user(page: Page, user):
             )
             + page.button("delete", "アカウントを削除する", fields=ident, sure="元に戻せないことを確かめました"),
         )
+    identity = (
+        f"ID <code>{e(user['login'])}</code>" if user["login"] else say("ID はまだ決めていません（コードで入る人）")
+    )
     chips = ' <span class="chip">owner</span>' if mine else ""
     chips += f' <span class="chip warn">{say("停止中")}</span>' if user["stopped"] else ""
     main = (
-        f'<div class="notes-head"><h1>{e(user["name"] or user["id"])}{chips}</h1>'
-        f"<p>ID <code>{user['id']}</code> · {say('作成')}: {ownerpage.stamp(user['made'])}</p>"
+        f'<div class="notes-head"><h1>{e(accounts.called(user))}{chips}</h1>'
+        f"<p>{identity} · {say('作成')}: {ownerpage.stamp(user['made'])}</p>"
         f'<p class="settings-row"><a class="button quiet" href="/owner/users">{say("利用者の管理")}</a>'
         f'<a class="button quiet" href="/owner/log?user={user["id"]}">{say("この人の履歴")}</a></p></div><div class="notes-days">'
         + page.part("名前", name)
@@ -590,7 +640,24 @@ def _user(page: Page, user):
         + rights
         + "</div>"
     )
-    return page.send(user["name"] or user["id"], main)
+    return page.send(accounts.called(user), main)
+
+
+def _lent(page: Page, user, password: str):
+    """仮のパスワードを見せる（この 1 度だけ）。"""
+    say, e = page.say, html.escape
+    main = (
+        f'<div class="notes-head"><h1>{say("仮のパスワード")}</h1>'
+        + page.lead("このパスワードを本人に渡してください。見られるのはこの 1 度だけです。")
+        + f"<p>ID <code>{e(user['login'])}</code></p>"
+        f'<p class="code-shown"><code class="copy" id="code-shown">{e(password)}</code></p>'
+        f'<p class="settings-row"><button type="button" class="button" data-copy="code-shown"'
+        f' data-done="{say("コピーしました")}" aria-live="polite" hidden>{say("コピー")}</button>'
+        f'<a class="button quiet" href="/owner/users?id={user["id"]}">{say("戻る")}</a></p>'
+        + page.lead("本人がログインしたら、/account で自分のパスワードに変えてもらってください。", "fine")
+        + "</div>"
+    )
+    return page.send(page.text("仮のパスワード"), main)
 
 
 def _pretty(key: str, value: str) -> str:
@@ -615,6 +682,12 @@ def _users_posted(page: Page, form: dict, found):
     if do == "name":
         store.rename(ident, form.get("name", ""))
         user = store.user(ident)
+    elif do == "lend" and not mine and user["login"]:
+        password = store.lend_password(ident)
+        if not password:
+            return page.go(f"/owner/users?id={ident}")
+        store.record("admin-password", environ, user)
+        return _lent(page, user, password)
     elif do == "signout":
         store.sign_out(ident)
     elif do == "device" and _whole(form.get("device")):
@@ -665,7 +738,7 @@ def _log(page: Page, asked: dict):
         )
     person = store.user(who) if who else None
     title = page.text("この人の履歴") if who else page.text("全員の履歴")
-    name = f"<p><strong>{e((person['name'] if person else '') or who)}</strong></p>" if who else ""
+    name = f"<p><strong>{e(accounts.called(person) if person else who)}</strong></p>" if who else ""
     main = (
         f'<div class="notes-head"><h1>{e(title)}</h1>{name}'
         + page.lead(

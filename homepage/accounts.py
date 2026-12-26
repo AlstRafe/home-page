@@ -1,12 +1,16 @@
-"""全サイト共通のアカウント: 名前もメールアドレスも要らず、「合言葉コード」だけで入る。
+"""全サイト共通のアカウント: ID とパスワードで入る。メールアドレスは預からない。
 
-- コードはサーバーが作る 16 文字（80 ビット）で、作ったときに 1 度だけ見せる。ここに残すのは SHA-256 だけ。人が考えた
-  パスワードと違って当てられない長さなので、遅いハッシュ（scrypt）は要らず、VM の小さな CPU を使わない
+- パスワードは scrypt のハッシュだけを残す（``Press``: 計算は 1 つずつ。VM の小さな CPU をふさがせない）。推し量る人は、
+  同じ所から（``WRONG_NEAR``）と、同じ ID へ（``WRONG_ID``。その人がいつも使う所からは別）の回数で断る
+- メールが無いので、忘れたときの道は 2 つ: ログイン中の端末で決め直す（今のパスワードは聞かない）か、owner が
+  /owner/users で仮のパスワードを作って渡す
+- 2026-12-26 の昼までは、サーバーが作る 16 文字の「合言葉コード」だけで入った。そのころのアカウントは、本人が ID と
+  パスワードを決めるまでコードで入れる（``login``）。決めるとコードは消える
 - 入った端末は ``COOKIE``（端末ごとの乱数、``devices`` に SHA-256）で見分け、1 台ずつログアウトさせられる
 - 権限は 3 つ: 訪問者（今までどおり、データは端末の中だけ）、利用者（データを全端末で同期。各サイトから見れば訪問者の
   まま）、owner（全部）。owner は /owner のパスワードで入った端末でアカウントを作るか「owner にする」を押したもの。
-  そのコードで入った端末には、owner の cookie（homepage/owner.py）も渡す。/owner のパスワードを決め直すと鍵が変わり、
-  どのアカウントも owner でなくなる（コードが漏れたときの非常口）
+  そのアカウントで入った端末には、owner の cookie（homepage/owner.py）も渡す。/owner のパスワードを決め直すと鍵が変わり、
+  どのアカウントも owner でなくなる（アカウントのパスワードが漏れたときの非常口）
 - 履歴（``log``）: ログインなどの日時（秒まで）・IP アドレス・端末。本人は自分のものを見るだけ、owner は全員のものを見て、
   メモを付け、消せる
 
@@ -17,6 +21,7 @@ accounts.sqlite3（deploy/backup.py が毎日写しを取る）。一覧のプ�
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -24,6 +29,7 @@ import socket
 import sqlite3
 import threading
 import time
+import unicodedata
 from collections import deque
 from pathlib import Path
 
@@ -37,7 +43,20 @@ REPEATED = (*REFUSED, "admin-view")
 COOKIE = "__Host-user"
 #: 端末がログインしたままでいる長さ（cookie の上限）。使うたびに延びる
 SECONDS = owner_login.SECONDS
-#: 読み違えやすい I O 0 1 を除いた 32 文字 × 16 = 80 ビット
+#: ID: 半角の英数字と . _ -（大文字と小文字は同じもの）
+LOGIN = re.compile(r"[a-z0-9][a-z0-9._-]{2,19}")
+LOGIN_MIN, LOGIN_MAX = 3, 20
+#: 管理者のふりができる ID は、owner だけが取れる
+RESERVED = frozenset(("admin", "administrator", "hangar", "owner", "root", "support", "system"))
+PASSWORD_MIN, PASSWORD_MAX = 8, 128
+#: だれもが最初に試すもの（小文字で。長さが足りないものは要らない）
+COMMON = frozenset(
+    "password password1 password12 password123 passw0rd p@ssw0rd p@ssword 12345678 123456789 1234567890 123123123 "
+    "87654321 987654321 0987654321 11223344 1q2w3e4r 1q2w3e4r5t 1qaz2wsx zaq12wsx qwertyui qwertyuiop qwerty12 qwerty123 "
+    "asdfghjk asdfghjkl zxcvbnm1 abcd1234 abc12345 abcdefgh abcdefg1 iloveyou sunshine princess football baseball "
+    "superman starwars pokemon1 letmein1 welcome1 valorant valorant1 doraemon sakura12 changeme trustno1".split()
+)
+#: 合言葉コードと仮のパスワード: 読み違えやすい I O 0 1 を除いた 32 文字 × 16 = 80 ビット
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 16
 CODE = re.compile(rf"[{ALPHABET}]{{{CODE_LENGTH}}}")
@@ -54,6 +73,8 @@ LOG_MAX = 50_000
 NEW_LIMITS = ((3600, 60), (86400, 300))
 NEW_NEAR = ((3600, 5), (86400, 10))
 WRONG_NEAR = ((60, 10), (3600, 60))
+#: 1 つの ID へ、どこからでも（本人の端末がいつもいる所からは数えない: 他人が本人を閉め出せない）
+WRONG_ID = ((3600, 30), (86400, 100))
 #: 「最後に使った時刻」を書くのは、この間に 1 度
 SEEN_EVERY = 3600
 
@@ -91,6 +112,33 @@ def spaced(code: str) -> str:
     return "-".join(code[at : at + 4] for at in range(0, len(code), 4))
 
 
+def tidy_login(typed: object) -> str:
+    """「　Ｔａｒｏ 」 -> 「taro」。ID の形でなければ ""。"""
+    login = unicodedata.normalize("NFKC", str(typed or "")).strip().lower()
+    return login if LOGIN.fullmatch(login) else ""
+
+
+def tidy_password(typed: object) -> str:
+    """全角で打っても半角で打っても同じもの。前後の空白もパスワードのうち。"""
+    return unicodedata.normalize("NFKC", str(typed or ""))
+
+
+def weak(password: str, login: str, least: int = PASSWORD_MIN) -> str:
+    """使えないパスワードのわけ（"short"・"long"・"easy"）。使えるなら ""。"""
+    if len(password) < least:
+        return "short"
+    if len(password) > PASSWORD_MAX:
+        return "long"
+    plain = password.lower()
+    easy = plain in COMMON or len(set(plain)) < 4 or (login in plain and len(plain) - len(login) < 4)
+    return "easy" if easy else ""
+
+
+def called(user) -> str:
+    """画面と履歴での呼び名: 名前、なければ ID、それもなければ（まだコードのアカウント）番号。"""
+    return user["name"] or user["login"] or user["id"]
+
+
 def clean_text(text: object, most: int) -> str:
     """名前やメモ: 1 行の、見える文字だけ。"""
     return "".join(c for c in " ".join(str(text or "").split()) if c.isprintable())[:most].strip()
@@ -122,6 +170,42 @@ class Limit:
         self._at.setdefault(who, deque(maxlen=max(most for _, most in self.spans))).append(now)
 
 
+class Press:
+    """パスワードのハッシュ（scrypt）。わざと重い計算なので 1 つずつで、待てる数も決まっている。"""
+
+    def __init__(self) -> None:
+        self._one = threading.Lock()
+        self._queue = threading.BoundedSemaphore(1 + owner_login.WAITING)
+
+    def _work(self, password: str, salt: bytes, cost: dict[str, int]) -> bytes | None:
+        if not self._queue.acquire(blocking=False):
+            return None
+        try:
+            if not self._one.acquire(timeout=owner_login.PATIENCE):
+                return None
+            try:
+                return owner_login.scrypt(password, salt, **cost)
+            finally:
+                self._one.release()
+        finally:
+            self._queue.release()
+
+    def make(self, password: str) -> str | None:
+        """残す形: ``n$r$p$塩$ハッシュ``。混んでいれば None。"""
+        salt, cost = secrets.token_bytes(16), owner_login.SCRYPT
+        made = self._work(password, salt, cost)
+        return None if made is None else "$".join((*(str(cost[key]) for key in "nrp"), salt.hex(), made.hex()))
+
+    def check(self, password: str, kept: str) -> bool | None:
+        """合っているか（混んでいれば None）。``kept`` が空（そんな ID は無い）でも同じだけかかり、必ず違う。"""
+        n, r, p, salt, right = (kept or _NOBODY).split("$")
+        made = self._work(password, bytes.fromhex(salt), {"n": int(n), "r": int(r), "p": int(p)})
+        return None if made is None else hmac.compare_digest(made, bytes.fromhex(right)) and bool(kept)
+
+
+_NOBODY = "$".join((*(str(owner_login.SCRYPT[key]) for key in "nrp"), "00" * 16, "00" * 32))
+
+
 class Store:
     """アカウントの保管場所。``owner``（homepage.owner.Owner）: owner の権限と cookie をそこから。"""
 
@@ -133,7 +217,9 @@ class Store:
         self.lock = threading.RLock()
         self._db: sqlite3.Connection | None = None
         self._swept = 0.0
-        self.new_all, self.new_near, self.wrong_near = Limit(NEW_LIMITS), Limit(NEW_NEAR), Limit(WRONG_NEAR)
+        self.new_all, self.new_near = Limit(NEW_LIMITS), Limit(NEW_NEAR)
+        self.wrong_near, self.wrong_id = Limit(WRONG_NEAR), Limit(WRONG_ID)
+        self.press = Press()
 
     def db(self) -> sqlite3.Connection:
         """``lock`` を持って使う。"""
@@ -145,6 +231,11 @@ class Store:
             con.execute("PRAGMA journal_mode=WAL")
             con.execute("PRAGMA synchronous=NORMAL")
             con.executescript(_SCHEMA)
+            have = {row["name"] for row in con.execute("PRAGMA table_info(users)")}
+            for column in ("login", "password"):  # 合言葉コードだけのころの表に足す
+                if column not in have:
+                    con.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            con.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_login ON users (login) WHERE login != ''")
             if fresh:
                 self.path.chmod(0o600)
             self._db = con
@@ -187,7 +278,7 @@ class Store:
         same = (
             action,
             user["id"] if user else "",
-            name or (user["name"] if user else ""),
+            name or (called(user) if user else ""),
             ip,
             owner_login.device(environ),
         )
@@ -279,47 +370,95 @@ class Store:
         """新しいアカウントをだれでも作れるか（owner はいつでも作れる）。"""
         return self.option("signup", "open") == "open"
 
-    def create(self, name: str, environ, owner: bool = False, now: float | None = None):
-        """(アカウント, コード, cookie の値)。作れないときは理由（"closed"・"busy"・"full"）。"""
+    def create(self, login: str, password: str, environ, owner: bool = False, now: float | None = None):
+        """(アカウント, cookie の値)。作れないときは理由（"closed"・"busy"・"full"・"id"・"taken"・"short"・"long"・"easy"）。"""
         now = time.time() if now is None else now
         near = owner_login.client(environ)
         if not owner:
             if not self.open:
                 return "closed"
-            if self.new_near.full(near, now) or self.new_all.full("", now):
+            if self.new_near.full(near, now) or self.new_all.full("", now) or self.wrong_near.full(near, now):
                 return "busy"
         self.sweep(now)
-        with self.lock:
-            con = self.db()
-            if self.count() >= USERS_MAX:
-                return "full"
-            code, user_id = new_code(), secrets.token_hex(5)
-            con.execute(
-                "INSERT INTO users (id, code, name, made, seen, owner) VALUES (?, ?, ?, ?, ?, ?)",
-                (user_id, _digest(code), clean_text(name, NAME_MAX), now, now, self._mark() if owner else ""),
-            )
-            user = self.user(user_id)
+        if self.count() >= USERS_MAX:
+            return "full"
+        chosen = self._choose(login, password, owner)
+        if isinstance(chosen, str):
+            if chosen == "taken":  # どの ID があるかを、いくつも確かめられないように
+                self.wrong_near.add(near, now)
+            return chosen
+        user_id = secrets.token_hex(5)
+        try:
+            with self.lock:
+                self.db().execute(
+                    "INSERT INTO users (id, code, name, made, seen, owner, login, password) VALUES (?, ?, '', ?, ?, ?, ?, ?)",
+                    (user_id, secrets.token_bytes(32), now, now, self._mark() if owner else "", *chosen),
+                )
+        except sqlite3.IntegrityError:  # 調べてから書くまでの間に、ほかの人が取った
+            return "taken"
         self.new_near.add(near, now)
         self.new_all.add("", now)
-        return user, code, self._sign_in(user, environ, now)
+        user = self.user(user_id)
+        return user, self._sign_in(user, environ, now)
 
-    def login(self, typed: str, environ, now: float | None = None):
-        """(アカウント, cookie の値)。入れないときは理由（"wrong"・"busy"・"stopped"）。"""
+    def _choose(self, login: str, password: str, owner: bool, mine: str = "") -> tuple[str, str] | str:
+        """選んだ ID とパスワードの (ID, 残す形)。使えなければ理由。``mine``: 自分のアカウント（その ID は使われていてよい）。"""
+        login, password = tidy_login(login), tidy_password(password)
+        if not login:
+            return "id"
+        holder = self.by_login(login)
+        if (holder is not None and holder["id"] != mine) or (login in RESERVED and not owner):
+            return "taken"
+        why = weak(password, login, owner_login.SHORTEST if owner else PASSWORD_MIN)
+        if why:
+            return why
+        kept = self.press.make(password)
+        return "busy" if kept is None else (login, kept)
+
+    def by_login(self, login: str):
+        login = tidy_login(login)
+        with self.lock:
+            return self.db().execute("SELECT * FROM users WHERE login = ?", (login,)).fetchone() if login else None
+
+    def login(self, login: str, password: str, environ, now: float | None = None):
+        """(アカウント, cookie の値)。入れないときは理由（"wrong"・"busy"・"stopped"）。パスワードの欄に合言葉コードでもよい
+        （ブラウザが前に覚えたものを入れてくる）。"""
         now = time.time() if now is None else now
-        near = owner_login.client(environ)
+        near, user = owner_login.client(environ), self.by_login(login)
         if self.wrong_near.full(near, now):
             return "busy"
-        code = tidy(typed)
-        with self.lock:
-            user = (
-                self.db().execute("SELECT * FROM users WHERE code = ?", (_digest(code),)).fetchone() if code else None
-            )
-        if user is None:
+        if user is not None and self.wrong_id.full(user["id"], now):
+            if near not in {device["ip"] for device in self.devices(user["id"])}:
+                return "busy"
+        old = self._by_code(password) if user is None else None
+        if old is not None:
+            user, right = old, True
+        else:
+            right = self.press.check(tidy_password(password)[: PASSWORD_MAX + 1], user["password"] if user else "")
+        if right is None:
+            return "busy"
+        if not right:
             self.wrong_near.add(near, now)
+            if user is not None:
+                self.wrong_id.add(user["id"], now)
             return "wrong"
         if user["stopped"]:
             return "stopped"
         return user, self._sign_in(user, environ, now)
+
+    def _by_code(self, typed: str):
+        """合言葉コードのアカウント（ID とパスワードをまだ決めていないものだけ）。"""
+        code = tidy(typed)
+        if not code:
+            return None
+        with self.lock:
+            return self.db().execute("SELECT * FROM users WHERE code = ? AND login = ''", (_digest(code),)).fetchone()
+
+    @property
+    def codes(self) -> bool:
+        """まだコードで入るアカウントがあるか（無くなれば、コードの入れ方も書かない）。"""
+        with self.lock:
+            return self.db().execute("SELECT 1 FROM users WHERE login = '' LIMIT 1").fetchone() is not None
 
     def _sign_in(self, user, environ, now: float) -> str:
         token = secrets.token_urlsafe(32)
@@ -367,13 +506,32 @@ class Store:
                 con.execute("UPDATE users SET seen = ? WHERE id = ?", (now, user["id"]))
         return user, device
 
-    def renew_code(self, user_id: str, keep: int) -> str:
-        """新しいコード。前のコードは使えなくなり、この端末（``keep``）のほかはログアウトする。"""
-        code = new_code()
-        with self.lock:
-            self.db().execute("UPDATE users SET code = ? WHERE id = ?", (_digest(code), user_id))
+    def set_login(self, user_id: str, login: str, password: str, owner: bool, keep: int | None = None) -> str:
+        """ID とパスワードを決める・決め直す。だめなら理由。この端末（``keep``）のほかはログアウトし、コードは消える。"""
+        chosen = self._choose(login, password, owner, mine=user_id)
+        if isinstance(chosen, str):
+            return chosen
+        try:
+            with self.lock:
+                self.db().execute(
+                    "UPDATE users SET login = ?, password = ?, code = ? WHERE id = ?",
+                    (*chosen, secrets.token_bytes(32), user_id),
+                )
+        except sqlite3.IntegrityError:
+            return "taken"
         self.sign_out(user_id, others_than=keep)
-        return code
+        return ""
+
+    def lend_password(self, user_id: str) -> str:
+        """仮のパスワード（忘れた人へ owner が渡す）。前のパスワードは使えなくなり、全端末がログアウトする。"""
+        password = spaced(new_code())
+        kept = self.press.make(password)
+        if kept is None:
+            return ""
+        with self.lock:
+            self.db().execute("UPDATE users SET password = ? WHERE id = ? AND login != ''", (kept, user_id))
+        self.sign_out(user_id)
+        return password
 
     # -- アカウントと端末 -------------------------------------------------------------------------------
 

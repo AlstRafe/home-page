@@ -14,6 +14,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -32,6 +33,9 @@ WINDOWS = (
 )
 
 
+PASSWORD = "a horse and a battery"
+
+
 def words(page: str) -> str:
     return page.replace("<wbr>", "").replace("\xa0", " ").replace("⁠", "")
 
@@ -46,66 +50,170 @@ class Base(unittest.TestCase):
 
 
 class StoreTests(Base):
-    def test_a_code_opens_the_account_however_it_is_typed_and_is_not_kept(self):
-        user, code, token = self.store.create(" 名\n前 ", {})
-        self.assertEqual((user["name"], len(code)), ("名 前", 16))
-        for typed in (code, accounts.spaced(code), accounts.spaced(code).lower().replace("-", " "), f"　{code}\n"):
-            found, _ = self.store.login(typed, {})
-            self.assertEqual(found["id"], user["id"])
-        for typed in ("", code[:-1], code + "A", "I" * 16, None):
-            self.assertEqual(self.store.login(typed, {"REMOTE_ADDR": f"192.0.2.{len(str(typed))}"}), "wrong")
+    def test_the_id_and_the_password_open_the_account_and_the_password_is_not_kept(self):
+        user, token = self.store.create(" Ｔａｒｏ_1 ", "パスワード 12", {})
+        self.assertEqual((user["login"], accounts.called(user)), ("taro_1", "taro_1"))
+        for login, password in (("taro_1", "パスワード 12"), ("TARO_1 ", "パスワード　１２")):
+            self.assertEqual(self.store.login(login, password, {})[0]["id"], user["id"])
+        wrong = (
+            ("taro_1", "パスワード 1"),
+            ("taro_1", ""),
+            ("taro", "パスワード 12"),
+            ("", "パスワード 12"),
+            (None, None),
+        )
+        for number, (login, password) in enumerate(wrong):
+            self.assertEqual(self.store.login(login, password, {"REMOTE_ADDR": f"192.0.2.{number}"}), "wrong")
         self.store.close()
         kept = b"".join(path.read_bytes() for path in self.tmp.glob("accounts.sqlite3*"))
-        self.assertNotIn(code.encode(), kept)
+        self.assertNotIn("パスワード".encode(), kept)
         self.assertNotIn(token.encode(), kept)
         if sys.platform != "win32":  # Windows のフォルダは持ち主ごと。POSIX の許可の印は無い
             self.assertEqual((self.tmp / "accounts.sqlite3").stat().st_mode & 0o077, 0)
 
+    def test_what_cannot_be_an_id_or_a_password(self):
+        self.store.create("taro", PASSWORD, {})
+        for login, password, why in (
+            ("ab", PASSWORD, "id"),
+            ("a" * 21, PASSWORD, "id"),
+            ("-taro", PASSWORD, "id"),
+            ("太郎さん", PASSWORD, "id"),
+            ("TARO", PASSWORD, "taken"),
+            ("admin", PASSWORD, "taken"),
+            ("hanako", "a horse", "short"),
+            ("hanako", "a horse" * 20, "long"),
+            ("hanako", "Password123", "easy"),
+            ("hanako", "aabbaabbaabb", "easy"),
+            ("hanako", "hanako123", "easy"),
+        ):
+            with self.subTest(login=login, password=password):
+                self.assertEqual(self.store.create(login, password, {"REMOTE_ADDR": why}), why)
+        self.assertEqual(self.store.create("hanako", "a horse 1", {}, owner=True), "short")  # owner は長く
+        self.assertEqual(self.store.create("admin", PASSWORD, {}, owner=True)[0]["login"], "admin")
+
     def test_guessing_is_refused_for_the_one_who_guesses_only(self):
-        _, code, _ = self.store.create("", {})
-        guess, other = {"REMOTE_ADDR": "192.0.2.9"}, {"REMOTE_ADDR": "192.0.2.10"}
-        results = [self.store.login("A" * 16, guess, now=1000 + turn) for turn in range(30)]
+        home = {"REMOTE_ADDR": "192.0.2.10"}
+        self.store.create("taro", PASSWORD, home, now=1000)
+        guess = {"REMOTE_ADDR": "192.0.2.9"}
+        results = [self.store.login("taro", "A" * 16, guess, now=1000 + turn) for turn in range(12)]
         self.assertEqual((results[0], results[-1]), ("wrong", "busy"))
-        self.assertEqual(self.store.login(code, guess, now=1031), "busy")
-        self.assertEqual(self.store.login(code, other, now=1031)[0]["name"], "")
-        self.assertNotEqual(self.store.login(code, guess, now=1031 + DAY), "busy")
+        self.assertEqual(self.store.login("taro", PASSWORD, guess, now=1031), "busy")
+        self.assertNotIsInstance(self.store.login("taro", PASSWORD, home, now=1031), str)
+        self.assertNotIsInstance(self.store.login("taro", PASSWORD, guess, now=1031 + DAY), str)
+
+    def test_guessing_from_many_places_never_shuts_the_right_person_out(self):
+        home = {"REMOTE_ADDR": "192.0.2.10"}
+        self.store.create("taro", PASSWORD, home, now=1000)
+        with mock.patch.object(self.store.press, "check", return_value=False):
+            guesses = [self.store.login("taro", "x", {"REMOTE_ADDR": f"198.51.100.{n}"}, now=1000) for n in range(40)]
+        self.assertEqual((guesses[0], guesses[-1]), ("wrong", "busy"))
+        self.assertEqual(self.store.login("taro", PASSWORD, {"REMOTE_ADDR": "203.0.113.1"}, now=1001), "busy")
+        self.assertNotIsInstance(self.store.login("taro", PASSWORD, home, now=1001), str)
+
+    def test_only_a_few_wait_while_a_password_is_checked(self):
+        started, go = threading.Event(), threading.Event()
+
+        def slow(*_args, **_cost):
+            started.set()
+            go.wait(5)
+            return b""
+
+        answers = []
+        with mock.patch.object(owner, "scrypt", slow):
+            tries = [threading.Thread(target=lambda: answers.append(self.store.press.make("x"))) for _ in range(3)]
+            for one in tries:
+                one.start()
+            started.wait(5)
+            for _ in range(500):  # 3 人ともが列に入るまで
+                if self.store.press._queue._value == 0:
+                    break
+                threading.Event().wait(0.01)
+            self.assertIsNone(self.store.press.make("x"))
+            go.set()
+            for one in tries:
+                one.join(5)
+        self.assertEqual(len([answer for answer in answers if answer]), 3)
+
+    def test_an_account_of_the_code_days_chooses_an_id_and_a_password(self):
+        code = accounts.new_code()
+        with sqlite3.connect(self.store.path) as con:  # 2026-12-26 の昼までの表
+            con.execute(
+                "CREATE TABLE users (id TEXT PRIMARY KEY, code BLOB NOT NULL UNIQUE, name TEXT NOT NULL, made REAL NOT NULL,"
+                " seen REAL NOT NULL, stopped INTEGER NOT NULL DEFAULT 0, owner TEXT NOT NULL DEFAULT '')"
+            )
+            for number, digest in enumerate((accounts._digest(code), b"another")):
+                con.execute("INSERT INTO users VALUES (?, ?, '', 1, ?, 0, '')", (f"old{number}", digest, time.time()))
+        con.close()
+        self.assertTrue(self.store.codes)
+        for typed in (code, accounts.spaced(code), accounts.spaced(code).lower().replace("-", " "), f"　{code}\n"):
+            user, token = self.store.login("", typed, {})
+            self.assertEqual((user["id"], accounts.called(user)), ("old0", "old0"))
+        self.assertEqual(self.store.login("", code[:-1], {}), "wrong")
+        here = self.store.device(token)["id"]
+        self.assertEqual(self.store.set_login("old0", "taro", "short", False, here), "short")
+        self.assertEqual(self.store.set_login("old0", "taro", PASSWORD, False, here), "")
+        self.assertEqual([device["id"] for device in self.store.devices("old0")], [here])  # この端末はそのまま
+        self.assertEqual(self.store.login("", code, {}), "wrong")
+        self.assertEqual(self.store.login("taro", PASSWORD, {})[0]["id"], "old0")
+        self.assertEqual(self.store.set_login("old1", "Taro", PASSWORD, False), "taken")
+        self.assertTrue(self.store.codes)
+        self.store.set_login("old1", "jiro", PASSWORD, False)
+        self.assertFalse(self.store.codes)
+        self.store.close()  # もう 1 度開いても同じ
+        self.assertEqual(self.store.login("jiro", PASSWORD, {})[0]["id"], "old1")
 
     def test_new_accounts_have_limits_and_the_owner_can_close_the_door(self):
-        self.assertIn("busy", [self.store.create("", {"REMOTE_ADDR": "192.0.2.9"}, now=1000 + n) for n in range(30)])
+        near = {"REMOTE_ADDR": "192.0.2.9"}
+        self.assertIn("busy", [self.store.create(f"user{n}", PASSWORD, near, now=1000 + n) for n in range(12)])
         self.store.set_option("signup", "closed")
-        self.assertEqual(self.store.create("", {"REMOTE_ADDR": "192.0.2.10"}), "closed")
-        self.assertNotIsInstance(self.store.create("", {}, owner=True), str)
+        self.assertEqual(self.store.create("taro", PASSWORD, {"REMOTE_ADDR": "192.0.2.10"}), "closed")
+        self.assertNotIsInstance(self.store.create("taro", PASSWORD, {}, owner=True), str)
         with mock.patch.object(accounts, "USERS_MAX", 1):
-            self.assertEqual(self.store.create("", {}, owner=True), "full")
+            self.assertEqual(self.store.create("jiro", PASSWORD, {}, owner=True), "full")
+
+    def test_nobody_can_ask_which_ids_there_are_without_end(self):
+        self.store.create("taro", PASSWORD, {})
+        near = {"REMOTE_ADDR": "192.0.2.9"}
+        answers = [self.store.create("taro", PASSWORD, near, now=1000 + n) for n in range(12)]
+        self.assertEqual((answers[0], answers[-1]), ("taken", "busy"))
 
     def cookie(self, token):
         return {"HTTP_COOKIE": f"user={token}", "REMOTE_ADDR": "198.51.100.1"}
 
     def test_each_device_is_signed_out_by_itself(self):
-        user, code, first = self.store.create("", {})
-        _, second = self.store.login(code, {})
+        user, first = self.store.create("taro", PASSWORD, {})
+        _, second = self.store.login("taro", PASSWORD, {})
         self.assertEqual(len(self.store.devices(user["id"])), 2)
         self.store.sign_out(user["id"], self.store.device(first)["id"])
         self.assertIsNone(self.store.session(self.cookie(first)))
         self.assertEqual(self.store.session(self.cookie(second))[0]["id"], user["id"])
         self.store.stop(user["id"])
         self.assertIsNone(self.store.session(self.cookie(second)))
-        self.assertEqual(self.store.login(code, {}), "stopped")
+        self.assertEqual(self.store.login("taro", PASSWORD, {}), "stopped")
+        self.assertEqual(self.store.login("taro", "wrong one", {}), "wrong")  # 止まっていることは本人にだけ言う
         self.store.stop(user["id"], False)
-        _, third = self.store.login(code, {})
-        fresh = self.store.renew_code(user["id"], self.store.device(third)["id"])
-        self.assertEqual(self.store.login(code, {}), "wrong")
+        _, third = self.store.login("taro", PASSWORD, {})
+        _, fourth = self.store.login("taro", PASSWORD, {})
+        self.assertEqual(
+            self.store.set_login(user["id"], "taro", "a new password", False, self.store.device(third)["id"]), ""
+        )
+        self.assertEqual(self.store.login("taro", PASSWORD, {}), "wrong")
         self.assertIsNotNone(self.store.session(self.cookie(third)))
-        self.store.login(fresh, {})
+        self.assertIsNone(self.store.session(self.cookie(fourth)))
         with mock.patch.object(accounts, "DEVICES_MAX", 2):
-            self.store.login(fresh, {})
+            self.store.login("taro", "a new password", {})
+            self.store.login("taro", "a new password", {})
         self.assertEqual(len(self.store.devices(user["id"])), 2)
+        lent = self.store.lend_password(user["id"])
+        self.assertEqual(self.store.devices(user["id"]), [])
+        self.assertEqual(self.store.login("taro", "a new password", {}), "wrong")
+        self.assertEqual(self.store.login("taro", lent, {})[0]["id"], user["id"])
 
     def test_what_nobody_uses_goes_away(self):
-        old, _, _ = self.store.create("", {}, now=1000)
+        old, _ = self.store.create("taro", PASSWORD, {}, now=1000)
         accountsync.exchange(self.store, old["id"], {"put": {"recent": [0, "[]"]}}, now=1000)
         self.store.record("login", {}, now=1000)
-        self.store.create("", {"REMOTE_ADDR": "192.0.2.3"}, now=1000 + 401 * DAY)
+        self.store.create("jiro", PASSWORD, {"REMOTE_ADDR": "192.0.2.3"}, now=1000 + 401 * DAY)
         self.assertIsNone(self.store.user(old["id"]))
         self.assertEqual(self.store.log(), [])
         with sqlite3.connect(self.store.path) as con:
@@ -140,7 +248,7 @@ class StoreTests(Base):
 class OwnerCookieTests(Base):
     def test_a_device_of_an_owners_account_can_be_signed_out_everywhere(self):
         owner.write("correct horse battery", self.owner.path)
-        user, _, token = self.store.create("", {}, owner=True)
+        user, token = self.store.create("taro", PASSWORD, {}, owner=True)
         self.assertTrue(self.store.is_owner(user))
         tag = self.store.device(token)["tag"]
         one = {"HTTP_COOKIE": self.owner.cookie(tag=tag)[1].split(";")[0]}
@@ -157,14 +265,14 @@ class OwnerCookieTests(Base):
         self.assertFalse(self.store.is_owner(self.store.user(user["id"])))
 
     def test_without_a_password_nobody_is_the_owner(self):
-        user, _, _ = self.store.create("", {}, owner=True)
+        user, _ = self.store.create("taro", PASSWORD, {}, owner=True)
         self.assertFalse(self.store.is_owner(user))
 
 
 class SyncTests(Base):
     def setUp(self):
         super().setUp()
-        self.user = self.store.create("", {})[0]["id"]
+        self.user = self.store.create("taro", PASSWORD, {})[0]["id"]
 
     def sync(self, put=None, have=None):
         # ブラウザの JSON.stringify と同じ形で
@@ -257,15 +365,15 @@ class PageTests(Base):
             self.app, path, host=PUBLIC, method="POST", HTTP_COOKIE=cookie, HTTP_SEC_FETCH_DEST="document", **headers
         )
 
-    def join(self, name="", cookie="", **more):
-        """新しいアカウントの (コード, この端末の cookie)。"""
+    def join(self, login="taro", cookie="", **more):
+        """新しいアカウントで入った、この端末の cookie。"""
         answers = []
 
         def start(status, headers, exc_info=None):
             answers.append([value.split(";")[0] for key, value in headers if key == "Set-Cookie"])
             return lambda data: None
 
-        body = urlencode({"do": "new", "name": name}).encode()
+        body = urlencode({"do": "new", "id": login, "password": PASSWORD}).encode()
         environ = {
             "REQUEST_METHOD": "POST",
             "PATH_INFO": "/account",
@@ -276,8 +384,11 @@ class PageTests(Base):
             "wsgi.url_scheme": "http",
             **more,
         }
-        page = b"".join(self.app(environ, start)).decode()
-        return re.search(r"((?:[A-Z0-9]{4}-){3}[A-Z0-9]{4})", page).group(1), "; ".join(answers[0])
+        list(self.app(environ, start))
+        return "; ".join(answers[0])
+
+    def enter(self, login="taro", password=PASSWORD, cookie="", **more):
+        return self.post("/account", {"do": "login", "id": login, "password": password}, cookie, **more)
 
     def test_without_an_account_nothing_changes(self):
         for path in ("/", "/settings"):
@@ -289,14 +400,19 @@ class PageTests(Base):
         self.portal.accounts = None  # アカウントの無いサーバー（PC アプリ）
         self.assertEqual(self.get("/account")[0], 404)
 
-    def test_a_code_from_one_device_signs_the_next_one_in(self):
-        code, first = self.join("x")
+    def test_the_id_and_the_password_sign_the_next_device_in(self):
+        first = self.join()
         self.assertTrue(first.startswith("__Host-user="))
         page = words(self.get("/account", first)[2])
-        self.assertIn("<h1>x</h1>", page)
-        self.assertNotIn(code, page)  # 見せるのは 1 度だけ
-        self.assertEqual(self.post("/account", {"do": "login", "code": "x" * 16})[0], 401)
-        status, headers, _ = self.post("/account", {"do": "login", "code": code.lower()})
+        self.assertIn("<h1>taro</h1>", page)
+        self.assertNotIn(PASSWORD, page)
+        for login, password in (("taro", "x" * 16), ("nobody", PASSWORD)):  # 同じ答え: ある ID かどうかは言わない
+            status, _, page = self.enter(login, password)
+            self.assertEqual(status, 401)
+            self.assertIn("ID かパスワードが違います。", words(page))
+            self.assertIn(f'name="id" value="{login}"', page)  # 打ち直さなくてよい
+            self.assertNotIn(password, page)
+        status, headers, _ = self.enter("Taro")
         self.assertEqual((status, headers["Location"]), (303, "/account"))
         for part in ("Secure", "HttpOnly", "SameSite=Lax", "Path=/"):
             self.assertIn(part, headers["Set-Cookie"])
@@ -306,11 +422,50 @@ class PageTests(Base):
         self.assertIn("Chrome 145 / Windows 10 / 11", page)
         status, headers, _ = self.post("/account", {"do": "logout"}, second)
         self.assertIn("Max-Age=0", headers["Set-Cookie"])
-        self.assertIn('id="account-code"', self.get("/account", second)[2])
-        self.assertIn("<h1>x</h1>", self.get("/account", first)[2])
+        self.assertIn('id="login-password"', self.get("/account", second)[2])
+        self.assertIn("<h1>taro</h1>", self.get("/account", first)[2])
+
+    def test_a_refused_sign_up_says_why_and_comes_first(self):
+        status, _, page = self.post("/account", {"do": "new", "id": "taro<", "password": PASSWORD})
+        self.assertEqual(status, 400)
+        self.assertIn('value="taro&lt;"', page)
+        self.assertLess(page.index('id="new-id"'), page.index('id="login-id"'))
+        self.assertEqual(self.post("/account", {"do": "new", "id": "taro", "password": "taro"})[0], 400)
+        self.join()
+        self.assertEqual(self.post("/account", {"do": "new", "id": "taro", "password": PASSWORD})[0], 409)
+        self.assertEqual(len(self.store.users()), 1)
+
+    def test_a_new_password_from_a_device_that_is_signed_in(self):
+        first, form = self.join(), {"do": "set", "id": "taro", "password": "a new password"}
+        second = self.enter()[1]["Set-Cookie"].split(";")[0]
+        status, _, page = self.post("/account", {**form, "password": "short"}, first)
+        self.assertEqual(status, 400)
+        self.assertIn('role="alert"', page)
+        self.assertEqual(self.post("/account", form, first)[1]["Location"], "/account?done=set")
+        self.assertIn("決めました", words(self.get("/account?done=set", first)[2]))
+        self.assertIn('id="login-id"', self.get("/account", second)[2])
+        self.assertEqual(self.enter()[0], 401)
+        self.assertEqual(self.enter(password="a new password")[0], 303)
+        self.assertEqual(self.post("/account", form)[0], 303)  # ログインしていなければ、何も起きない
+        self.assertIn("account-password", [row["do"] for row in self.store.log()])
+
+    def test_a_device_of_the_code_days_is_asked_for_an_id_and_a_password(self):
+        cookie, code = self.join(), accounts.new_code()
+        self.assertNotIn("合言葉コード", words(self.get("/account")[2]))
+        self.store.db().execute("UPDATE users SET login = '', password = '', code = ?", (accounts._digest(code),))
+        page = words(self.get("/account", cookie)[2])
+        self.assertLess(page.index("ログインが ID とパスワードに変わりました"), page.index("記録の同期"))
+        self.assertIn("コードで入る人", words(self.get(f"/owner/users?id={self.store.users()[0]['id']}", self.root)[2]))
+        page = self.get("/account")[2]
+        self.assertIn("合言葉コード", words(page))
+        self.assertNotRegex(page, r'id="login-id"[^>]* required')  # ID を空けて入れる
+        self.assertEqual(self.enter("", code)[0], 303)
+        self.post("/account", {"do": "set", "id": "jiro", "password": PASSWORD}, cookie)
+        self.assertEqual(self.enter("", code)[0], 401)
+        self.assertEqual(self.enter("jiro")[0], 303)
 
     def test_the_sites_never_see_the_cookies_and_another_site_cannot_press_a_button(self):
-        _, cookie = self.join()
+        cookie = self.join()
         self.get("/", f"lang=ko; {cookie}; {self.root}")
         self.assertEqual(self.seen[-1], "lang=ko")
         for more in ({"HTTP_ORIGIN": "https://evil.example"}, {"HTTP_SEC_FETCH_SITE": "cross-site"}):
@@ -321,9 +476,9 @@ class PageTests(Base):
         self.assertEqual(self.store.users(), [])
 
     def test_others_see_only_their_own_history_and_cannot_change_it(self):
-        _, mine = self.join("mine", REMOTE_ADDR="192.0.2.1")
+        mine = self.join("mine", REMOTE_ADDR="192.0.2.1")
         self.join("other", REMOTE_ADDR="192.0.2.77")
-        (user,) = [person for person in self.store.users() if person["name"] == "mine"]
+        (user,) = [person for person in self.store.users() if person["login"] == "mine"]
         self.get(f"/owner/users?id={user['id']}", self.root, REMOTE_ADDR="192.0.2.200")
         page = words(self.get("/account", mine)[2])
         self.assertIn("192.0.2.1<", page)
@@ -337,7 +492,7 @@ class PageTests(Base):
         self.assertTrue(self.store.log())
 
     def test_the_owner_checks_edits_and_deletes(self):
-        code, cookie = self.join("somebody")
+        cookie = self.join("somebody")
         (user,) = self.store.users()
         accountsync.exchange(self.store, user["id"], {"put": {"val.me": [0, '{"name": "<b>"}']}})
         self.assertIn("somebody", self.get("/owner/users", self.root)[2])
@@ -350,8 +505,8 @@ class PageTests(Base):
         self.post("/owner/users", {"do": "forget", "key": "val.me", **who}, self.root)
         self.assertEqual(accountsync.held(self.store, user["id"]), [])
         self.post("/owner/users", {"do": "stop", **who}, self.root)
-        self.assertIn('id="account-code"', self.get("/account", cookie)[2])
-        self.assertEqual(self.post("/account", {"do": "login", "code": code})[0], 403)
+        self.assertIn('id="login-id"', self.get("/account", cookie)[2])
+        self.assertEqual(self.enter("somebody")[0], 403)
         newest = self.store.log(limit=1)[0]["id"]
         self.post("/owner/log", {f"memo-{newest}": "確認した", "do": "memo"}, self.root)
         self.assertIn("確認した", self.get("/owner/log", self.root)[2])
@@ -377,8 +532,19 @@ class PageTests(Base):
         self.assertEqual(self.get(f"/owner/log?{older}", self.root)[2].count('name="pick"'), 3)
         self.assertEqual(self.get("/owner/log?before=x&user=nobody", self.root)[0], 200)
 
-    def test_an_owners_code_brings_all_rights_with_it(self):
-        code, cookies = self.join("root", self.root)
+    def test_the_owner_lends_a_password_to_who_forgot_theirs(self):
+        cookie = self.join("somebody")
+        (user,) = self.store.users()
+        page = self.post("/owner/users", {"do": "lend", "id": user["id"]}, self.root)[2]
+        lent = re.search(r"((?:[A-Z0-9]{4}-){3}[A-Z0-9]{4})", page).group(1)
+        self.assertNotIn(lent, self.get(f"/owner/users?id={user['id']}", self.root)[2])  # 見せるのは 1 度だけ
+        self.assertIn('id="login-id"', self.get("/account", cookie)[2])
+        self.assertEqual(self.enter("somebody")[0], 401)
+        self.assertEqual(self.enter("somebody", lent)[0], 303)
+        self.assertEqual(self.post("/owner/users", {"do": "lend", "id": user["id"]}, cookie)[0], 404)
+
+    def test_an_owners_account_brings_all_rights_with_it(self):
+        cookies = self.join("root", self.root)
         self.assertIn("__Host-owner=", cookies)
         self.assertEqual(self.get("/owner/users", cookies)[0], 200)
         self.assertIn("このアカウントは owner です", words(self.get("/account", cookies)[2]))
@@ -387,18 +553,18 @@ class PageTests(Base):
         self.assertEqual(len(self.store.users()), 1)  # 自分を閉め出さない（本人の /account で）
         self.store.sign_out(user["id"])
         self.assertEqual(self.get("/owner/users", cookies)[0], 404)
-        _, plain = self.join("plain")
+        plain = self.join("plain")
         self.post("/account", {"do": "owner"}, plain)  # owner の端末でなければ、なれない
         self.assertFalse(self.store.is_owner(self.store.session({"HTTP_COOKIE": plain, "wsgi.url_scheme": "https"})[0]))
 
     def test_private_pages_are_not_kept_and_the_answers_to_buttons_work_like_other_pages(self):
-        _, cookie = self.join("somebody")
+        cookie = self.join("somebody")
         status, headers, page = self.get("/account", cookie)
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertNotIn("og:image", page)
         for answer in (
             page,
-            self.post("/account", {"do": "code"}, cookie)[2],
+            self.post("/account", {"do": "set"}, cookie)[2],
             self.post("/account", {"do": "login"})[2],
         ):
             self.assertEqual(answer.count("/_common/common.js"), 1)

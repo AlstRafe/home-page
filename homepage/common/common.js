@@ -982,10 +982,26 @@
     });
   }
 
+  // --- 「パスワードを表示」: data-reveal の id の欄を、打った文字が見える形にする（送る前に戻す: ブラウザが覚えられる） ------
+  function revealing(box) {
+    var field = d.getElementById(box.getAttribute("data-reveal"));
+    box.checked = false;
+    box.parentNode.hidden = false;
+    function show() {
+      field.type = box.checked ? "text" : "password";
+    }
+    box.addEventListener("change", show);
+    field.form.addEventListener("submit", function () {
+      box.checked = false;
+      show();
+    });
+  }
+
   // --- 始める ----------------------------------------------------------------------------------
   function begin() {
     record();
     d.querySelectorAll("button[data-copy]").forEach(copying);
+    d.querySelectorAll("input[data-reveal]").forEach(revealing);
     window.addEventListener("hashchange", function () {
       setTimeout(record, 400); // CoreLab の画面は # で変わり、題名はそのあとで書き換わる
     });

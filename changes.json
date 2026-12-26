@@ -2,6 +2,15 @@
   "changes": [
     {
       "day": "2026-12-26",
+      "kind": "better",
+      "pr": [111],
+      "ja": "アカウントのログインを、ID とパスワードにしました。合言葉コードで作った人は、ログイン中の端末の「アカウント」で ID とパスワードを決めると切り替わります（決めるまでは、コードでも入れます）。",
+      "ko": "계정 로그인을 ID와 비밀번호로 바꿨습니다. 로그인 코드로 만든 분은 로그인된 기기의 '계정'에서 ID와 비밀번호를 정하면 바뀝니다(정할 때까지는 코드로도 로그인할 수 있습니다).",
+      "en-GB": "You now sign in to your account with an ID and password. If you made yours with a sign-in code, choose them under “Account” on a device that is signed in; until you do, the code still works.",
+      "zh-TW": "帳號改為以 ID 與密碼登入。先前用登入代碼建立帳號的人，請在已登入裝置的「帳號」頁面設定 ID 與密碼；設定之前，代碼仍可使用。"
+    },
+    {
+      "day": "2026-12-26",
       "kind": "new",
       "pr": [110],
       "ja": "ホーム画面に追加した Hangar のアイコンを長押しすると、NewsBridge・CoreLab・VAL Tracker・Y2 Converter を直接開けます（Android。PC の Chrome・Edge ではアイコンの右クリック）。アプリの名前と説明も、選んだ言語になります。",
