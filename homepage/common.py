@@ -373,7 +373,7 @@ def own_pages(lang: str, outer: str) -> list[tuple[str, str, str]]:
         (
             say("アカウント（ログイン・端末の同期・履歴）"),
             outer + "/account",
-            say("サインイン, 合言葉, コード, 登録, 引き継ぎ, 機種変更"),
+            say("サインイン, ID, パスワード, 登録, 引き継ぎ, 機種変更"),
         ),
         (say("全サイトの更新履歴"), outer + "/changes", say("リリースノート, 新機能, アップデート")),
         (say("稼働状況"), outer + "/status", say("障害情報, 重い, 遅い, つながらない")),

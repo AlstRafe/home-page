@@ -591,7 +591,7 @@ class OwnerTests(unittest.TestCase):
     def test_the_owners_page_counts_the_accounts(self):
         cookie = self.sign_in()
         self.assertIn("利用者は 0 人です。いまは、だれでもアカウントを作れます。", words(self.page(cookie)))
-        self.store.create("", {})
+        self.store.create("taro", "a horse and a battery", {})
         self.store.set_option("signup", "closed")
         page = words(self.page(cookie))
         self.assertIn("利用者は 1 人です。いまは、owner の端末でだけアカウントを作れます。", page)
@@ -739,14 +739,14 @@ class OwnerTests(unittest.TestCase):
 
     def test_a_button_pressed_twice_signs_in_and_a_crowd_is_refused(self):
         owner.write("correct horse battery", self.file)
-        checking, right = threading.Event(), owner._hash
+        checking, right = threading.Event(), owner.scrypt
 
         def slow(*args, **cost):
             checking.wait(5)
             return right(*args, **cost)
 
         results = []
-        with mock.patch.object(owner, "_hash", slow):
+        with mock.patch.object(owner, "scrypt", slow):
             tries = [
                 threading.Thread(target=lambda: results.append(self.owner.login("correct horse battery")))
                 for _ in range(1 + owner.WAITING)

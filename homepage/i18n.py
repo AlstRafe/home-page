@@ -621,10 +621,10 @@ TEXTS = {
         "en-GB": "Account (sign in, sync your devices, history)",
         "zh-TW": "帳號（登入、裝置同步、紀錄）",
     },
-    "サインイン, 合言葉, コード, 登録, 引き継ぎ, 機種変更": {
-        "ko": "로그인, 코드, 가입, 이어받기, 기기 변경",
-        "en-GB": "sign in, log in, code, register, transfer, new phone",
-        "zh-TW": "登入, 代碼, 註冊, 轉移, 換手機",
+    "サインイン, ID, パスワード, 登録, 引き継ぎ, 機種変更": {
+        "ko": "로그인, 아이디, 비밀번호, 가입, 이어받기, 기기 변경",
+        "en-GB": "sign in, log in, ID, password, register, transfer, new phone",
+        "zh-TW": "登入, 帳號, 密碼, 註冊, 轉移, 換手機",
     },
     "ログイン・アカウントを作る": {
         "ko": "로그인 · 계정 만들기",
@@ -638,14 +638,20 @@ TEXTS = {
     },
     "利用者と履歴": {"ko": "사용자와 기록", "en-GB": "Users and history", "zh-TW": "使用者與紀錄"},
     "アカウントを作成": {"ko": "계정 만들기", "en-GB": "Account created", "zh-TW": "建立帳號"},
-    "コードでログイン": {"ko": "코드로 로그인", "en-GB": "Signed in with the code", "zh-TW": "以代碼登入"},
-    "コード違い": {"ko": "잘못된 코드", "en-GB": "Wrong code", "zh-TW": "代碼錯誤"},
-    "停止中のコードでログインを拒否": {
+    "アカウントにログイン": {"ko": "계정에 로그인", "en-GB": "Signed in to the account", "zh-TW": "登入帳號"},
+    "ID かパスワード違い": {"ko": "잘못된 ID 또는 비밀번호", "en-GB": "Wrong ID or password", "zh-TW": "ID 或密碼錯誤"},
+    "停止中のアカウントのログインを拒否": {
         "ko": "정지된 계정이라 로그인 거부",
         "en-GB": "Refused: account suspended",
         "zh-TW": "帳號已停用，拒絕登入",
     },
     "コードを作り直し": {"ko": "코드 다시 만들기", "en-GB": "New code made", "zh-TW": "重新產生代碼"},
+    "ID・パスワードを変更": {"ko": "ID·비밀번호 변경", "en-GB": "ID or password changed", "zh-TW": "變更 ID／密碼"},
+    "owner が仮のパスワードを作成": {
+        "ko": "owner가 임시 비밀번호 생성",
+        "en-GB": "Owner made a temporary password",
+        "zh-TW": "owner 建立臨時密碼",
+    },
     "端末をログアウト": {"ko": "기기 로그아웃", "en-GB": "Device signed out", "zh-TW": "登出裝置"},
     "名前を変更": {"ko": "이름 변경", "en-GB": "Name changed", "zh-TW": "變更名稱"},
     "データを書き出し": {"ko": "데이터 내보내기", "en-GB": "Data exported", "zh-TW": "匯出資料"},
@@ -679,10 +685,35 @@ TEXTS = {
     },
     "新規登録を再開": {"ko": "신규 가입 재개", "en-GB": "Sign-up opened", "zh-TW": "重新開放註冊"},
     "新規登録を停止": {"ko": "신규 가입 중지", "en-GB": "Sign-up closed", "zh-TW": "停止註冊"},
-    "コードが違います。16 文字をもう一度確かめてください。": {
-        "ko": "코드가 다릅니다. 16자를 다시 확인해 주세요.",
-        "en-GB": "That code is not right. Please check all 16 characters.",
-        "zh-TW": "代碼不正確，請再確認 16 個字元。",
+    "ID は、半角の英数字と「.」「_」「-」の 3〜20 文字で、英数字から始めてください。": {
+        "ko": "ID는 영문·숫자와 '.', '_', '-'로 3~20자이며, 영문이나 숫자로 시작해야 합니다.",
+        "en-GB": "An ID is 3–20 letters, digits, “.”, “_” or “-”, and starts with a letter or digit.",
+        "zh-TW": "ID 為 3～20 個半形英數字或「.」「_」「-」，並以英數字開頭。",
+    },
+    "この ID はもう使われているか、使えないものです。ほかの ID にしてください。": {
+        "ko": "이미 쓰이고 있거나 쓸 수 없는 ID입니다. 다른 ID로 해 주세요.",
+        "en-GB": "That ID is taken or not available. Please choose another.",
+        "zh-TW": "這個 ID 已被使用或無法使用，請換一個。",
+    },
+    "パスワードが短すぎます。{n} 文字以上にしてください。": {
+        "ko": "비밀번호가 너무 짧습니다. {n}자 이상으로 해 주세요.",
+        "en-GB": "That password is too short. Use at least {n} characters.",
+        "zh-TW": "密碼太短，請設為 {n} 個字元以上。",
+    },
+    "パスワードは 128 文字までです。": {
+        "ko": "비밀번호는 128자까지입니다.",
+        "en-GB": "A password can be up to 128 characters.",
+        "zh-TW": "密碼最多 128 個字元。",
+    },
+    "推測されやすいパスワードです。ほかのものにしてください。": {
+        "ko": "추측하기 쉬운 비밀번호입니다. 다른 것으로 해 주세요.",
+        "en-GB": "That password is easy to guess. Please choose another.",
+        "zh-TW": "這個密碼容易被猜到，請換一個。",
+    },
+    "ID かパスワードが違います。": {
+        "ko": "ID 또는 비밀번호가 틀렸습니다.",
+        "en-GB": "Wrong ID or password.",
+        "zh-TW": "ID 或密碼錯誤。",
     },
     "このアカウントは管理者が止めています。": {
         "ko": "이 계정은 관리자가 정지했습니다.",
@@ -716,18 +747,73 @@ TEXTS = {
         "en-GB": "Synced: saved and read articles, word list, CoreLab progress, VAL Tracker favourites and goals, quiz results and more. Dark mode, text size and language stay separate on each device.",
         "zh-TW": "會同步儲存的文章、已讀、單字本、CoreLab 進度、VAL Tracker 的我的最愛與目標、診斷結果等。深色模式、文字大小和語言仍由各裝置自行設定。",
     },
-    "コードを忘れたときや、だれかに知られたかもしれないときに。前のコードは使えなくなり、ほかの端末はログアウトします。": {
-        "ko": "코드를 잊었거나 누군가 알았을지 모를 때 쓰세요. 이전 코드는 쓸 수 없게 되고 다른 기기는 로그아웃됩니다.",
-        "en-GB": "For when you have lost the code or someone may have seen it. The old code stops working and your other devices are signed out.",
-        "zh-TW": "忘記代碼，或可能被別人知道時使用。舊代碼會失效，其他裝置會登出。",
+    "変えると、ほかの端末はログアウトします。パスワードを忘れたときも、ここで決め直せます。": {
+        "ko": "바꾸면 다른 기기는 로그아웃됩니다. 비밀번호를 잊었을 때도 여기서 다시 정할 수 있습니다.",
+        "en-GB": "Changing them signs your other devices out. If you forget your password, set a new one here.",
+        "zh-TW": "變更後，其他裝置會登出。忘記密碼時，也可以在這裡重新設定。",
     },
-    "新しいコードを作る": {"ko": "새 코드 만들기", "en-GB": "Make a new code", "zh-TW": "產生新代碼"},
     "消さなければ、ログアウトしたあともこの端末の記録はそのまま使えます。": {
         "ko": "지우지 않으면 로그아웃한 뒤에도 이 기기의 기록을 그대로 쓸 수 있습니다.",
         "en-GB": "Unless you clear it, the data on this device stays usable after you sign out.",
         "zh-TW": "若不刪除，登出後這台裝置的紀錄仍可照常使用。",
     },
-    "合言葉コード": {"ko": "로그인 코드", "en-GB": "Sign-in code", "zh-TW": "登入代碼"},
+    "ID とパスワードを決めました。ほかの端末はログアウトしました。": {
+        "ko": "ID와 비밀번호를 정했습니다. 다른 기기는 로그아웃되었습니다.",
+        "en-GB": "Your ID and password are set. Your other devices have been signed out.",
+        "zh-TW": "ID 與密碼已設定，其他裝置已登出。",
+    },
+    "ログインが ID とパスワードに変わりました。ここで決めてください。決めるまでは、今までのコードで入れます。": {
+        "ko": "로그인이 ID와 비밀번호로 바뀌었습니다. 여기서 정해 주세요. 정할 때까지는 지금까지의 코드로 로그인할 수 있습니다.",
+        "en-GB": "Signing in now uses an ID and password. Choose yours here. Until you do, your code still works.",
+        "zh-TW": "登入方式改為 ID 與密碼，請在這裡設定。設定之前，仍可使用原本的代碼登入。",
+    },
+    "ID は半角の英数字と「.」「_」「-」で 3〜20 文字、パスワードは {n} 文字以上です。メールアドレスは要りません。": {
+        "ko": "ID는 영문·숫자와 '.', '_', '-'로 3~20자, 비밀번호는 {n}자 이상입니다. 이메일은 필요 없습니다.",
+        "en-GB": "An ID is 3–20 letters, digits, “.”, “_” or “-”; a password is at least {n} characters. No email address needed.",
+        "zh-TW": "ID 為 3～20 個半形英數字或「.」「_」「-」，密碼為 {n} 個字元以上。不需要電子郵件。",
+    },
+    "新しいパスワード": {"ko": "새 비밀번호", "en-GB": "New password", "zh-TW": "新密碼"},
+    "パスワードを表示": {"ko": "비밀번호 표시", "en-GB": "Show password", "zh-TW": "顯示密碼"},
+    "決める": {"ko": "정하기", "en-GB": "Set", "zh-TW": "設定"},
+    "変える": {"ko": "바꾸기", "en-GB": "Change", "zh-TW": "變更"},
+    "パスワードを忘れたら、ログイン中の端末のこのページで決め直せます。ログイン中の端末が無いときは、管理者に頼んでください。": {
+        "ko": "비밀번호를 잊었으면 로그인된 기기의 이 페이지에서 다시 정할 수 있습니다. 로그인된 기기가 없으면 관리자에게 부탁하세요.",
+        "en-GB": "Forgotten your password? Set a new one on this page on a device that is still signed in. If you have none, ask the site’s owner.",
+        "zh-TW": "忘記密碼時，可在仍登入的裝置上從這個頁面重新設定。沒有已登入的裝置時，請聯絡管理員。",
+    },
+    "前の「合言葉コード」を持っている人は、ID を空けて、パスワードの欄にコードを入れてください。": {
+        "ko": "예전 '로그인 코드'가 있는 분은 ID를 비워 두고 비밀번호 칸에 코드를 넣으세요.",
+        "en-GB": "If you still have a sign-in code, leave the ID empty and enter the code as the password.",
+        "zh-TW": "持有先前「登入代碼」的人，請將 ID 留空，在密碼欄輸入代碼。",
+    },
+    "仮のパスワード": {"ko": "임시 비밀번호", "en-GB": "Temporary password", "zh-TW": "臨時密碼"},
+    "仮のパスワードを作る": {
+        "ko": "임시 비밀번호 만들기",
+        "en-GB": "Make a temporary password",
+        "zh-TW": "建立臨時密碼",
+    },
+    "忘れた人に渡す、仮のパスワードを作ります。今のパスワードは使えなくなり、全端末がログアウトします。": {
+        "ko": "비밀번호를 잊은 사람에게 줄 임시 비밀번호를 만듭니다. 지금 비밀번호는 쓸 수 없게 되고 모든 기기가 로그아웃됩니다.",
+        "en-GB": "Makes a temporary password for someone who has forgotten theirs. Their current one stops working and every device is signed out.",
+        "zh-TW": "為忘記密碼的人建立臨時密碼。目前的密碼會失效，所有裝置都會登出。",
+    },
+    "このパスワードを本人に渡してください。見られるのはこの 1 度だけです。": {
+        "ko": "이 비밀번호를 본인에게 전해 주세요. 지금 한 번만 볼 수 있습니다.",
+        "en-GB": "Give this password to the user. It is shown only this once.",
+        "zh-TW": "請將這組密碼交給本人，只會顯示這一次。",
+    },
+    "本人がログインしたら、/account で自分のパスワードに変えてもらってください。": {
+        "ko": "본인이 로그인하면 /account에서 자기 비밀번호로 바꾸게 해 주세요.",
+        "en-GB": "Once signed in, they should change it to their own at /account.",
+        "zh-TW": "本人登入後，請到 /account 改成自己的密碼。",
+    },
+    "戻る": {"ko": "돌아가기", "en-GB": "Back", "zh-TW": "返回"},
+    "ID はまだ決めていません（コードで入る人）": {
+        "ko": "아직 ID를 정하지 않음(코드로 로그인)",
+        "en-GB": "No ID chosen yet (signs in with a code)",
+        "zh-TW": "尚未設定 ID（以代碼登入）",
+    },
+    "ID とパスワード": {"ko": "ID와 비밀번호", "en-GB": "ID and password", "zh-TW": "ID 與密碼"},
     "新規登録を止める": {"ko": "신규 가입 중지하기", "en-GB": "Close sign-up", "zh-TW": "停止開放註冊"},
     "新規登録を受け付ける": {"ko": "신규 가입 받기", "en-GB": "Open sign-up", "zh-TW": "開放註冊"},
     "利用者の管理": {"ko": "사용자 관리", "en-GB": "Manage users", "zh-TW": "管理使用者"},
@@ -745,18 +831,13 @@ TEXTS = {
         "en-GB": "This device still holds data from another account. What should happen to it?",
         "zh-TW": "這台裝置留有之前用其他帳號時的紀錄。要怎麼處理？",
     },
-    "名前（なくてもよい）": {"ko": "이름(없어도 됩니다)", "en-GB": "Name (optional)", "zh-TW": "名稱（可不填）"},
-    "このアカウントは owner です。このコードで入った端末では、すべてのサイトのすべての機能が使えます。": {
-        "ko": "이 계정은 owner입니다. 이 코드로 로그인한 기기에서는 모든 사이트의 모든 기능을 쓸 수 있습니다.",
-        "en-GB": "This is an owner account. A device signed in with its code can use every feature of every site.",
-        "zh-TW": "這是 owner 帳號。以這組代碼登入的裝置，可以使用所有網站的所有功能。",
-    },
-    "ブラウザに保存するか聞かれたら、保存しておくと次から選ぶだけで入れます。": {
-        "ko": "브라우저가 저장할지 물으면 저장해 두세요. 다음부터는 고르기만 하면 됩니다.",
-        "en-GB": "If your browser offers to save it, say yes: next time you only have to pick it.",
-        "zh-TW": "瀏覽器詢問是否儲存時，建議儲存，下次只要選取就能登入。",
+    "このアカウントは owner です。このアカウントでログインした端末では、すべてのサイトのすべての機能が使えます。": {
+        "ko": "이 계정은 owner입니다. 이 계정으로 로그인한 기기에서는 모든 사이트의 모든 기능을 쓸 수 있습니다.",
+        "en-GB": "This is an owner account. A device signed in to it can use every feature of every site.",
+        "zh-TW": "這是 owner 帳號。登入這個帳號的裝置，可以使用所有網站的所有功能。",
     },
     "新規登録": {"ko": "신규 가입", "en-GB": "Sign-up", "zh-TW": "註冊"},
+    "名前（なくてもよい）": {"ko": "이름(없어도 됩니다)", "en-GB": "Name (optional)", "zh-TW": "名稱（可不填）"},
     "この人の履歴を全部消す": {
         "ko": "이 사용자의 기록 모두 지우기",
         "en-GB": "Delete all of this user’s history",
@@ -778,17 +859,6 @@ TEXTS = {
         "zh-TW": "時間精確到秒，IP 位址完整顯示。IP 位址顯示「-」的是先前未能正確記錄的部分。滿 1 年的紀錄會自動刪除。",
     },
     "この行を選ぶ": {"ko": "이 줄 선택", "en-GB": "Select this entry", "zh-TW": "選取這一列"},
-    "メールアドレスもパスワードも要りません。作ると「合言葉コード」が 1 つ出るので、それを控えてください。": {
-        "ko": "이메일도 비밀번호도 필요 없습니다. 만들면 '로그인 코드'가 하나 나오니 적어 두세요.",
-        "en-GB": "No email address or password needed. You get one sign-in code: write it down.",
-        "zh-TW": "不需要電子郵件或密碼。建立後會產生一組「登入代碼」，請記下來。",
-    },
-    "合言葉コード（16 文字）": {
-        "ko": "로그인 코드(16자)",
-        "en-GB": "Sign-in code (16 characters)",
-        "zh-TW": "登入代碼（16 個字元）",
-    },
-    "コードを持っている": {"ko": "코드가 있음", "en-GB": "I have a code", "zh-TW": "已有代碼"},
     "消して、このアカウントの記録に入れ替える": {
         "ko": "지우고 이 계정의 기록으로 바꾸기",
         "en-GB": "Clear it and use this account’s data",
@@ -816,10 +886,10 @@ TEXTS = {
     "選んだ行を消す": {"ko": "선택한 줄 지우기", "en-GB": "Delete selected", "zh-TW": "刪除選取的列"},
     "選ぶ": {"ko": "선택", "en-GB": "Select", "zh-TW": "選取"},
     "メモ": {"ko": "메모", "en-GB": "Note", "zh-TW": "備註"},
-    "この端末は owner としてログインしています。このアカウントを owner にすると、ほかの端末でもコードだけで全権限になります。": {
-        "ko": "이 기기는 owner로 로그인되어 있습니다. 이 계정을 owner로 만들면 다른 기기에서도 코드만으로 모든 권한을 가집니다.",
-        "en-GB": "This device is signed in as the owner. Make this an owner account and its code alone gives full rights on your other devices too.",
-        "zh-TW": "這台裝置目前以 owner 身分登入。將這個帳號設為 owner 後，其他裝置只要輸入代碼就有完整權限。",
+    "この端末は owner としてログインしています。このアカウントを owner にすると、ほかの端末でも ID とパスワードだけで全権限になります。": {
+        "ko": "이 기기는 owner로 로그인되어 있습니다. 이 계정을 owner로 만들면 다른 기기에서도 ID와 비밀번호만으로 모든 권한을 가집니다.",
+        "en-GB": "This device is signed in as the owner. Make this an owner account and its ID and password alone give full rights on your other devices too.",
+        "zh-TW": "這台裝置目前以 owner 身分登入。將這個帳號設為 owner 後，其他裝置只要輸入 ID 與密碼就有完整權限。",
     },
     "このアカウントを owner にする": {
         "ko": "이 계정을 owner로 만들기",
@@ -833,11 +903,6 @@ TEXTS = {
         "zh-TW": "會刪除帳號和存放在伺服器上的紀錄。這台裝置的紀錄會保留。",
     },
     "退会する": {"ko": "계정 삭제하기", "en-GB": "Delete my account", "zh-TW": "刪除我的帳號"},
-    "ほかの端末では、/account でこのコードを入れるとログインできます。コードを知っている人はだれでも入れるので、人に見せないでください。": {
-        "ko": "다른 기기에서는 /account에서 이 코드를 넣으면 로그인됩니다. 코드를 아는 사람은 누구나 들어올 수 있으니 남에게 보여 주지 마세요.",
-        "en-GB": "On another device, open /account and enter this code. Anyone who knows it can sign in, so keep it to yourself.",
-        "zh-TW": "在其他裝置上，到 /account 輸入這組代碼就能登入。知道代碼的人都能登入，請勿給別人看。",
-    },
     "この端末をログアウト": {"ko": "이 기기 로그아웃", "en-GB": "Sign this device out", "zh-TW": "登出這台裝置"},
     "この記録を消す": {"ko": "이 기록 지우기", "en-GB": "Delete this data", "zh-TW": "刪除這筆紀錄"},
     "停止を解除する": {"ko": "정지 해제하기", "en-GB": "Lift the suspension", "zh-TW": "解除停用"},
@@ -848,7 +913,6 @@ TEXTS = {
         "en-GB": "Sign in and your saved articles, CoreLab progress, VAL Tracker favourites and more are the same on every device. Without signing in, every site works just as before.",
         "zh-TW": "登入後，儲存的文章、CoreLab 進度、VAL Tracker 的我的最愛等在每台裝置上都一樣。不登入也能照常使用所有網站。",
     },
-    "控えました": {"ko": "적어 두었습니다", "en-GB": "I have written it down", "zh-TW": "我已記下"},
     "最後に使った日時": {"ko": "마지막 사용", "en-GB": "Last used", "zh-TW": "上次使用"},
     "端末 {n} 台": {"ko": "기기 {n}대", "en-GB": "Devices: {n}", "zh-TW": "{n} 台裝置"},
     "いまは、だれでもアカウントを作れます。": {
@@ -868,11 +932,6 @@ TEXTS = {
     },
     "停止する": {"ko": "정지하기", "en-GB": "Suspend", "zh-TW": "停用"},
     "自分の履歴": {"ko": "내 기록", "en-GB": "My history", "zh-TW": "我的紀錄"},
-    "このコードを控えてください。見られるのはこの 1 度だけです。": {
-        "ko": "이 코드를 적어 두세요. 지금 한 번만 볼 수 있습니다.",
-        "en-GB": "Write this code down. It is shown only this once.",
-        "zh-TW": "請記下這組代碼，只會顯示這一次。",
-    },
     "{n} 人（上限 {most} 人）": {
         "ko": "{n}명(최대 {most}명)",
         "en-GB": "{n} of {most} at most",
@@ -880,10 +939,10 @@ TEXTS = {
     },
     "作成": {"ko": "생성", "en-GB": "Created", "zh-TW": "建立"},
     "全端末をログアウト": {"ko": "모든 기기 로그아웃", "en-GB": "Sign every device out", "zh-TW": "登出所有裝置"},
-    "心当たりのないログインがあれば、新しいコードを作ってください。": {
-        "ko": "모르는 로그인이 있으면 새 코드를 만드세요.",
-        "en-GB": "If you see a sign-in that was not you, make a new code.",
-        "zh-TW": "如果有不是您本人的登入，請產生新代碼。",
+    "心当たりのないログインがあれば、パスワードを変えてください。": {
+        "ko": "모르는 로그인이 있으면 비밀번호를 바꾸세요.",
+        "en-GB": "If you see a sign-in that was not you, change your password.",
+        "zh-TW": "如果有不是您本人的登入，請變更密碼。",
     },
     "この端末": {"ko": "이 기기", "en-GB": "This device", "zh-TW": "這台裝置"},
     "記録の同期": {"ko": "기록 동기화", "en-GB": "Sync", "zh-TW": "紀錄同步"},

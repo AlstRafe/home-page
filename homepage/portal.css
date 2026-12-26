@@ -1752,6 +1752,15 @@ button.open {
   max-width: 24rem;
   margin: 0;
 }
+.account :is(.said, .ask) + .signin {
+  margin-top: 1rem;
+}
+.account .signin .choice {
+  justify-self: start;
+}
+.account .signin .choice[hidden] {
+  display: none;
+}
 .account .signin .button {
   justify-self: start;
   margin-top: 0.35rem;
@@ -1794,9 +1803,6 @@ button.open {
   letter-spacing: 0.02em;
   user-select: all;
   white-space: nowrap;
-}
-.code-shown ~ .signin {
-  margin-top: 1.5rem;
 }
 .devices li {
   display: flex;

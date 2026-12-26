@@ -297,11 +297,11 @@ class LeakTests(unittest.TestCase):
 
             def answer(environ, start_response, problem=problem, page=page):
                 page.environ, page.start, page.lang = environ, start_response, i18n.chosen(environ)
-                return accountpages._account(page, None, True, problem)
+                return accountpages._account(page, None, True, problem, "somebody", "new")
 
             self.check(f"/account?{problem}", app=answer, status=int(status[:3]))
         self.check("/account")
-        user, _, token = store.create("Somebody", {"REMOTE_ADDR": "203.0.113.4", "HTTP_USER_AGENT": "curl/8"})
+        user, token = store.create("somebody", "a horse and a battery", {"REMOTE_ADDR": "203.0.113.4"})
         for action in ownerpage.HISTORY_WORDS:
             store.record(action, {"REMOTE_ADDR": "203.0.113.4", "HTTP_USER_AGENT": "curl/8"}, user)
         accountsync.exchange(store, user["id"], {"put": {"val.me": [0, "{}"], "recent": [0, "[]"]}})
@@ -312,8 +312,18 @@ class LeakTests(unittest.TestCase):
 
         self.check("/account", app=signed_in)
         self.check("/account", app=signed_in, host="localhost")
+        self.check("/account?done=set", app=signed_in)
+
+        def lent(environ, start_response):
+            return accountpages._lent(accountpages.Page(self.portal, store, environ, start_response), user, "ABCD")
+
+        self.check("/owner/users", app=lent, host="localhost")
         for path in ("/owner/users", f"/owner/users?id={user['id']}", "/owner/log", f"/owner/log?user={user['id']}"):
             self.check(path, host="localhost")
+        store.db().execute("UPDATE users SET login = ''")  # 合言葉コードのころのアカウント
+        self.check("/account")
+        self.check("/account", app=signed_in)
+        self.check(f"/owner/users?id={user['id']}", host="localhost")
         store.set_option("signup", "closed")
         store.stop(user["id"])
         self.check("/account")
