@@ -37,12 +37,13 @@ class ConventionsTest(unittest.TestCase):
                 self.assertIn(f"uvx {name}@{version} ", self.guide)
                 self.assertIn(f"uvx {name}@{version} ", readme)
 
-    def test_the_tool_versions_are_the_ones_in_package_json(self):
+    def test_package_json_pins_its_tools_and_the_guide_leaves_their_numbers_to_it(self):
+        """Dependabot raises them and automerge.yml merges that by itself: a number in the guide would stop it."""
         tools = json.loads((ROOT / "package.json").read_text("utf-8"))["devDependencies"]
         for name, version in tools.items():
             with self.subTest(name):
                 self.assertRegex(version, r"^\d+\.\d+\.\d+$", "pin the exact version")
-                self.assertIn(version, self.guide)
+                self.assertNotIn(version, self.guide)
 
     def test_one_python_everywhere(self):
         """CI, the VM (deploy/setup.sh PYTHON) and the guide name the same Python."""

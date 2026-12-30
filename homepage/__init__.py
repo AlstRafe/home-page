@@ -1177,7 +1177,7 @@ class Portal:
             where = f'<a href="{e(target)}">{e(source.name(lang))}</a>'
             rows.append(
                 f'<li><time datetime="{line["day"].isoformat()}">{e(i18n.month_day(lang, line["day"]))}</time>'
-                f"{where}<p>{mark(notes.changes.text(line, lang), lang)}</p></li>"
+                f"{where}<p>{notes.shown(notes.changes.text(line, lang), lang)}</p></li>"
             )
         if not rows:
             return ""

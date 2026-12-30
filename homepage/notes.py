@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import re
 from datetime import date
 from urllib.parse import parse_qsl, urlencode
 from xml.sax.saxutils import escape as xml_escape
@@ -21,6 +22,36 @@ FEED_LINES = 25
 #: How many lines a page shows at least (whole days; the feed's links are all on the first page), the
 #: rest behind ``?before=<day>``: every line on one page was 40,000 px on a phone (2026-12-24).
 PAGE_LINES = FEED_LINES
+#: A command, as CoreLab's lines write it: 「`kubectl get -w` で」.
+COMMAND = re.compile("`([^`]+)`")
+#: A command no longer than this stays on one line (never 「--」/「help」).
+WHOLE = 20
+
+
+def plain(text: str) -> str:
+    """A line where there is no HTML (the feed, a notification): its commands without their marks."""
+    return COMMAND.sub(r"\1", text)
+
+
+def shown(text: str, lang: str) -> str:
+    """A line as HTML: its phrases marked (homepage/phrases), its commands as ``<code>``. The phrases are looked for
+    in the whole line, so that a particle stays with the command before it; a command stays as it is typed."""
+    line = plain(text)
+    commands = {}  # where each begins and ends in ``line``: two marks are gone for every command before it
+    for number, found in enumerate(COMMAND.finditer(text)):
+        commands[found.start() - 2 * number] = found.end() - 2 * number - 2
+    out = []
+    at = end = 0
+    for piece in re.findall(r"<wbr>|&#?\w+;|.", mark(line, lang), re.DOTALL):
+        put_in = piece == "<wbr>" or (piece == "\u2060" and line[at : at + 1] != piece)
+        if at >= end and at in commands and not put_in:
+            end = commands[at]
+            whole = ' class="whole"' if end - at <= WHOLE else ""
+            out.append(f"<code{whole}>{html.escape(line[at:end])}</code>")
+        elif at >= end:
+            out.append(piece)
+        at += not put_in
+    return "".join(out)
 
 
 class Source:
@@ -182,7 +213,7 @@ def _line(line: dict, lang: str, home: str, show_site: bool) -> str:
         )
     return (
         f'<li class="note"><span class="kind kind-{kind}">{e(changes.KIND_NAMES[kind][lang])}</span>{where}'
-        f"<p>{mark(changes.text(line, lang), lang)}</p>{prs}</li>"
+        f"<p>{shown(changes.text(line, lang), lang)}</p>{prs}</li>"
     )
 
 
@@ -206,7 +237,7 @@ def feed(environ, sources: list[Source], title: str) -> bytes:
     for line in lines:
         source = line["source"]
         name = source.name(lang)
-        text = changes.text(line, lang)
+        text = plain(changes.text(line, lang))
         when = line["day"].isoformat() + "T00:00:00+09:00"
         anchor = f"{origin}{home}changes?site={source.mount}#d{line['day'].isoformat()}"
         key = f"{source.mount}:{line['day'].isoformat()}:" + hashlib.sha1(line["texts"]["ja"].encode()).hexdigest()[:12]
