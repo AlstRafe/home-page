@@ -963,6 +963,29 @@ public = false
         (self.game / "changes.json").write_text("{", encoding="utf-8")
         self.assertEqual(call(self.portal, "/changes")[0], 200)
 
+    def test_commands_in_a_line_are_shown_as_code(self):
+        self.notes(
+            [
+                {
+                    "day": "2099-01-02",
+                    "kind": "new",
+                    "ja": "`docker ps` と `a<b` を足しました。`docker run -p 8080:80 nginx:1.29` で動きます。",
+                    "ko": "`docker ps`와 `oc debug node/…`를 더했습니다.",
+                }
+            ]
+        )
+        for path in ("/", "/changes"):  # a particle stays with the command before it
+            page = call(self.portal, path)[2]
+            self.assertIn(
+                '<code class="whole">docker ps</code>\u00a0と <code class="whole">a&lt;b</code>\u00a0を', page, path
+            )
+            self.assertIn("<code>docker run -p 8080:80 nginx:1.29</code>\u00a0で", page, path)  # may break at a space
+            self.assertNotIn("`", page[page.index("2099-01-02") :][:600], path)
+        korean = call(self.portal, "/changes", HTTP_COOKIE="lang=ko")[2]
+        self.assertIn('<code class="whole">docker ps</code>와 <code class="whole">oc debug node/…</code>', korean)
+        feed = call(self.portal, "/changes.atom?site=/infra")[2]
+        self.assertIn('<content type="text">docker ps と a&lt;b を足しました。docker run -p ', feed)
+
     def test_one_busy_site_does_not_fill_the_recent_changes(self):
         self.notes([{"day": f"2099-01-0{n}", "kind": "fix", "ja": f"直した {n}。"} for n in range(9, 0, -1)])
         page = call(self.portal, "/")[2]

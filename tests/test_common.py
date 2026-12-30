@@ -467,12 +467,12 @@ class PushTests(unittest.TestCase):
             "source": val,
         }
         self.assertEqual(push.news([line]), {})  # the first look only remembers
-        newer = dict(line, texts={"ja": "直しました", "ko": "고쳤습니다"})
+        newer = dict(line, texts={"ja": "`ls` を直しました", "ko": "`ls`를 고쳤습니다"})
         fresh = push.news([line, newer])
         self.assertEqual(list(fresh), ["/"])
         sent = []
         self.assertEqual(push.announce(fresh, lambda endpoint, entry, message: sent.append(message) or 201), 1)
-        self.assertEqual(sent[0]["body"], "고쳤습니다")
+        self.assertEqual(sent[0]["body"], "ls를 고쳤습니다")
         self.assertEqual(sent[0]["url"], "/changes")
         self.assertEqual(push.news([line, newer]), {})
         # a device that is gone (410) is forgotten

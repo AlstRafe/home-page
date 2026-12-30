@@ -72,22 +72,23 @@
 
 ## ツールの版と入れ方
 
-| ツール                        | 版                                                                                                                                               | 決めている場所                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| Ruff                          | 0.17.7                                                                                                                                           | `ci.yml`（`uvx ruff@0.17.7`）、README のコマンド             |
-| Prettier                      | 3.10.3                                                                                                                                           | `package.json`（全リポジトリ）                               |
-| Taplo                         | 0.9.3                                                                                                                                            | `ci.yml`（`uvx taplo@0.9.3`）、README のコマンド             |
-| ESLint・`@eslint/js`・globals | 10.17.0・10.0.1・17.15.0                                                                                                                         | `package.json`（home-page 以外）                             |
-| Playwright                    | 1.66.0                                                                                                                                           | `package.json`（全リポジトリ）                               |
-| Python                        | 3.15（3.15.3）                                                                                                                                   | `ci.yml`、VM は `deploy/setup.sh` の `PYTHON`（uv で入れる） |
-| Node                          | 26（LTS）                                                                                                                                        | `ci.yml`                                                     |
-| Actions                       | checkout・setup-python・setup-node・setup-go・upload-artifact v7、setup-uv v10.4.2、setup-java v6.3.0・setup-gradle v6.5.0・setup-android v4.0.4 | `*.yml`                                                      |
-| ランナー                      | ubuntu-26.04・windows-2025                                                                                                                       | `*.yml`                                                      |
-| Caddy                         | 2.11.9 以上（公式 apt）                                                                                                                          | `deploy/setup.sh` の `CADDY`                                 |
-| Go                            | 1.27.5                                                                                                                                           | `deploy/watchdog/go.mod`（CI は `go-version-file`）          |
-| Rust                          | 1.100.1                                                                                                                                          | infra-game `wasm/jq/rust-toolchain.toml`                     |
-| TypeScript                    | 7.0.2                                                                                                                                            | infra-game `package.json`（JS の型チェックだけ、`tsc -p .`） |
+| ツール                        | 版                                                                  | 決めている場所                                               |
+| ----------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Ruff                          | 0.17.7                                                              | `ci.yml`（`uvx ruff@0.17.7`）、README のコマンド             |
+| Prettier                      | そのときの最新                                                      | `package.json`（全リポジトリ）                               |
+| Taplo                         | 0.9.3                                                               | `ci.yml`（`uvx taplo@0.9.3`）、README のコマンド             |
+| ESLint・`@eslint/js`・globals | そのときの最新                                                      | `package.json`（home-page 以外）                             |
+| Playwright                    | そのときの最新                                                      | `package.json`（全リポジトリ）                               |
+| Python                        | 3.15（3.15.3）                                                      | `ci.yml`、VM は `deploy/setup.sh` の `PYTHON`（uv で入れる） |
+| Node                          | 26（LTS）                                                           | `ci.yml`                                                     |
+| Actions                       | そのときの最新（checkout や setup-node などは大きい番号だけで固定） | `*.yml`                                                      |
+| ランナー                      | ubuntu-26.04・windows-2025                                          | `*.yml`                                                      |
+| Caddy                         | 2.11.9 以上（公式 apt）                                             | `deploy/setup.sh` の `CADDY`                                 |
+| Go                            | 1.27.5                                                              | `deploy/watchdog/go.mod`（CI は `go-version-file`）          |
+| Rust                          | 1.100.1                                                             | infra-game `wasm/jq/rust-toolchain.toml`                     |
+| TypeScript                    | そのときの最新                                                      | infra-game `package.json`（JS の型チェックだけ、`tsc -p .`） |
 
+- `package.json` と `*.yml` の版は Dependabot が毎週月曜に上げ、検査がすべて通れば自動でマージされる（`automerge.yml`）。番号はこの表に書かない（上げるたびに、ここを直すまで止まってしまう）
 - `package.json` の版は `^` なしで固定する。`npm install` しておくと VS Code の Prettier・ESLint 拡張もリポジトリの版を使うので、保存時の整形と CI が一致する
 - Ruff・Taplo の VS Code 拡張は拡張に入っている版を使う。版の違いで差が出たら CI が正しい
 - Ruff と Taplo はネイティブ版を `uvx`（PyPI）で動かす。npm の `@taplo/cli` は Windows でファイルを 1 つも見つけられず、チェックが素通りになるので使わない

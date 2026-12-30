@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from homepage import HOME, i18n
+from homepage import HOME, i18n, notes
 
 FOLDER = HOME / "instance" / "push"
 VAPID = FOLDER / "vapid.pem"
@@ -284,7 +284,7 @@ def announce(fresh: dict[str, list[dict]], send_one=send) -> int:
                 continue
             name = lines[0]["source"].name(lang)
             first = lines[0].get("texts", {})
-            text = first.get(lang) or first.get("ja", "")
+            text = notes.plain(first.get(lang) or first.get("ja", ""))
             more = len(lines) - 1
             message = {
                 "title": i18n.text(lang, "{site} の更新", site=name),

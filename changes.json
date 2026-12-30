@@ -1,6 +1,15 @@
 {
   "changes": [
     {
+      "day": "2026-12-31",
+      "kind": "fix",
+      "pr": [113],
+      "ja": "「最近の変更」とリリースノートで、コマンドの前後の記号がそのまま見えていたのを直しました。コマンドは等幅の字で出ます。フィードと通知からも、この記号を取りました。",
+      "ko": "‘최근 변경’과 릴리스 노트에서 명령어 앞뒤의 기호가 그대로 보이던 것을 고쳤습니다. 명령어는 고정폭 글꼴로 나옵니다. 피드와 알림에서도 이 기호를 뺐습니다.",
+      "en-GB": "In “Recent changes” and the release notes, commands no longer stand between raw marks: they are set in a fixed-width font. The marks are gone from the feed and the notifications too.",
+      "zh-TW": "修正了「最近的更動」與版本資訊中，指令前後的符號直接顯示出來的問題。指令改以等寬字型顯示，訂閱與通知中也不再出現這個符號。"
+    },
+    {
       "day": "2026-12-26",
       "kind": "better",
       "pr": [111],

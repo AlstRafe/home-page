@@ -442,6 +442,13 @@ h1 {
   grid-column: 2;
   margin: 0;
 }
+/* A command in a line of the release notes */
+:is(.log, .note) code {
+  font: 0.92em var(--mono);
+}
+code.whole {
+  white-space: nowrap;
+}
 .w {
   display: inline-block;
 }
