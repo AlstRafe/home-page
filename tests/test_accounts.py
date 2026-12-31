@@ -765,6 +765,28 @@ class HangarTests(Base):
             self.ask("/account", form={"do": "login", "id": "taro", "password": PASSWORD})
         self.assertIn("Hangar / Windows 10", [device["name"] for device in self.store.devices(user["id"])])
 
+    def test_a_site_in_the_window_asks_the_public_one(self):
+        """What a site keeps of everyone together is on the public server; the window's account goes along."""
+
+        def site(environ, start_response):
+            body = b'{"have": {}, "put": {}}'
+            asked = {
+                "REQUEST_METHOD": "POST",
+                "SCRIPT_NAME": "/_account",
+                "PATH_INFO": "/sync",
+                "CONTENT_TYPE": "application/json",
+                "CONTENT_LENGTH": str(len(body)),
+                "HTTP_COOKIE": environ.get("HTTP_COOKIE", ""),
+                "wsgi.input": io.BytesIO(body),
+            }
+            return environ[homepage.PUBLIC_KEY](asked, start_response)
+
+        self.window.portal = site
+        self.assertEqual(self.ask("/val/skins")[0], 401)
+        mine = self.ask("/account", form={"do": "new", "id": "taro", "password": PASSWORD})[3][0].split(";")[0]
+        self.assertEqual(self.ask("/val/skins", f"val_session=x; {mine}")[0], 200)
+        self.assertEqual(self.sent[-1]["HTTP_COOKIE"], f"__Host-{mine}")
+
     def test_an_owners_account_gives_the_window_no_owner_cookie(self):
         user, _ = self.store.create("boss", PASSWORD, {}, owner=True)
         _, _, _, cookies = self.ask("/account", form={"do": "login", "id": "boss", "password": PASSWORD})

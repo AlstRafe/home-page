@@ -31,7 +31,7 @@ import threading
 from http.cookies import SimpleCookie
 from pathlib import Path
 
-from homepage import App, accounts, build, i18n, web
+from homepage import PUBLIC_KEY, App, accounts, build, i18n, web
 from homepage.owner import read_cookie
 
 NAME = "Hangar"
@@ -429,6 +429,7 @@ class Served:
         self.val = val
         self.hangar = hangar  # homepage.hangar.Hangar: /hangar/ の下
         self.account = account or Account(PUBLIC)
+        self.public = account or Account(PUBLIC, timeout=4)  # a page of a site waits for this one
         self.wsgi_app = self._serve
 
     def __call__(self, environ, start_response):
@@ -451,6 +452,7 @@ class Served:
         if path == "/settings":  # ブラウザ用の設定（部品の /_common/ はアプリに無い）。アプリの設定は /hangar/
             return web.found(start_response, "/hangar/")
         environ.pop("HTTP_ACCEPT_ENCODING", None)
+        environ[PUBLIC_KEY] = self.public
         site = self.account if path in Account.PATHS else self.portal
         if self.hangar is not None and (path == "/hangar" or path.startswith("/hangar/")):
             environ["SCRIPT_NAME"], environ["PATH_INFO"] = "/hangar", path[len("/hangar") :] or "/"

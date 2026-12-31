@@ -141,6 +141,10 @@ OWNER_KEY = "homepage.owner"
 #: number of the account this device is signed in to, "" for none (homepage.accounts.Who). An account changes nothing of
 #: what a visitor may do. Keep a keyed hash of the number, not the number.
 ACCOUNT_KEY = "homepage.account"
+#: Only in the PC app (homepage.desktop.Served): a WSGI application that takes a request to the public server, with this
+#: window's account. For what a site keeps of everyone together (VAL Tracker's stars and crosshairs): a copy inside the
+#: app would be one that nobody else sees.
+PUBLIC_KEY = "homepage.public"
 #: How often sites.toml is looked at (it is re-read only when it changed).
 CHECK_SECONDS = 1.0
 #: How long a Python site's preview is shown before it is made again (in the background).

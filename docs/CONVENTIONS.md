@@ -286,7 +286,7 @@ ID とパスワードで入る（[`homepage/accounts.py`](../homepage/accounts.p
 - 各サイトは今までどおり localStorage（NewsBridge の選択はクッキー）に書くだけ。入った端末では [`common/account.js`](../homepage/common/account.js) がアカウントの記録と合わせる。**残すものを足したら**、合わせ方の決まりを [`accountsync.py`](../homepage/accountsync.py) の `KEYS` に、名前を `account.js` の `KEYS` に足す（端末ごとの選択・下書き・控えは足さない）
 - サーバーに人ごとのものを置くサイト（VAL Tracker の評価など）は、`environ["homepage.account"]` があれば呼んで番号を聞く（`""` は入っていない人）。置くのは番号の鍵付きハッシュだけ。クッキーは、どのサイトにも渡らない
 - アカウントに入っても、各サイトから見れば訪問者のまま（`homepage.visitor`）。全部できるのは owner だけ
-- PC アプリ（Hangar）の `/account` と同期は、公開サイトへ中継する（`homepage/desktop.py` の `Account`）
+- PC アプリ（Hangar）の `/account` と同期は、公開サイトへ中継する（`homepage/desktop.py` の `Account`）。みんなで付けるもの（VAL Tracker のスキンの評価など）をアプリの中に置くと、ほかの人には見えない。アプリでは `environ["homepage.public"]`（公開サイトへ運ぶ WSGI アプリ。この窓のアカウントが付く）に頼む
 - 端末の記録について「サーバーには送りません」と書かない（入った人のものは送る）
 
 ### 設問診断（2026-12-24）
