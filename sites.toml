@@ -45,6 +45,7 @@ moved_to = "haruxera.duckdns.org" # 公開の名前のうちこれ以外（Funne
 # name = "Memo"                    # 表示名
 # subtitle = "ひとことで何のサイトか"
 # description = "初めての人に向けた 1〜2 文の説明"
+# app_description = "…"            # PC アプリ（Hangar）の中の一覧での説明（ウェブと違うことができるときだけ。ほかの言語にも）
 # bay = "paper"                    # 一覧の区画の顔: paper（新聞）console（端末）arena（対戦の中継）label（テープ）plain
 # icon = "/apple-touch-icon.png"   # サイト内の PNG（180×180）: ホーム画面の Hangar のアイコンを長押しして出るメニューに使う
 # open = "Memo を開く"             # ボタンの文言（省略すると「<name> を開く」）
@@ -121,6 +122,7 @@ repo = "infra-game"
 name = "CoreLab"
 subtitle = "インフラ運用トレーニングゲーム"
 description = "止まったサーバーやクラスタを、ブラウザの中のターミナルで直すゲームです。36 ミッション。"
+app_description = "止まったサーバーやクラスタを、画面の中のターミナルで直すゲームです。36 ミッション。"
 bay = "console"
 icon = "/apple-touch-icon.png"
 home_link = "own"
@@ -135,6 +137,7 @@ aliases = { "/changes" = "/#/changes" } # ほかのサイトと同じ /changes �
 [site.ko]
 subtitle = "인프라 운영 트레이닝 게임"
 description = "멈춘 서버와 클러스터를 브라우저 속 터미널에서 고치는 게임입니다. 36개 미션."
+app_description = "멈춘 서버와 클러스터를 화면 속 터미널에서 고치는 게임입니다. 36개 미션."
 search_hint = "미션·명령어 검색"
 called = "Linux, 리눅스, 서버, 인프라, 터미널, 연습"
 links = ["학습", "명령어 사전", "프리 랩"]
@@ -142,6 +145,7 @@ links = ["학습", "명령어 사전", "프리 랩"]
 [site.en-GB]
 subtitle = "Infrastructure operations training game"
 description = "A game where you fix stopped servers and clusters in a terminal inside your browser. 36 missions."
+app_description = "A game where you fix stopped servers and clusters in a terminal on your screen. 36 missions."
 search_hint = "Search missions, commands"
 called = "Linux, servers, infrastructure, terminal, practice"
 links = ["Learning", "Command reference", "Free lab"]
@@ -149,6 +153,7 @@ links = ["Learning", "Command reference", "Free lab"]
 [site.zh-TW]
 subtitle = "基礎架構維運訓練遊戲"
 description = "在瀏覽器裡的終端機修好停擺的伺服器和叢集。共 36 個任務。"
+app_description = "在畫面裡的終端機修好停擺的伺服器和叢集。共 36 個任務。"
 search_hint = "搜尋任務、指令"
 called = "Linux, 伺服器, 基礎架構, 終端機, 練習"
 links = ["學習", "指令辭典", "自由實驗室"]
@@ -199,6 +204,7 @@ python = "../y2-converter"
 repo = "y2-converter"
 entry = "y2conv.hosting:site" # 名前と副題は Y2 Converter 側が返す
 description = "手元の動画や音声を、ブラウザの中だけで MP3・WAV・MP4 に変換します。YouTube のリンクは PC アプリで変換します。"
+app_description = "YouTube のリンクと手元の動画や音声を、この PC で MP3・WAV・MP4 に変換します。" # PC アプリの中の一覧で
 bay = "label"
 icon = "/static/apple-touch-icon.png"
 home_link = "own"
@@ -212,6 +218,7 @@ links = [["使いみちから形式を選ぶ", "/survey"], ["リリースノー�
 [site.ko]
 subtitle = "동영상과 음성을 MP3·WAV·MP4로"
 description = "내 동영상과 음성을 브라우저 안에서만 MP3·WAV·MP4로 변환합니다. YouTube 링크는 PC 앱에서 변환합니다."
+app_description = "YouTube 링크와 내 동영상·음성을 이 PC에서 MP3·WAV·MP4로 변환합니다."
 search_hint = "YouTube 링크 붙여 넣기"
 called = "변환, MP3, MP4, WAV, YouTube, 유튜브, 동영상, 음성"
 links = ["용도로 형식 고르기", "릴리스 노트"]
@@ -219,6 +226,7 @@ links = ["용도로 형식 고르기", "릴리스 노트"]
 [site.en-GB]
 subtitle = "Video and audio to MP3, WAV and MP4"
 description = "Convert your own video and audio to MP3, WAV or MP4 without leaving the browser. The PC app converts YouTube links."
+app_description = "Convert YouTube links and your own video and audio to MP3, WAV or MP4 on this PC."
 search_hint = "Paste a YouTube link"
 called = "convert, converter, MP3, MP4, WAV, YouTube, video, audio"
 links = ["Pick a format by what it is for", "Release notes"]
@@ -226,6 +234,7 @@ links = ["Pick a format by what it is for", "Release notes"]
 [site.zh-TW]
 subtitle = "把影片與音訊轉成 MP3、WAV、MP4"
 description = "自己的影片與音訊，直接在瀏覽器裡轉成 MP3、WAV、MP4。YouTube 連結則由 PC 應用程式轉檔。"
+app_description = "把 YouTube 連結與自己的影片、音訊，在這台 PC 上轉成 MP3、WAV、MP4。"
 search_hint = "貼上 YouTube 連結"
 called = "轉檔, 轉換, MP3, MP4, WAV, YouTube, 影片, 音訊"
 links = ["依用途選格式", "版本資訊"]

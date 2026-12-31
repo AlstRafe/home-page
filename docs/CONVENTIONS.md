@@ -265,7 +265,7 @@ Hangar（[`homepage/portal.css`](../homepage/portal.css)、一覧ページだけ
 
 - 新しい順。`kind` は `new`（できるようになったこと）・`better`（良くなったこと）・`fix`（直した不具合）。`day` は日本時間でマージした日
 - 1 行は訪問者が気づく変更 1 つを、何がどう変わったかの普通の文で（「〜を足しました」「〜を直しました」）。CI・整形・保守・コードの整理だけの変更は書かない。宣伝文句・「大幅に」などの飾りは書かない（上の「AI っぽく見せない」）
-- 4 言語とも書く。`pr` は PR 番号の並び（GitHub のリンクになる）。VAL Tracker の PC アプリだけの変更は `"app": true`
+- 4 言語とも書く。`pr` は PR 番号の並び（GitHub のリンクになる）。PC アプリ（Hangar・VAL Tracker）だけの変更は `"app": true`（ウェブのトップの「最近の変更」には出さず、`/changes` では「PC アプリ」の印が付く）
 - 読む所: Home Page `/changes`（全サイト、`?site=/val` で 1 サイト、`?kind=new|better|fix` で種類、両方とも `/changes.atom` にも効く。1 ページは 25 行ほどで、前の日は `?before=2026-12-01`）とトップの「最近の変更」（1 サイト 2 行まで）・各サイトの区画の最新 1 行、NewsBridge `/news/changes`、CoreLab `#/changes`（`/infra/changes` は sites.toml の `aliases` でそこへ）、VAL Tracker `/val/changes`、Y2 Converter `/y2/changes`。どのサイトも `<mount>/changes` で開ける。PC アプリは更新のお知らせに、入っているビルドより後の行を出す
 - 読み込みと形の検査は Home Page・News Site・VAL Tracker・Y2 Converter で同じ `changes.py`（Home Page は `homepage/changes.py`）、CoreLab は `js/ui/changes.js`。各リポジトリのテストが自分の `changes.json` を検査する（4 言語の抜け・日付の順・`kind`）
 
@@ -285,6 +285,17 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
   確かめるときは、読みに来るもののふりをする: `curl -A Twitterbot/1.0 -H 'Accept: */*' …`（X・Discord・LINE は `Accept: */*` で来て、`Sec-Fetch-Dest` も言語も言わない。2026-12-25: ページを開いたと見なされず、カードが 1 枚も出ていなかった。`homepage/crawlers.py` の `PREVIEW` で見分ける）
 - 電波がないときのページ（`sw.js` の `offlinePage`）、サーバーが止まっているときのページ（`deploy/fallback`・`deploy/mirror`）、PC アプリの設定（`homepage/shell/settings.css`）の色も Hangar の表と同じ。表の色を変えたら 5 か所ともそろえる
 - クッキー、localStorage、キャッシュ（Service Worker の `caches`）の置き場は、全サイトで 1 つ（同じオリジン）。共通のもの（`lang`、`theme`、`text-size`、`survey`、`recent`）のほかは、サイトの名前を前に付ける（`newsbridge-zone`、`corelab.sync`、`y2.choice`、`nb-kept`）。消すときも自分の名前のものだけにする（2026-12-25: `tz` を NewsBridge と VAL が別の形で書き合っていた。共通の Service Worker は、更新のたびに NewsBridge の保存した記事を消していた）
+
+### ウェブと Hangar（PC アプリ）の見せ分け（2026-12-31）
+
+ユーザー「サイト版では必要だけど Hangar では不要なもの、その逆も然りなものがあれば修正して」。ページは同じものを使い、違いは次の 4 つの方法で付ける:
+
+- **ブラウザーで見ているときだけ役に立つもの**（「サイト一覧へ戻る」、RSS・Atom のリンク、ブラウザーの翻訳機能の案内など）には `class="web-only"` を付ける。Hangar はどのページにも [`shell/page.css`](../homepage/shell/page.css) を足し、そこで消す。中継する NewsBridge のページにも効く
+- **サーバーが知っている違い**はテンプレートで分ける: Home Page は `Portal.desktop`、VAL Tracker は `desktop` と `bar`、Y2 Converter は `mode == "pc"`、CoreLab は `html.in-app`。持ち主向けのサーバーの状態、アプリの宣伝とダウンロード、「この機能は PC アプリで」はアプリの中に出さない
+- **端末に残るもの**は「このブラウザ」ではなく「この端末」と書く（アプリにブラウザーは無い）。アプリのサーバーに残るものは「この PC」
+- **ほかの人に渡すアドレス**（リンクのコピー、共有、画像に書く名前）は公開サイトのもの。`location.host` を画面や画像に書かず、`og:url` から取る。クリップボードと `navigator.share` に渡すものは [`shell/hangar.js`](../homepage/shell/hangar.js) が書き換える
+
+逆に、ブラウザーなら付いてくるものは、アプリでは自分で用意する（WebView2 の右クリックのメニューとブラウザーのキーは切ってある）: 右クリックのコピーと貼り付け、ページ内検索（`Ctrl+F`）、印刷（`Ctrl+P`）、リンクのコピー、ブラウザーで開く（[`shell/page.js`](../homepage/shell/page.js)）、全サイトの検索（`Ctrl+K`、[`shell/bar.js`](../homepage/shell/bar.js)）。`common.js` が動かす部品（「パスワードを表示」など）は中継したページでは動かないので、`shell/hangar.js` にも足す。公開サイトだけが持つデータ（最新の記事、試合の予定）は `desktop.py` の `Far` が `/_common/now.json` から取る。
 
 ### アカウント（2026-12-26）
 

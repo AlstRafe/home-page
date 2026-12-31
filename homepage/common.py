@@ -14,6 +14,7 @@ Caddy がどのプロセスへ渡しても同じになる。入れるもの:
 ページの CSP には、ここのファイル（'self'）と /_common/sites.json・/push/ への fetch（connect-src 'self'）を足す。
 一覧のサーバーだけが答えるもの（Caddy が一覧のプロセスへ渡すアドレス）: ``/settings``（設定ページ）、
 ``/_common/sites.json``（横断検索のサイト一覧）、``/_common/find.json``（横断検索の中身、homepage/find.py）、
+``/_common/now.json``（各サイトの今。PC アプリの一覧が聞く）、
 ``/push/*``（通知、homepage/push.py）。
 """
 
@@ -360,10 +361,11 @@ def sites_json(portal, environ, visitor: bool) -> dict:
     }
 
 
-def own_pages(lang: str, outer: str) -> list[tuple[str, str, str]]:
-    """一覧のサーバーの (ページの名前, アドレス, 検索で同じものとして探すほかの言葉。間に「, 」)。"""
+def own_pages(lang: str, outer: str, desktop: bool = False) -> list[tuple[str, str, str]]:
+    """一覧のサーバーの (ページの名前, アドレス, 検索で同じものとして探すほかの言葉。間に「, 」)。
+    ``desktop``: PC アプリの中。設定はアプリの設定のページで、アプリのダウンロードのページは無い。"""
     say = lambda ja: i18n.text(lang, ja)  # noqa: E731
-    return [
+    pages = [
         (say("サイト一覧"), outer + "/", say("Hangar, ホーム, トップページ")),
         (
             say("設定（文字の大きさ・ダークモード・通知・最近見たもの）"),
@@ -380,6 +382,10 @@ def own_pages(lang: str, outer: str) -> list[tuple[str, str, str]]:
         (say("PC アプリ"), outer + "/app", say("Hangar, Windows, ダウンロード, インストール")),
         (say("診断のまとめ（好み・傾向・力だめし）"), outer + "/survey", say("クイズ, アンケート")),
     ]
+    if desktop:
+        settings = (say("設定"), outer + "/hangar/", say("アップデート, 保存先, 通知, 起動, テーマ, 夜間モード"))
+        pages = [settings if page[1].endswith("/settings") else page for page in pages if not page[1].endswith("/app")]
+    return pages
 
 
 def site_pages(sites: list, lang: str, outer: str) -> list[tuple[str, str, str]]:

@@ -65,7 +65,7 @@ def entry(sites, lang: str, home: str, number: int) -> str:
         f'<span class="no" aria-hidden="true">{number}</span>'
         f'<h2 id="survey-name"><a href="{e(home)}survey">{say("診断")}</a></h2>'
         f'<div id="tasks" data-words="{e(json.dumps(words, ensure_ascii=False))}">'
-        f'<p class="desc">{say("数分の設問で弱いところを見つけ、直すための課題を 7 日分組みます。答えはブラウザの外へ出ません。")}</p></div>'
+        f'<p class="desc">{say("数分の設問で弱いところを見つけ、直すための課題を 7 日分組みます。答えはこの端末に残ります。")}</p></div>'
         f'<nav class="now links-now" aria-label="{e(i18n.text(lang, "サイトごとの診断"))}"><ul>{rows}</ul></nav>'
         f'<div class="use"><p class="go"><a class="open" href="{e(home)}survey">{say("診断のまとめを見る")}</a></p></div></section>'
     )
@@ -80,7 +80,7 @@ def page(portal, environ, visitor: bool, title: str) -> str:
     home = environ.get("SCRIPT_NAME", "") + "/"
     main = (
         f'<div class="notes-head"><h1>{say("診断のまとめ")}</h1>'
-        f'<p class="lead">{say("各サイトの診断の結果をここに集め、サイトをまたいだ傾向、補うとよいところ、次にすることを出します。答えも結果もこのブラウザに残ります。サーバーに預けるのは、アカウントにログインしたときだけです。")}</p>'
+        f'<p class="lead">{say("各サイトの診断の結果をここに集め、サイトをまたいだ傾向、補うとよいところ、次にすることを出します。答えも結果もこの端末に残ります。サーバーに預けるのは、アカウントにログインしたときだけです。")}</p>'
         f'<noscript><p class="lead">{say("まとめの表示には JavaScript を使います。各サイトの診断へは下のリンクから行けます。")}</p></noscript></div>'
         '<div class="notes-days">'
         '<div id="survey-total" hidden></div>'

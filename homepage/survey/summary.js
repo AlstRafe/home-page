@@ -73,10 +73,10 @@
     copied: ["コピーしました", "복사했습니다", "Copied", "已複製"],
     clear: ["すべての結果を消す", "모든 결과 지우기", "Delete every result", "刪除所有結果"],
     sure: [
-      "全サイトの診断の結果を、このブラウザから消します。元には戻せません。",
-      "모든 사이트의 진단 결과를 이 브라우저에서 지웁니다. 되돌릴 수 없습니다.",
-      "This deletes the results of every site from this browser. It can't be undone.",
-      "將從這個瀏覽器刪除所有網站的診斷結果，無法復原。",
+      "全サイトの診断の結果を、この端末から消します。元には戻せません。",
+      "모든 사이트의 진단 결과를 이 기기에서 지웁니다. 되돌릴 수 없습니다.",
+      "This deletes the results of every site from this device. It can't be undone.",
+      "將從這台裝置刪除所有網站的診斷結果，無法復原。",
     ],
     at: ["{day}に回答", "{day}에 답함", "Answered on {day}", "{day} 作答"],
   };

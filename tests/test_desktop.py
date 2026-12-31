@@ -149,6 +149,44 @@ class RelayedTests(unittest.TestCase):
         self.assertIn('href="/news/"', body)
 
 
+class FarTests(unittest.TestCase):
+    """What the list and the search in the app show of the sites whose data is on the public server."""
+
+    def setUp(self):
+        self.asked = []
+        self.far = desktop.Far("https://example.test")
+        self.answers = {
+            "/_common/now.json": {"sites": {"/news": {"title": "Newest", "items": [["A", "/a/1"]]}}},
+            "/_common/find.json?q=a%20b": {
+                "sites": [
+                    {"mount": "/val", "items": [["Ranks", "/val/ranks", ""]]},
+                    {"mount": "/news", "items": [["Big\u200bnews", "/news/a/1", "CNA"], ["x", "/elsewhere", ""]]},
+                ]
+            },
+        }
+
+        def ask(method, target, body, headers):
+            self.asked.append((target, headers["Cookie"]))
+            if target not in self.answers:
+                raise OSError("offline")
+            text = json.dumps(self.answers[target]).encode()
+            return mock.Mock(status=200, read=lambda: text)
+
+        self.far.relay._ask = ask
+
+    def test_now(self):
+        self.assertEqual(self.far.now("/news")("ja")["title"], "Newest")
+        self.assertEqual(self.far.now("/val")("ja"), {})
+        self.assertEqual(self.asked, [("/_common/now.json", "lang=ja")])  # one question for every site
+        self.far.now("/news")("ko")
+        self.assertEqual(self.asked[-1][1], "lang=ko")
+
+    def test_find(self):
+        self.assertEqual(self.far.find("/news")("a b", "ja"), [("Bignews", "/a/1", "CNA")])
+        with self.assertRaises(OSError):  # homepage/find.py leaves the site out
+            self.far.find("/news")("offline", "ja")
+
+
 class CarryOverTests(unittest.TestCase):
     def test_val_trackers_own_app_data_comes_along_once(self):
         root = Path(tempfile.mkdtemp())
@@ -294,6 +332,11 @@ class AppTests(unittest.TestCase):
             start_response("200 OK", [("Content-Type", "text/plain")])
             return [b"val " + environ["PATH_INFO"].encode()]
 
+        offline = mock.patch.object(
+            desktop.Far, "_json", side_effect=OSError("offline")
+        )  # no question to the real site
+        offline.start()
+        self.addCleanup(offline.stop)
         self.app = desktop.compose(Path(tempfile.mkdtemp()), val)
 
     def test_every_site(self):
@@ -386,6 +429,33 @@ class AppTests(unittest.TestCase):
         status, _, body = call(self.app, "/y2/")
         self.assertEqual(status, 200)
         self.assertNotIn("/owner", body)
+
+    def test_what_only_a_browser_needs_is_marked_and_hidden_here(self):
+        """「サイト一覧へ戻る」, feeds and the like carry ``web-only`` on every site; the app's own style hides them."""
+        self.assertIn(".web-only", call(self.app, "/hangar/page.css")[2])
+        for page in ("/", "/changes", "/y2/"):
+            self.assertIn('href="/hangar/page.css"', call(self.app, page)[2], page)
+        self.assertRegex(call(self.app, "/changes")[2], r'<a[^>]*class="[^"]*web-only[^"]*"[^>]*changes\.atom')
+
+    def test_the_list_in_the_app(self):
+        body = call(self.app, "/", HTTP_COOKIE="lang=en-GB")[2]
+        self.assertIn("on this PC", body)  # what Y2 Converter does here, not what the public page can do
+        self.assertNotIn('id="owner"', body)  # the server's state is nobody's concern here
+        # the search over every site: the app's settings, and no page to download the app that is open
+        found = call(self.app, "/search?q=settings", HTTP_COOKIE="lang=en-GB")[2]
+        self.assertIn('href="/hangar/"', found)
+        self.assertNotIn('href="/settings"', found)
+        self.assertNotIn('href="/app"', call(self.app, "/search?q=Windows", HTTP_COOKIE="lang=en-GB")[2])
+
+    def test_links_that_are_handed_on_are_the_public_sites(self):
+        """An address on 127.0.0.1 opens nothing for anybody else."""
+        import json
+
+        body = call(self.app, "/y2/", HTTP_SEC_FETCH_DEST="document")[2]
+        words = json.loads(body.split('id="bar-words">', 1)[1].split("</script>", 1)[0])
+        self.assertEqual(words["site"], desktop.PUBLIC)
+        for part in ("page", "search", "context", "lookup"):
+            self.assertIn(f'id="{part}"', body)
 
     @unittest.skipUnless((OTHERS / "Infra Game" / "index.html").is_file(), "no Infra Game clone next to Home Page")
     def test_corelab(self):

@@ -1385,6 +1385,12 @@ button.open {
 .kind-new {
   color: var(--link);
 }
+/* PC アプリだけの変更（changes.json の "app"）: 種類の隣に、どこの話かを枠で */
+.kind-app {
+  padding: 0 0.4em;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
 .note .where {
   font-size: 0.875rem;
   font-weight: 600;

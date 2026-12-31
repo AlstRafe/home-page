@@ -230,6 +230,74 @@ svg {
   border: 0;
   border-top: 1px solid var(--line);
 }
+.menu kbd:not(:empty) {
+  padding-left: 12px;
+}
+.menu button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#context {
+  inset: 0 auto auto 0;
+  width: max-content;
+  min-width: 11rem;
+  max-width: 20rem;
+  z-index: 3;
+}
+#context button {
+  min-height: 32px;
+  padding: 5px 12px;
+}
+/* ページ内検索 */
+.lookup {
+  position: fixed;
+  z-index: 2;
+  top: 48px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 32px);
+  border: 1px solid var(--line);
+  background: var(--bar);
+  color: var(--ink);
+}
+.lookup input {
+  flex: 1;
+  width: 15rem;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  outline-offset: -2px;
+}
+.lookup output {
+  padding: 0 8px;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.lookup button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.lookup button:hover:not(:disabled) {
+  background: var(--over);
+}
+.lookup button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 .find {
   width: min(30rem, calc(100% - 2rem));
   max-height: 80%;
@@ -261,6 +329,14 @@ svg {
 }
 .find .on {
   background: var(--over);
+}
+.find small {
+  flex: 0 1 auto;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--soft);
+  font-weight: 400;
+  text-align: right;
 }
 #note {
   position: fixed;
