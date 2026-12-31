@@ -386,7 +386,7 @@ class Status(Relayed):
 
 class Far:
     """What only the public server knows of a site, for the app's own list and search: what NewsBridge and VAL Tracker
-    have right now (the newest articles, the patch, the coming matches), and NewsBridge's articles by name. Without the
+    have right now (the newest articles, the strongest agents), and NewsBridge's articles by name. Without the
     internet nothing: the list shows each site's pages instead."""
 
     #: Seconds an answer about every site is used for all of them.

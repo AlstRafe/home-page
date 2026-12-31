@@ -15,10 +15,10 @@
       "kind": "better",
       "pr": [117],
       "app": true,
-      "ja": "Hangar のサイト一覧にも、NewsBridge の新着記事、VAL Tracker の試合の予定、5 つのサイトのリリースノートが出ます。上のバーと重なる「サイト一覧」のリンクや、ブラウザー向けの説明は外しました。",
-      "ko": "Hangar의 사이트 목록에도 NewsBridge 새 기사, VAL Tracker 경기 일정, 5개 사이트의 릴리스 노트가 나옵니다. 위쪽 막대와 겹치는 ‘사이트 목록’ 링크와 브라우저용 설명은 뺐습니다.",
-      "en-GB": "The site list in Hangar now shows NewsBridge’s newest articles, VAL Tracker’s coming matches and the release notes of all five sites. Links that repeated the bar, and notes meant for browsers, are gone.",
-      "zh-TW": "Hangar 的網站列表現在也會顯示 NewsBridge 的最新報導、VAL Tracker 的賽程，以及五個網站的版本資訊。與上方工具列重複的「網站列表」連結和給瀏覽器看的說明則已移除。"
+      "ja": "Hangar のサイト一覧にも、NewsBridge の新着記事、VAL Tracker の強いエージェント、全サイトのリリースノートが出ます。上のバーと重なる「サイト一覧」のリンクや、ブラウザー向けの説明は外しました。",
+      "ko": "Hangar의 사이트 목록에도 NewsBridge 새 기사, VAL Tracker의 강한 요원, 모든 사이트의 릴리스 노트가 나옵니다. 위쪽 막대와 겹치는 ‘사이트 목록’ 링크와 브라우저용 설명은 뺐습니다.",
+      "en-GB": "The site list in Hangar now shows NewsBridge’s newest articles, VAL Tracker’s strongest agents and every site’s release notes. Links that repeated the bar, and notes meant for browsers, are gone.",
+      "zh-TW": "Hangar 的網站列表現在也會顯示 NewsBridge 的最新報導、VAL Tracker 的強勢特務，以及所有網站的版本資訊。與上方工具列重複的「網站列表」連結和給瀏覽器看的說明則已移除。"
     },
     {
       "day": "2026-12-31",

@@ -66,6 +66,20 @@ const UPDATE = ["settings", "/hangar/", async () => {}];
 (async () => {
   const browser = await chromium.launch();
   const wanted = ([name]) => !only.length || only.includes(name);
+  let game = Promise.resolve();
+  async function picture(context, [name, address, before], theme, lang) {
+    const page = await context.newPage(); // a new window each: Back is not offered on the first page
+    await page.goto(base + address, { waitUntil: "load" });
+    const site = page.frame({ url: (url) => url.pathname !== "/hangar/frame" });
+    await site.waitForLoadState("load");
+    await before(site);
+    // the page's own motion and late pictures settle; then no caret blinking in the picture
+    await page.waitForTimeout(1800);
+    await site.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.screenshot({ path: `${out}/${name}-${theme}-${lang}.png`, animations: "disabled", caret: "hide" });
+    console.log(name, theme, lang);
+    await page.close();
+  }
   /** One language: both themes, one after the other. */
   async function take(lang, shots) {
     for (const theme of THEMES) {
@@ -73,18 +87,10 @@ const UPDATE = ["settings", "/hangar/", async () => {}];
       const public_ = new URL("https://haruxera.duckdns.org");
       await context.addCookies([base, public_.origin].map((url) => ({ name: "lang", value: lang, url })));
       await context.addInitScript((value) => localStorage.setItem("theme", value), theme);
-      for (const [name, address, before] of shots) {
-        const page = await context.newPage(); // a new window each: Back is not offered on the first page
-        await page.goto(base + address, { waitUntil: "load" });
-        const site = page.frame({ url: (url) => url.pathname !== "/hangar/frame" });
-        await site.waitForLoadState("load");
-        await before(site);
-        // the page's own motion and late pictures settle; then no caret blinking in the picture
-        await page.waitForTimeout(1800);
-        await site.evaluate(() => document.activeElement && document.activeElement.blur());
-        await page.screenshot({ path: `${out}/${name}-${theme}-${lang}.png`, animations: "disabled", caret: "hide" });
-        console.log(name, theme, lang);
-        await page.close();
+      for (const shot of shots) {
+        // VAL Tracker's test server has one game for every window: one language at a time
+        if (shot[0] === "val") await (game = game.then(() => picture(context, shot, theme, lang)));
+        else await picture(context, shot, theme, lang);
       }
       await context.close();
     }
