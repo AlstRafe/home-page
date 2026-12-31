@@ -19,7 +19,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 OTHERS = ROOT.parent
@@ -118,6 +120,13 @@ def main() -> int:
 
     wsgi = create_server(Newer(server()), host="127.0.0.1", port=PORT, threads=16)
     threading.Thread(target=wsgi.run, daemon=True).start()
+    # the list has what each site shows right now (the public site's, homepage/desktop.py Far): asked for at the first
+    # look in a language, there at the next
+    for _ in range(2):
+        for lang in ("ja", "ko", "en-GB", "zh-TW"):
+            look = Request(f"http://127.0.0.1:{PORT}/", headers={"Cookie": f"lang={lang}", "Accept": "text/html"})
+            urlopen(look, timeout=30).close()
+        time.sleep(6)
     with tempfile.TemporaryDirectory() as taken:
         subprocess.run(
             ["node", str(ROOT / "desktop" / "shots.js"), f"http://127.0.0.1:{PORT}", taken, *sys.argv[1:]], check=True

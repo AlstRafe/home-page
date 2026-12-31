@@ -295,7 +295,7 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
 - **端末に残るもの**は「このブラウザ」ではなく「この端末」と書く（アプリにブラウザーは無い）。アプリのサーバーに残るものは「この PC」
 - **ほかの人に渡すアドレス**（リンクのコピー、共有、画像に書く名前）は公開サイトのもの。`location.host` を画面や画像に書かず、`og:url` から取る。クリップボードと `navigator.share` に渡すものは [`shell/hangar.js`](../homepage/shell/hangar.js) が書き換える
 
-逆に、ブラウザーなら付いてくるものは、アプリでは自分で用意する（WebView2 の右クリックのメニューとブラウザーのキーは切ってある）: 右クリックのコピーと貼り付け、ページ内検索（`Ctrl+F`）、印刷（`Ctrl+P`）、リンクのコピー、ブラウザーで開く（[`shell/page.js`](../homepage/shell/page.js)）、全サイトの検索（`Ctrl+K`、[`shell/bar.js`](../homepage/shell/bar.js)）。`common.js` が動かす部品（「パスワードを表示」など）は中継したページでは動かないので、`shell/hangar.js` にも足す。公開サイトだけが持つデータ（最新の記事、試合の予定）は `desktop.py` の `Far` が `/_common/now.json` から取る。
+逆に、ブラウザーなら付いてくるものは、アプリでは自分で用意する（WebView2 の右クリックのメニューとブラウザーのキーは切ってある）: 右クリックのコピーと貼り付け、ページ内検索（`Ctrl+F`）、印刷（`Ctrl+P`）、リンクのコピー、ブラウザーで開く（[`shell/page.js`](../homepage/shell/page.js)）、全サイトの検索（`Ctrl+K`、[`shell/bar.js`](../homepage/shell/bar.js)）。`common.js` が動かす部品（「パスワードを表示」など）は中継したページでは動かないので、`shell/hangar.js` にも足す。公開サイトだけが持つデータ（最新の記事、強いエージェント）は `desktop.py` の `Far` が `/_common/now.json` から取る。
 
 ### アカウント（2026-12-26）
 
