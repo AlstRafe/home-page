@@ -235,7 +235,7 @@ class SiteAnswersTheAppTests(unittest.TestCase):
     def test_download_page_shows_each_site_in_the_apps_window(self):
         from homepage import apppage
 
-        shots = ["list", *(part[0] for part in apppage.PARTS)]
+        shots = ["list", *(part[0] for part in apppage.PARTS), "settings"]
         for lang in ("ja", "ko", "en-GB", "zh-TW"):
             body = call(self.portal, "/app", HTTP_COOKIE=f"lang={lang}")[2]
             self.assertEqual(body.count('class="app-window"'), len(shots))
@@ -315,12 +315,11 @@ class AppTests(unittest.TestCase):
         desktop.y2_done(failed, lambda *words: said.append(words) or "", "ja")
         self.assertEqual(said, [("Conversion finished", "Song.mp3", "/y2/"), ("変換できませんでした", "Song", "/y2/")])
 
-    def test_every_page_gets_the_apps_keys_and_switcher(self):
+    def test_every_page_gets_the_apps_keys(self):
         status, headers, body = call(self.app, "/", HTTP_COOKIE="lang=en-GB", HTTP_ACCEPT_ENCODING="gzip, zstd")
         self.assertEqual(status, 200)
         self.assertNotIn("Content-Encoding", headers)  # nothing packed on 127.0.0.1: the page is opened
         self.assertIn('<script src="/hangar/shell.js" defer', body)
-        self.assertIn("Go to a site", body)
         self.assertEqual(int(headers["Content-Length"]), len(body.encode()))
         policy = dict(
             part.strip().split(" ", 1) for part in headers["Content-Security-Policy"].split(";") if part.strip()
@@ -328,14 +327,51 @@ class AppTests(unittest.TestCase):
         self.assertIn("'self'", policy["script-src"])
         self.assertIn('/hangar/shell.js" defer', call(self.app, "/y2/")[2])
         self.assertEqual(call(self.app, "/hangar/shell.js")[0], 200)
-        self.assertEqual(call(self.app, "/hangar/shell.css")[0], 200)
+        for name in desktop.SHELL_FILES:
+            self.assertEqual(call(self.app, name)[0], 200, name)
         self.assertNotIn("hangar/shell", call(self.app, "/y2/api/health")[2])
 
-    def test_the_apps_settings_open_from_the_browser_settings_address_and_the_header(self):
-        status, headers, _ = call(self.app, "/settings")
-        self.assertEqual((status, headers["Location"]), (302, "/hangar/"))
+    def test_the_bar_is_around_every_page_the_window_opens(self):
+        """Back, the sites, updates and settings stand on every page of the window, whatever it opens; the page itself
+        is what the frame under the bar gets, and nothing else may hold it in a frame."""
+        for page in ("/", "/val/live", "/y2/", "/hangar/", "/hangar/frame", "/nope", "/account"):
+            status, headers, body = call(self.app, page, HTTP_SEC_FETCH_DEST="document")
+            self.assertEqual(status, 200, page)
+            for part in ("back", "forward", "reload", "marks", "update", "settings", "site"):
+                self.assertIn(f'id="{part}"', body, page)
+            for path, _ in desktop.SHELL_SITES:
+                self.assertIn(f'<a href="{path}" title=', body, page)
+            self.assertIn("frame-src 'self'", headers["Content-Security-Policy"])
+        status, headers, body = call(self.app, "/", HTTP_SEC_FETCH_DEST="iframe", HTTP_ACCEPT="text/html")
+        self.assertEqual(status, 200)
+        self.assertNotIn('id="site"', body)
+        self.assertIn("frame-ancestors 'self'", headers["Content-Security-Policy"])
+        self.assertEqual(headers.get("X-Frame-Options", "SAMEORIGIN"), "SAMEORIGIN")
+        self.assertIn("Sec-Fetch-Dest", headers["Vary"])  # the same address, two answers
+        # the small window that stays on top has no room for it
+        self.assertNotIn('id="site"', call(self.app, "/hangar/mini", HTTP_SEC_FETCH_DEST="document")[2])
+        # what a page sends goes to the page, not to the bar
+        self.assertEqual(call(self.app, "/hangar/api/bar", HTTP_SEC_FETCH_DEST="empty")[0], 200)
+
+    def test_a_page_that_refuses_every_frame_opens_under_the_bar_only(self):
+        headers = [
+            ("X-Frame-Options", "DENY"),
+            ("Vary", "Cookie"),
+            ("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"),
+        ]
+        framed = dict(desktop._framed(headers))
+        self.assertEqual(framed["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(framed["Vary"], "Cookie, Sec-Fetch-Dest")
+        self.assertIn("frame-ancestors 'self'", framed["Content-Security-Policy"])
+
+    def test_the_browsers_settings_and_download_pages_are_the_apps_settings_here(self):
+        for path in ("/settings", "/app"):
+            status, headers, _ = call(self.app, path)
+            self.assertEqual((status, headers["Location"]), (302, "/hangar/"), path)
         self.assertEqual(call(self.app, "/hangar/")[0], 200)
-        self.assertIn("hangar-gear", call(self.app, "/hangar/shell.js")[2])
+        # the list's own links to the download page: not inside the app
+        for page in ("/", "/changes"):
+            self.assertNotIn('href="/app"', call(self.app, page, HTTP_COOKIE="lang=en-GB")[2], page)
 
     def test_the_public_servers_shared_parts_are_taken_out(self):
         from homepage import common
@@ -345,15 +381,6 @@ class AppTests(unittest.TestCase):
             return [f"<head>{common.tags()}</head>".encode()]
 
         self.assertNotIn("/_common/", call(desktop.Served(relayed), "/news/")[2])
-
-    def test_the_update_strip_when_a_new_version_is_ready(self):
-        from types import SimpleNamespace
-
-        val = SimpleNamespace(config={"VAL_UPDATE": {"commit": "x"}})
-        served = desktop.Served(self.app.portal, val)
-        self.assertIn('data-update="/val/settings"', call(served, "/")[2])
-        val.config["VAL_UPDATE"] = None
-        self.assertIn('data-update=""', call(served, "/")[2])
 
     def test_the_owner_is_never_a_visitor(self):
         status, _, body = call(self.app, "/y2/")

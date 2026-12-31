@@ -57,14 +57,19 @@ STEPS = (
     "Hangar-windows.zip をダウンロードする",
     "zip を右クリックして「すべて展開」",
     "展開したフォルダーの Hangar.exe を開く。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」",
-    "新しい版が出るとアプリの中に知らせが出て、ボタン 1 つで入れ替わります",
+    "新しい版が出ると、右上の「アップデート」が知らせます。ボタン 1 つで入れ替わります",
 )
 
 #: アプリの設定（/hangar/）の開き方。ブラウザの /hangar/ もここへ来る。
-SETTINGS = "この PC の確認、Windows の起動時に開く、通知の種類、ブックマーク、バックアップはアプリの中の設定にあります。ブラウザのこのページからは開けません。"
+SETTINGS = "アップデート、ダークモード、文字の大きさ、Windows の起動時に開く、通知、ブックマーク、バックアップは、アプリの中の設定にあります。ブラウザのこのページからは開けません。"
 OPENING = (
-    "ウィンドウの右上のつまみの印（または Ctrl+,）を押す",
-    "タスクバーの右端にある Hangar のアイコンを右クリックして「PC アプリの設定」を選ぶ",
+    "ウィンドウの右上の「設定」（または Ctrl+,）を押す。どのサイトを開いていても同じ場所にあります",
+    "タスクバーの右端にある Hangar のアイコンを右クリックして「設定」を選ぶ",
+)
+#: アップデートのしかた。上のバーが無かった版（2026-12-31 より前）からは、VAL Tracker の設定にあるボタンで。
+UPDATING = (
+    "新しい版が出ると、右上の「アップデート」が「アップデートあり」に変わります。押して「いますぐ更新」を選ぶと、1 分ほどで開き直します",
+    "右上に「アップデート」が無い古い版では、VAL Tracker を開き、右上のスライダーの印（設定）から「いますぐ更新」を押す",
 )
 
 CARRY = "VAL Tracker の PC アプリを使っていた場合は、初めて開いたときに設定・アカウント・一覧を引き継ぎます。そのあと古いアプリは消してかまいません。"
@@ -151,6 +156,7 @@ def page(environ, title: str, latest: dict | None = None) -> str:
         for shot, name, words, alt in PARTS
     )
     ways = "".join(f"<li>{mark(i18n.text(lang, way), lang)}</li>" for way in OPENING)
+    updating = "".join(f"<li>{mark(i18n.text(lang, way), lang)}</li>" for way in UPDATING)
     steps = "".join(f"<li>{mark(i18n.text(lang, step), lang)}</li>" for step in STEPS)
     main = (
         hero
@@ -160,7 +166,9 @@ def page(environ, title: str, latest: dict | None = None) -> str:
         f'<ol class="app-steps">{steps}</ol><p class="app-note">{mark(i18n.text(lang, CARRY), lang)}</p>{get}'
         f'<h2 id="app-settings">{say("アプリの設定を開く")}</h2><p>{mark(i18n.text(lang, SETTINGS), lang)}</p>'
         f'<ul class="app-ways">{ways}</ul>'
-        f'<p class="notes-feed"><a href="{e(desktop.PAGE)}">{say("リリース（GitHub）")}</a> · '
+        f'<h2 id="app-update">{say("アプリをアップデートする")}</h2><ul class="app-ways">{updating}</ul>'
+        f"{window(home, 'settings', lang, i18n.text(lang, 'Hangar の設定の画面。右上に「アップデートあり」'), WIDE)}"
+        f'<p class="notes-feed"><a class="outlink" href="{e(desktop.PAGE)}" target="_blank" rel="noopener">{say("リリース（GitHub）")}</a>'
         f'<a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></p></div></section>'
     )
     head = f'<meta name="description" content="{e(lead)}">'

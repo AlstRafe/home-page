@@ -12,6 +12,8 @@ site list (this package) on 127.0.0.1 in an app window, with:
 - CoreLab at /infra: the same files as the site (the build puts the Infra Game folder next to sites.toml).
 - NewsBridge at /news: the public site (its collector and article store live on the VM), relayed through the
   app (``Relayed``), so the window stays on the app: its language, the way back to the site list, Back.
+- Around every page the app's own bar (``Served``, homepage/hangar.py ``frame``): back, forward, reload, the sites,
+  bookmarks, updates and settings. A link to another site opens in the usual browser.
 - The account (/account and its sync): the public server's too, relayed (``Account``). What the sites keep in this
   window (favourites, progress, saved articles) becomes the same as on the person's other devices.
 
@@ -22,7 +24,6 @@ from __future__ import annotations
 
 import gzip
 import http.client
-import json
 import os
 import re
 import shutil
@@ -33,6 +34,7 @@ from pathlib import Path
 
 from homepage import PUBLIC_KEY, App, accounts, build, i18n, web
 from homepage.owner import read_cookie
+from homepage.pages import THEME_SCRIPT
 
 NAME = "Hangar"
 #: The public site: where the app asks for its newest build and release notes, and where NewsBridge is.
@@ -55,7 +57,10 @@ CHECKS = (
     ("/infra/", 200, None),
     ("/hangar/", 200, None),
     ("/hangar/mini", 200, None),
+    ("/hangar/frame", 200, None),
+    ("/hangar/bar.js", 200, None),
     ("/hangar/api/state", 200, None),
+    ("/hangar/api/bar", 200, None),
     ("/hangar/account.js", 200, None),
     ("/", 403, "rebound.example"),
 )
@@ -160,6 +165,35 @@ ACCOUNT_OFFLINE = {
     "zh-TW": (
         "無法開啟帳號",
         "帳號存放在網際網路上的公開網站。請確認連線後再開啟一次。不登入也能使用所有網站。",
+        "再試一次",
+        "網站列表",
+    ),
+}
+
+
+#: 公開サイトの稼働状況（/status）: アプリの中の記録ではなく、公開サーバーの 90 日の記録を出す。
+STATUS_OFFLINE = {
+    "ja": (
+        "稼働状況を開けません",
+        "稼働状況は公開サイトの記録です。インターネットの回線を確かめて、もう一度開いてください。",
+        "もう一度",
+        "サイト一覧",
+    ),
+    "ko": (
+        "가동 상태를 열 수 없습니다",
+        "가동 상태는 공개 사이트의 기록입니다. 인터넷 연결을 확인하고 다시 열어 주세요.",
+        "다시 시도",
+        "사이트 목록",
+    ),
+    "en-GB": (
+        "The status page can't be opened",
+        "It is the public site's record. Check your internet connection and open it again.",
+        "Try again",
+        "Site list",
+    ),
+    "zh-TW": (
+        "無法開啟運作狀態",
+        "運作狀態是公開網站的紀錄。請確認網路連線後再開啟一次。",
         "再試一次",
         "網站列表",
     ),
@@ -289,7 +323,8 @@ class Relayed:
             f'<!doctype html><html lang="{lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
             f"<title>{title}</title><style>body{{font:16px/1.7 system-ui,sans-serif;max-width:36rem;margin:12vh auto;"
             f"padding:0 1.5rem;color:#141614;background:#b9beba}}a{{color:inherit}}@media(prefers-color-scheme:dark){{"
-            f"body{{color:#dfe3df;background:#191c1b}}}}</style><h1>{title}</h1><p>{words}</p>"
+            f":root:not([data-theme=light]) body{{color:#dfe3df;background:#191c1b}}}}:root[data-theme=dark] body{{"
+            f"color:#dfe3df;background:#191c1b}}</style><script>{THEME_SCRIPT}</script><h1>{title}</h1><p>{words}</p>"
             f'<p><a href="{here}">{again}</a> · <a href="/">{home}</a></p></html>'
         ).encode()
         start_response(
@@ -338,11 +373,26 @@ class Account(Relayed):
         return super()._cookie(value) if name == i18n.COOKIE else ""
 
 
-#: What Hangar adds to every page (Shell): its files, and the sites in the order of Alt+1..5.
+class Status(Relayed):
+    """``/status`` of the public server: this app's own list has watched nothing."""
+
+    offline = STATUS_OFFLINE
+
+
+#: The look of a page that comes from the public server (/account, /status) is that server's too: its stylesheets are
+#: of its own version (``integrity``), and the app's files of the same names are of the day it was built. Under this
+#: address the app fetches them from there.
+LOOKS = "/hangar/public/"
+LOOK_FILE = re.compile(r"[\w-]+\.css|fonts/[\w-]+\.woff2")
+LOOK_LINK = re.compile(rb'(<link rel="stylesheet" href=")/(?=[\w-]+\.css[?"])')
+
+
+#: What Hangar adds to every page (Shell): its files, and the sites in the order of the bar and of Alt+1..5.
 SHELL = Path(__file__).resolve().parent / "shell"
 SHELL_FILES = {
     "/hangar/shell.js": ("hangar.js", "text/javascript"),
-    "/hangar/shell.css": ("hangar.css", "text/css"),
+    "/hangar/bar.js": ("bar.js", "text/javascript"),
+    "/hangar/bar.css": ("bar.css", "text/css"),
     "/hangar/settings.js": ("settings.js", "text/javascript"),
     "/hangar/settings.css": ("settings.css", "text/css"),
     #: The account's sync, as on the public site (homepage/common): only on a window that is signed in.
@@ -356,41 +406,15 @@ SHELL_SITES = (
     ("/news/", "NewsBridge"),
 )
 SHELL_WORDS = {
-    "ja": {
-        "home": "サイト一覧",
-        "palette": "サイトへ移動",
-        "update": "新しいバージョンがあります。ここから更新できます ›",
-        "settings": "PC アプリの設定",
-        "bookmarked": "ブックマークしました（Ctrl+K で開けます）",
-        "problems": "{n} 件の確認に問題があります。PC アプリの設定で見られます ›",
-    },
-    "ko": {
-        "home": "사이트 목록",
-        "palette": "사이트로 이동",
-        "update": "새 버전이 있습니다. 여기에서 업데이트할 수 있습니다 ›",
-        "settings": "PC 앱 설정",
-        "bookmarked": "북마크했습니다(Ctrl+K로 열 수 있습니다)",
-        "problems": "확인 {n}건에 문제가 있습니다. PC 앱 설정에서 볼 수 있습니다 ›",
-    },
-    "en-GB": {
-        "home": "Site list",
-        "palette": "Go to a site",
-        "update": "A new version is ready. Update it here ›",
-        "settings": "PC app settings",
-        "bookmarked": "Bookmarked (open it with Ctrl+K)",
-        "problems": "{n} checks found a problem. See them in the PC app settings ›",
-    },
-    "zh-TW": {
-        "home": "網站列表",
-        "palette": "前往網站",
-        "update": "有新版本。可以在這裡更新 ›",
-        "settings": "PC 應用程式設定",
-        "bookmarked": "已加入書籤（按 Ctrl+K 開啟）",
-        "problems": "有 {n} 項檢查發現問題。可在 PC 應用程式設定中查看 ›",
-    },
+    "ja": {"home": "サイト一覧", "update": "アップデートがあります。設定から更新できます。", "settings": "設定"},
+    "ko": {"home": "사이트 목록", "update": "새 버전이 있습니다. 설정에서 업데이트할 수 있습니다.", "settings": "설정"},
+    "en-GB": {"home": "All sites", "update": "A new version is ready. Update it in Settings.", "settings": "Settings"},
+    "zh-TW": {"home": "網站列表", "update": "有新版本。可以在設定中更新。", "settings": "設定"},
 }
-#: Where the update button is (VAL Tracker's settings show it at the top).
-UPDATE_PAGE = "/val/settings"
+#: Where the update button is: the first part of the app's settings (homepage/hangar.py).
+UPDATE_PAGE = "/hangar/#update"
+#: Addresses that open without the bar: the small window that stays on top.
+BARE = ("/hangar/mini",)
 
 
 #: 公開サーバーがどのページにも足す共通の部品のタグ（homepage/common.py の tags()）と、検索のボタン（FIND。中身も形も
@@ -399,11 +423,13 @@ COMMON_TAGS = re.compile(
     rb'<link rel="stylesheet" href="/_common/[^"]*">|<script src="/_common/[^"]*"[^>]*></script>'
     rb'|<button type="button" class="common-find">.*?</button>'
 )
+#: 一覧のページの「PC アプリ」（ダウンロードのページ）へのリンク: アプリの中では要らない。
+APP_LINK = re.compile(rb'<li><a href="/app"[^>]*>[^<]*</a></li>')
 
 
 def _csp_with_self(policy: str) -> str:
-    """The page's CSP, with the app's own files allowed for scripts and styles (Hangar's shell), and requests to the
-    app (the account's sync)."""
+    """The page's CSP, with the app's own files allowed for scripts and styles (Hangar's shell), requests to the
+    app (the account's sync), and the app's own bar around it (``frame``), where the page itself refuses every frame."""
     parts = [words for words in (part.split() for part in policy.split(";")) if words]
     named = {words[0].lower(): words for words in parts}
     if "connect-src" not in named and "'self'" not in named.get("default-src", ["'self'"]):
@@ -416,13 +442,35 @@ def _csp_with_self(policy: str) -> str:
         if "'none'" in words:
             words.remove("'none'")
         words.insert(1, "'self'")
+    if "frame-ancestors" in named:
+        named["frame-ancestors"][1:] = ["'self'"]
     return "; ".join(" ".join(words) for words in parts)
+
+
+def _framed(headers) -> list[tuple[str, str]]:
+    """An answer's headers for the frame under the bar: only this app may hold it (the sites refuse every frame).
+    What the window gets for an address depends on where it is asked from (``Served._serve``), so its cache must too."""
+    out = []
+    varies = ["Sec-Fetch-Dest"]
+    for name, value in headers:
+        low = name.lower()
+        if low == "x-frame-options":
+            value = "SAMEORIGIN"
+        elif low == "content-security-policy":
+            value = _csp_with_self(value)
+        elif low == "vary":
+            varies.insert(0, value)
+            continue
+        out.append((name, value))
+    return [*out, ("Vary", ", ".join(varies))]
 
 
 class Served:
     """What the shell serves (valtracker.desktop.serve wraps ``wsgi_app``): the portal with every site, and on every
-    page of every site the app's own keys, site switcher and update strip (homepage/shell). On 127.0.0.1 nothing is
-    compressed (the pages are opened to add that), except what the relay brings from the internet."""
+    page of every site the app's own keys (homepage/shell/hangar.js). What the window itself opens is the app's bar with
+    the page in a frame under it (homepage/hangar.py ``frame``, shell/bar.js): back, the sites, updates and settings
+    stand in one place on every page, whatever it is, and no link can take the window away. On 127.0.0.1 nothing is
+    compressed (the pages are opened to add the keys), except what the relay brings from the internet."""
 
     def __init__(self, wsgi, val=None, hangar=None, account=None):
         self.portal = wsgi
@@ -430,6 +478,9 @@ class Served:
         self.hangar = hangar  # homepage.hangar.Hangar: /hangar/ の下
         self.account = account or Account(PUBLIC)
         self.public = account or Account(PUBLIC, timeout=4)  # a page of a site waits for this one
+        public = f"http{'s' if self.account.secure else ''}://{self.account.host}"
+        self.status = Status(public, timeout=self.account.timeout)
+        self.looks = Relayed(public, timeout=self.account.timeout)
         self.wsgi_app = self._serve
 
     def __call__(self, environ, start_response):
@@ -449,12 +500,19 @@ class Served:
                 ],
             )
             return [body]
-        if path == "/settings":  # ブラウザ用の設定（部品の /_common/ はアプリに無い）。アプリの設定は /hangar/
+        if self._whole(environ, path):
+            return self.hangar.frame(environ, start_response)
+        # ブラウザ用の設定（部品の /_common/ はアプリに無い）と、アプリのダウンロードのページ。アプリの中では /hangar/
+        if path in ("/settings", "/app"):
             return web.found(start_response, "/hangar/")
         environ.pop("HTTP_ACCEPT_ENCODING", None)
         environ[PUBLIC_KEY] = self.public
-        site = self.account if path in Account.PATHS else self.portal
-        if self.hangar is not None and (path == "/hangar" or path.startswith("/hangar/")):
+        site = self.account if path in Account.PATHS else self.status if path == "/status" else self.portal
+        relayed = site is not self.portal
+        if path.startswith(LOOKS) and LOOK_FILE.fullmatch(path.removeprefix(LOOKS)):
+            environ["PATH_INFO"] = "/" + path.removeprefix(LOOKS)
+            site = self.looks
+        elif self.hangar is not None and (path == "/hangar" or path.startswith("/hangar/")):
             environ["SCRIPT_NAME"], environ["PATH_INFO"] = "/hangar", path[len("/hangar") :] or "/"
             site = self.hangar
         seen: dict = {}
@@ -468,7 +526,7 @@ class Served:
         kind = next((value for name, value in headers if name.lower() == "content-type"), "")
         packed = any(name.lower() == "content-encoding" for name, _ in headers)
         if "text/html" not in kind or packed or environ.get("REQUEST_METHOD") == "HEAD":
-            start_response(seen["status"], headers, seen.get("exc"))
+            start_response(seen["status"], _framed(headers), seen.get("exc"))
             return answer
         try:
             body = b"".join(seen.get("written", [])) + b"".join(answer)
@@ -476,36 +534,26 @@ class Served:
             close = getattr(answer, "close", None)
             if close:
                 close()
+        if relayed:
+            body = LOOK_LINK.sub(rb"\1" + LOOKS.encode(), body)
+        body = APP_LINK.sub(b"", body)
         body = COMMON_TAGS.sub(b"", body)  # 中継した NewsBridge に公開サーバーが足した部品。ここには無く 404 になる
-        body = body.replace(b"</head>", self._tags(environ).encode() + b"</head>", 1)
-        out = []
-        for name, value in headers:
-            low = name.lower()
-            if low == "content-length":
-                continue
-            if low == "content-security-policy":
-                value = _csp_with_self(value)
-            out.append((name, value))
+        body = body.replace(b"</head>", self._tags_for(self._synced(environ)).encode() + b"</head>", 1)
+        out = [(name, value) for name, value in _framed(headers) if name.lower() != "content-length"]
         out.append(("Content-Length", str(len(body))))
         start_response(seen["status"], out, seen.get("exc"))
         return [body]
 
-    def _tags(self, environ) -> str:
-        from html import escape
+    def _whole(self, environ, path: str) -> bool:
+        """Whether the window itself opens this address (not a frame, a script or a picture in it): it gets the bar."""
+        if self.hangar is None or environ.get("REQUEST_METHOD", "GET") != "GET":
+            return False
+        return path == "/hangar/frame" or (environ.get("HTTP_SEC_FETCH_DEST") == "document" and path not in BARE)
 
-        lang = i18n.chosen(environ)
-        words = SHELL_WORDS.get(lang, SHELL_WORDS["ja"])
-        sites = [{"path": path, "name": name or words["home"]} for path, name in SHELL_SITES]
-        config = getattr(self.val, "config", None) or {}
-        update = UPDATE_PAGE if config.get("VAL_UPDATE") else ""
-        marks = self.hangar.store.bookmarks() if self.hangar is not None else []
-        problems = self.hangar.problems() if self.hangar is not None else 0
-        return (
-            '<link rel="stylesheet" href="/hangar/shell.css">'
-            f'<script src="/hangar/shell.js" defer data-sites="{escape(json.dumps(sites, ensure_ascii=False))}"'
-            f' data-words="{escape(json.dumps(words, ensure_ascii=False))}" data-update="{escape(update)}"'
-            f' data-bookmarks="{escape(json.dumps(marks, ensure_ascii=False))}" data-problems="{problems}"></script>'
-            + ('<script src="/hangar/account.js" defer></script>' if self._synced(environ) else "")
+    @staticmethod
+    def _tags_for(synced: bool) -> str:
+        return f'<script src="/hangar/shell.js" defer data-site="{PUBLIC}"></script>' + (
+            '<script src="/hangar/account.js" defer></script>' if synced else ""
         )
 
     @staticmethod
@@ -610,7 +658,7 @@ def tell_updates(val, every: float = 300, notify=None) -> None:
             commit = found.get("commit")
             if commit and commit not in _TOLD:
                 _TOLD.add(commit)
-                words = SHELL_WORDS.get(shell.dialog_lang(), SHELL_WORDS["ja"])["update"].rstrip(" ›")
+                words = SHELL_WORDS.get(shell.dialog_lang(), SHELL_WORDS["ja"])["update"]
                 (notify or shell.notify)(NAME, words, UPDATE_PAGE, kind="update")
 
     threading.Thread(target=run, name="tell-updates", daemon=True).start()
@@ -650,6 +698,7 @@ def identity():
         manifest=MANIFEST,
         pages=pages,
         allowed=allowed,
+        bar=True,
     )
 
 

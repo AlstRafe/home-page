@@ -1,7 +1,7 @@
 """The pictures of the download page (/app): each site as it looks in Hangar's window, in the four languages and
 both themes, as WebP and AVIF 1200 and 480 pixels wide in homepage/shots/ (homepage/apppage.py shows them).
 
-    python desktop/shots.py [list val y2 corelab news: only these again]
+    python desktop/shots.py [list val y2 corelab news settings: only these again]
 
 Run from Home Page with VALORANT-Project, y2-converter and "Infra Game" next to it (as desktop.yml checks them
 out) and their requirements installed, plus Pillow and Node with Playwright (desktop/shots.js takes the pictures).
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import os
 import subprocess
 import sys
@@ -85,10 +86,37 @@ def server():
     return desktop.compose(Path(tempfile.mkdtemp()), val_serve.build(["--desktop", "--real"]))
 
 
+class Newer:
+    """``/shots/update``: from then on a newer build is out (with the newest lines of changes.json as its news), for
+    the picture of the settings page."""
+
+    def __init__(self, app):
+        self.app, self.update = app, None
+
+    def __call__(self, environ, start_response):
+        if environ["PATH_INFO"] == "/shots/update":
+            lines = json.loads((ROOT / "changes.json").read_text("utf-8"))["changes"][:3]
+            keys = ("day", "kind", "pr")
+            notes = [
+                {
+                    **{key: line[key] for key in keys},
+                    "app": True,
+                    "texts": {k: v for k, v in line.items() if k not in keys},
+                }
+                for line in lines
+            ]
+            page = "https://github.com/AlstRafe/home-page/releases/tag/app"
+            self.update = {"commit": "b" * 40, "date": lines[0]["day"], "url": page, "ready": True, "notes": notes}
+            start_response("204 No Content", [])
+            return []
+        self.app.val.config["VAL_UPDATE"] = self.update
+        return self.app(environ, start_response)
+
+
 def main() -> int:
     from waitress import create_server
 
-    wsgi = create_server(server(), host="127.0.0.1", port=PORT, threads=16)
+    wsgi = create_server(Newer(server()), host="127.0.0.1", port=PORT, threads=16)
     threading.Thread(target=wsgi.run, daemon=True).start()
     with tempfile.TemporaryDirectory() as taken:
         subprocess.run(

@@ -173,8 +173,18 @@ jobs:
           $files | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]", "ZoneId=3" }
           "Marked $($files.Count) files as come from the internet."
           $before = @(Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | ForEach-Object Id)
-          $app = Start-Process "$marked\Hangar.exe" -ArgumentList "--close-after", "30" -PassThru
-          Start-Sleep -Seconds 20
+          $app = Start-Process "$marked\Hangar.exe" -ArgumentList "--close-after", "40" -PassThru
+          Start-Sleep -Seconds 18
+          # もう一度開くと、動いているウィンドウがそのページに移る: 上のバー（shell/bar.js）が本物のウィンドウで動いている印
+          Start-Process "$marked\Hangar.exe" -ArgumentList "--open", "/y2/" -PassThru | Wait-Process -Timeout 20 -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 4
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          try {
+            [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+            $picture.Save("$env:RUNNER_TEMP\window.png")
+          } catch { "No picture of the window: $_" }
           $window = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "msedgewebview2.exe" -and $_.ParentProcessId -eq $app.Id }
           # Edge は Windows が自分で裏に出すこともある（更新のあとなど、--no-startup-window）: 数えるのは、
           # アドレスを渡されて開いたものと、アプリが始めたもの
@@ -184,10 +194,26 @@ jobs:
           $seen | ForEach-Object { "Browser seen: $($_.CommandLine)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           Get-Content "$env:HANGAR_HOME\desktop.log"
           if (-not $window) { "NO WINDOW: the app did not open its own window."; exit 1 }
+          foreach ($line in "the bar says", "showing /y2/") {
+            if (-not (Select-String -Path "$env:HANGAR_HOME\desktop.log" -SimpleMatch $line -Quiet)) { "THE BAR DOES NOT WORK: no '$line' in desktop.log"; exit 1 }
+          }
           if ($browsers) { "A BROWSER WAS OPENED: $(($browsers | ForEach-Object CommandLine) -join ' | ')"; exit 1 }
+          # 閉じてすぐ開き直しても同じアドレス（ポート）: 変わると、ページの保存（明暗、進み具合など）が消えたように見える
+          $port = Get-Content "$env:HANGAR_HOME\port.txt"
+          $again = Start-Process "$marked\Hangar.exe" -ArgumentList "--close-after", "5" -PassThru
+          if (-not $again.WaitForExit(40000)) { Stop-Process -Id $again.Id -Force }
+          Get-Content "$env:HANGAR_HOME\desktop.log"
+          if ((Get-Content "$env:HANGAR_HOME\port.txt") -ne $port -or (Select-String -Path "$env:HANGAR_HOME\desktop.log" -SimpleMatch "the usual port" -Quiet)) { "ANOTHER ADDRESS AT THE SECOND START"; exit 1 }
           $left = @(Get-ChildItem $marked -Recurse -File | Where-Object { Get-Item -LiteralPath $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue }).Count
           if ($left) { "STILL MARKED: $left files"; exit 1 }
-          "The app took the mark off its files and opened its own window, and no browser."
+          "The app took the mark off its files and opened its own window with its bar, and no browser."
+      - uses: actions/upload-artifact@v7
+        if: steps.stamp.outputs.skip != '1' && !cancelled()
+        with:
+          name: window
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 7
       # 更新の最後の手順（valtracker/update.py）: 新しいビルドが、閉じた古いものの場所に入り、持ち主のほかの
       # ファイルには触らず、アプリをまた開く（ここではページを確かめるだけ）
       - name: The app replaces itself

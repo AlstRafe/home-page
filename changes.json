@@ -3,6 +3,51 @@
     {
       "day": "2026-12-31",
       "kind": "new",
+      "pr": [116],
+      "ja": "PC アプリ Hangar の上に、どのサイトでも同じバーを置きました。戻る・進む・再読み込み、サイトの切り替え、ブックマーク、「アップデート」と「設定」が、いつも同じ場所にあります。",
+      "ko": "PC 앱 Hangar 위쪽에 어느 사이트에서나 같은 막대를 두었습니다. 뒤로·앞으로·새로고침, 사이트 전환, 북마크, ‘업데이트’와 ‘설정’이 언제나 같은 자리에 있습니다.",
+      "en-GB": "Hangar, the PC app, now has the same bar at the top on every site: back, forward and reload, the sites, bookmarks, “Updates” and “Settings” are always in the same place.",
+      "zh-TW": "PC 應用程式 Hangar 的上方現在有一條在每個網站都相同的工具列：上一頁、下一頁、重新載入、切換網站、書籤、「更新」與「設定」，永遠在同一個位置。"
+    },
+    {
+      "day": "2026-12-31",
+      "kind": "better",
+      "pr": [116],
+      "ja": "Hangar の設定を 1 ページにまとめました。アップデートは右上の「アップデート」から、変わったことと進み具合を見ながらできます。",
+      "ko": "Hangar 설정을 한 페이지로 모았습니다. 업데이트는 오른쪽 위의 ‘업데이트’에서, 바뀐 점과 진행 상황을 보면서 할 수 있습니다.",
+      "en-GB": "Hangar’s settings are now on one page. Update from “Updates” at the top right, where you see what has changed and how far it has got.",
+      "zh-TW": "Hangar 的設定集中到一頁。更新可從右上角的「更新」進行，並能看到更動內容與進度。"
+    },
+    {
+      "day": "2026-12-31",
+      "kind": "fix",
+      "pr": [116],
+      "ja": "Hangar で GitHub などのリンクを押すと、いつものブラウザーで開くようになりました。アプリの画面は元のまま残ります。ブラウザーで見ているときは新しいタブで開きます。",
+      "ko": "Hangar에서 GitHub 등의 링크를 누르면 평소 쓰는 브라우저에서 열립니다. 앱 화면은 그대로 남습니다. 브라우저에서 볼 때는 새 탭에서 열립니다.",
+      "en-GB": "In Hangar, links to GitHub and other sites open in your usual browser and the app stays where it was. In a browser they open in a new tab.",
+      "zh-TW": "在 Hangar 中按下 GitHub 等連結時，會以平常使用的瀏覽器開啟，應用程式的畫面維持不變。在瀏覽器中則以新分頁開啟。"
+    },
+    {
+      "day": "2026-12-31",
+      "kind": "fix",
+      "pr": [116],
+      "ja": "Hangar を開き直すと、ダークモード、CoreLab の進み具合、保存した記事などが消えていたのを直しました。これからは残ります。",
+      "ko": "Hangar를 다시 열면 다크 모드, CoreLab 진행 상황, 저장한 기사 등이 사라지던 문제를 고쳤습니다. 이제 그대로 남습니다.",
+      "en-GB": "Dark mode, CoreLab progress, saved articles and more were lost each time Hangar was reopened. They now stay.",
+      "zh-TW": "修正重新開啟 Hangar 後，深色模式、CoreLab 進度、儲存的文章等會消失的問題。今後都會保留。"
+    },
+    {
+      "day": "2026-12-31",
+      "kind": "fix",
+      "pr": [116],
+      "ja": "スマホやタブレット、大きな文字で、上のリンク（リリースノートや稼働状況など）が隠れたり切れたりしていたのを直しました。",
+      "ko": "휴대폰이나 태블릿, 큰 글자에서 위쪽 링크(릴리스 노트, 가동 상태 등)가 숨거나 잘리던 문제를 고쳤습니다.",
+      "en-GB": "On phones and tablets, and with large text, the links at the top (release notes, status and others) were hidden or cut off. They are all shown now.",
+      "zh-TW": "修正在手機、平板或大字型下，上方連結（版本資訊、運作狀態等）被隱藏或截斷的問題。"
+    },
+    {
+      "day": "2026-12-31",
+      "kind": "new",
       "pr": [114],
       "ja": "PC アプリ Hangar の中で、アカウントにログインできるようになりました。保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、ブラウザやスマホと同じになります。",
       "ko": "PC 앱 Hangar 안에서 계정에 로그인할 수 있습니다. 저장한 기사, CoreLab 진행 상황, VAL Tracker 즐겨찾기 등이 브라우저나 휴대폰과 같아집니다.",

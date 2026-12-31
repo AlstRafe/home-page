@@ -661,13 +661,6 @@ class _Quiet(WSGIRequestHandler):
         pass
 
 
-class _OverHttp(desktop.Account):
-    """公開サーバーの代わり（この PC の http）へつなぐ。cookie の名前は https のときのまま。"""
-
-    def _connection(self, fresh: bool = False):
-        return http.client.HTTPConnection(self.host, timeout=10)
-
-
 class HangarTests(Base):
     """PC アプリの窓（homepage/desktop.py）から、公開サーバーのアカウントに入る。"""
 
@@ -682,16 +675,24 @@ class HangarTests(Base):
         self.sent = []
 
         def outside(environ, start_response):
-            self.sent.append({name: environ.get(name) for name in ("HTTP_COOKIE", "HTTP_USER_AGENT", "HTTP_HOST")})
+            kept = ("PATH_INFO", "HTTP_COOKIE", "HTTP_USER_AGENT", "HTTP_HOST")
+            self.sent.append({name: environ.get(name) for name in kept})
             return public({**environ, "HTTP_HOST": PUBLIC}, start_response)
 
         stand_in = make_server("127.0.0.1", 0, outside, handler_class=_Quiet)
         threading.Thread(target=stand_in.serve_forever, daemon=True).start()
         self.addCleanup(stand_in.server_close)
         self.addCleanup(stand_in.shutdown)
-        self.window = desktop.Served(
-            homepage.build([], config=config), account=_OverHttp(f"https://127.0.0.1:{stand_in.server_port}")
+        # 公開サーバーの代わり（この PC の http）へつなぐ。cookie の名前は https のときのまま
+        plain = mock.patch.object(
+            desktop.Relayed,
+            "_connection",
+            lambda relay, fresh=False: http.client.HTTPConnection(relay.host, timeout=10),
         )
+        plain.start()
+        self.addCleanup(plain.stop)
+        there = desktop.Account(f"https://127.0.0.1:{stand_in.server_port}")
+        self.window = desktop.Served(homepage.build([], config=config), account=there)
 
     def windows(self, build):
         """The app on that Windows (11 is build 22000 and up), wherever the tests run."""
@@ -759,6 +760,28 @@ class HangarTests(Base):
         self.assertEqual((status, cookies), (303, ["user=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"]))
         self.assertEqual(self.store.devices(user["id"]), [])
 
+    def test_the_public_pages_keep_their_look(self):
+        """/account and /status come from the public server, and so do their stylesheets: the app's files of the same
+        names are older or newer, and a stylesheet that is not the one named (``integrity``) is not used at all."""
+        for path, own in (("/account", "Create an account"), ("/status", "30")):
+            status, headers, page, _ = self.ask(path, "lang=en-GB")
+            self.assertEqual((status, self.sent[-1]["PATH_INFO"]), (200, path))
+            self.assertIn(own, words(page))
+            self.assertNotIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+            sheets = re.findall(r'<link rel="stylesheet" href="([^"]+)"', page)
+            self.assertTrue(sheets, path)
+            for sheet in sheets:
+                self.assertRegex(sheet, r"^/hangar/public/[\w-]+\.css\?v=")
+                status, headers, body, _ = self.ask(sheet)
+                self.assertEqual((status, self.sent[-1]["PATH_INFO"]), (200, sheet[14:].partition("?")[0]))
+                self.assertIn("text/css", headers["Content-Type"])
+                self.assertEqual(body, (ROOT / "homepage" / sheet[15:].partition("?")[0]).read_text("utf-8"))
+        self.assertIn('href="/portal.css?v=', self.ask("/changes")[2], "the app's own pages: its own files")
+        before = len(self.sent)
+        for path in ("/hangar/public/owner", "/hangar/public/", "/hangar/public/../account", "/hangar/public/fonts/x"):
+            self.ask(path)
+        self.assertEqual(len(self.sent), before, "nothing else of the public server is under that address")
+
     def test_the_windows_of_the_app(self):
         user, _ = self.store.create("taro", PASSWORD, {})
         with self.windows(19045):
@@ -802,6 +825,7 @@ class HangarTests(Base):
         status, _, page = call(away, "/account", HTTP_COOKIE="lang=ko", HTTP_ACCEPT="text/html")
         self.assertEqual(status, 502)
         self.assertIn("계정을 열 수 없습니다", page)
+        self.assertIn("가동 상태를 열 수 없습니다", call(away, "/status", HTTP_COOKIE="lang=ko")[2])
         self.assertEqual(call(away, "/", HTTP_COOKIE="user=x")[0], 200, "the rest of the app goes on")
 
     def test_the_pages_may_ask_the_app(self):

@@ -10,6 +10,8 @@
   --ok: #0c4a20;
   --warn: #5c3a00;
   --bad: #8c1510;
+  --card: #dfe3df;
+  --mark: #ff6a13;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -23,6 +25,7 @@
     --ok: #6fd08c;
     --warn: #f0b25a;
     --bad: #ff8a80;
+    --card: #242927;
   }
 }
 :root[data-theme="dark"] {
@@ -36,6 +39,7 @@
   --ok: #6fd08c;
   --warn: #f0b25a;
   --bad: #ff8a80;
+  --card: #242927;
 }
 body {
   margin: 0;
@@ -56,16 +60,38 @@ a,
 .more {
   color: var(--link);
 }
-.top {
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid var(--line);
+.sheet {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 46rem);
+  gap: 0 3rem;
+  max-width: 66rem;
+  margin: 0 auto;
+  padding: 0 1.5rem;
 }
-.top a {
+.contents ul {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 2.75rem 0 0;
+  list-style: none;
+}
+.contents a {
+  display: block;
+  padding: 0.35rem 0.75rem;
+  border-left: 3px solid transparent;
+  color: var(--soft);
   text-decoration: none;
 }
+.contents a:hover {
+  color: var(--ink);
+}
+.contents a[aria-current] {
+  border-color: var(--mark);
+  color: var(--ink);
+  font-weight: 700;
+}
 .wrap {
-  max-width: 46rem;
-  padding: 0 1.5rem 4rem;
+  padding: 0 0 40vh;
 }
 h1 {
   margin: 2rem 0 1rem;
@@ -95,28 +121,43 @@ p {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 0.4rem;
+  grid-template-columns: 1.5rem fit-content(45%) 1fr;
+  gap: 0.4rem 0.75rem;
 }
 .checks li {
   display: grid;
-  grid-template-columns: 1.5rem minmax(9rem, max-content) 1fr;
-  gap: 0.5rem;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
 }
-.checks .state::before {
-  content: "●";
+/* 色だけに頼らない印 */
+.checks .state {
+  font-weight: 700;
+  text-align: center;
 }
 .checks .ok .state {
   color: var(--ok);
 }
+.checks .ok .state::before {
+  content: "✓";
+}
 .checks .warn .state {
   color: var(--warn);
+}
+.checks .warn .state::before {
+  content: "!";
 }
 .checks .bad .state {
   color: var(--bad);
 }
+.checks .bad .state::before {
+  content: "✕";
+}
 .checks .info .state {
   color: var(--soft);
+}
+.checks .info .state::before {
+  content: "–";
 }
 .checks .value {
   color: var(--soft);
@@ -127,6 +168,108 @@ p {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
+}
+h3 {
+  margin: 1rem 0 0.35rem;
+  font-size: 1rem;
+}
+.button.quiet {
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.button.quiet:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+label:has(:disabled) {
+  opacity: 0.6;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+/* アップデート: 状態ごとに文が変わる。ボタンの列はいつも同じ場所 */
+.now {
+  margin: 0.75rem 0;
+  padding: 1rem 1.25rem;
+  background: var(--card);
+}
+.now p:first-child {
+  margin-top: 0;
+}
+#update-said {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+[data-state="failed"] #update-said {
+  color: var(--bad);
+}
+progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--mark);
+}
+.notes {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.rows {
+  display: grid;
+  gap: 0.6rem;
+}
+.rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  align-items: center;
+}
+.rows > div > span:first-child {
+  min-width: 9rem;
+}
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+.seg a,
+.seg button {
+  min-width: 3rem;
+  margin: 0 -1px -1px 0;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.seg [aria-pressed="true"],
+.seg [aria-current] {
+  border-color: var(--link);
+  background: var(--link);
+  color: var(--on-link);
+}
+.keys {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1.25rem;
+  margin: 1rem 0 0;
+}
+.keys dd {
+  margin: 0;
+}
+.keys kbd {
+  margin: 0;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--line);
+  opacity: 1;
 }
 .button {
   display: inline-block;
@@ -186,6 +329,35 @@ kbd {
 .mini .row span {
   flex: 1;
   min-width: 8rem;
+}
+@media (max-width: 52rem) {
+  .sheet {
+    display: block;
+  }
+  .contents {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    margin: 0 -1.5rem;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+  }
+  .contents ul {
+    position: static;
+    display: flex;
+    padding: 0 0.75rem;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+  }
+  .contents a {
+    padding: 0.55rem 0.7rem;
+    border: 0;
+    border-bottom: 3px solid transparent;
+  }
+  section {
+    scroll-margin-top: 3rem;
+  }
 }
 @media (max-width: 34rem) {
   .checks li {
