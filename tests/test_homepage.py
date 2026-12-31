@@ -938,6 +938,29 @@ public = false
         self.assertIn("2 Jan", english)
         self.assertIn("直しました。", english)  # no English line: the Japanese one
 
+    def test_what_changed_in_the_pc_app_alone_is_no_news_on_the_web(self):
+        self.notes(
+            [
+                {"day": "2099-01-02", "kind": "new", "app": True, "ja": "アプリの窓を直しました。"},
+                {"day": "2099-01-01", "kind": "fix", "ja": "直しました。"},
+            ]
+        )
+        page = call(self.portal, "/")[2]
+        self.assertNotIn("2099-01-02", page)
+        self.assertIn("2099-01-01", page)
+        self.assertNotIn("アプリの窓", str(self.portal.release_lines()))  # and no notification to a browser
+        every = call(self.portal, "/changes")[2]
+        self.assertIn('<span class="kind kind-new">新機能</span><span class="kind kind-app">PC アプリ</span>', every)
+        self.portal.desktop = True
+        self.assertIn("2099-01-02", call(self.portal, "/")[2])
+
+    def test_what_the_sites_have_now_for_the_pc_apps_list(self):
+        status, headers, body = call(self.portal, "/_common/now.json", HTTP_COOKIE="lang=en-GB")
+        self.assertEqual((status, headers["Content-Type"]), (200, "application/json"))
+        sites = json.loads(body)["sites"]
+        self.assertIn("/news", sites)
+        self.assertNotIn("/infra", sites)  # a folder: the app has it itself
+
     def test_the_release_notes_page_lists_every_site_by_day_and_filters_one(self):
         self.notes([{"day": "2099-01-02", "kind": "new", "pr": [8, 9], "ja": "ミッションを足しました。"}])
         status, headers, page = call(self.portal, "/changes")

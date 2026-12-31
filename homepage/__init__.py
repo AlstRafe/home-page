@@ -1147,9 +1147,10 @@ class Portal:
         return found
 
     def release_lines(self) -> list[dict]:
-        """Every line of the release notes a visitor may read (the notifications, homepage/push.py)."""
+        """Every line of the release notes a visitor may read (the notifications, homepage/push.py). Not what changed in
+        the PC app alone: these go to browsers, and the app says itself what is new in it."""
         self.refresh()
-        return notes.gather(self._sources(visitor=True))
+        return [line for line in notes.gather(self._sources(visitor=True)) if not line["app"]]
 
     def _health_rows(self, environ, visitor: bool) -> list[health.Row]:
         """The /status lines: the list itself, then every site the visitor sees, each with what serves it."""
