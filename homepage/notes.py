@@ -156,7 +156,7 @@ def page(environ, sources: list[Source], title: str) -> str:
     ]
     code = ""
     if only and only.repository:
-        code = f' <a href="{e(only.repository)}">{say("{name} のソースコード（GitHub）", name=only.name(lang))}</a>'
+        code = f' <a class="outlink" href="{e(only.repository)}" target="_blank" rel="noopener">{say("{name} のソースコード（GitHub）", name=only.name(lang))}</a>'
 
     before = chosen_before(environ)
     shown_days, older = paged(list(changes.by_day(lines)), before)
@@ -208,7 +208,10 @@ def _line(line: dict, lang: str, home: str, show_site: bool) -> str:
     if line["pr"] and source.repository:
         prs = (
             '<span class="prs">'
-            + "".join(f'<a href="{e(source.repository)}/pull/{number}">#{number}</a>' for number in line["pr"])
+            + "".join(
+                f'<a href="{e(source.repository)}/pull/{number}" target="_blank" rel="noopener">#{number}</a>'
+                for number in line["pr"]
+            )
             + "</span>"
         )
     return (

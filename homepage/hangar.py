@@ -1,8 +1,10 @@
 """Hangar（全サイトの PC アプリ）だけのページと API: /hangar/ の下（homepage/desktop.Served が答える）。
 
-- /hangar/            アプリの設定: この PC の確認（初回の起動で自動）、困ったときのレポート（コピー・保存）、
-                      Windows 起動時に開く、起動にかかった時間、通知の種類ごとのオン・オフ、ウィンドウ（新しい・ミニ）、
-                      ブックマーク、設定のバックアップと復元
+- ウィンドウの上のバー（frame）: 戻る・進む・再読み込み、サイト、ブックマーク、更新、設定。サイトのページは
+                      その下の枠に出る（shell/bar.js）。どのページでも同じ場所にあり、使えないボタンも消えない
+- /hangar/            アプリの設定はここ 1 ページ: アップデート（今の版、確認、更新、変わったこと）、見た目と言語、
+                      起動と終了、通知、アカウント、サイトごとの設定への入口、ウィンドウとキー、ブックマーク、
+                      バックアップと復元、困ったとき（この PC の確認、レポート）
 - /hangar/mini        ミニウィンドウ（いつも手前の小さなウィンドウ。ゲームが前面の間はそのモニターから消える）
 - /hangar/api/...     上のページが使うもの（JSON。ほかのサイトのページからは呼べない: same-origin の fetch だけ）
 
@@ -23,7 +25,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from homepage import i18n
+from homepage import i18n, pages, web
 
 #: 通知の種類（valtracker.desktop.notify の kind）と、持ち主が選ぶまでの値。
 KINDS = ("match", "shop", "y2", "update")
@@ -48,7 +50,112 @@ LOG_LINES = 200
 STARTED = re.compile(r"start: (serving|window shown) after (\d+) ms")
 
 WORDS = {
-    "PC アプリの設定": {"ko": "PC 앱 설정", "en-GB": "PC app settings", "zh-TW": "PC 應用程式設定"},
+    "設定": {"ko": "설정", "en-GB": "Settings", "zh-TW": "設定"},
+    # ウィンドウの上のバー
+    "Hangar のバー": {"ko": "Hangar 막대", "en-GB": "Hangar bar", "zh-TW": "Hangar 工具列"},
+    "戻る": {"ko": "뒤로", "en-GB": "Back", "zh-TW": "上一頁"},
+    "進む": {"ko": "앞으로", "en-GB": "Forward", "zh-TW": "下一頁"},
+    "再読み込み": {"ko": "새로고침", "en-GB": "Reload", "zh-TW": "重新整理"},
+    "サイトを切り替える": {"ko": "사이트 전환", "en-GB": "Switch site", "zh-TW": "切換網站"},
+    "アップデートあり": {"ko": "업데이트 있음", "en-GB": "Update ready", "zh-TW": "有新版本"},
+    "アップデート中": {"ko": "업데이트 중", "en-GB": "Updating", "zh-TW": "更新中"},
+    "アップデート済み": {"ko": "업데이트됨", "en-GB": "Updated", "zh-TW": "已更新"},
+    "このページをブックマーク": {
+        "ko": "이 페이지를 북마크",
+        "en-GB": "Bookmark this page",
+        "zh-TW": "將此頁加入書籤",
+    },
+    "このページをブックマークから外す": {
+        "ko": "이 페이지를 북마크에서 제거",
+        "en-GB": "Remove this page's bookmark",
+        "zh-TW": "將此頁從書籤移除",
+    },
+    "ブックマークしました": {"ko": "북마크했습니다", "en-GB": "Bookmarked", "zh-TW": "已加入書籤"},
+    "ブックマークから外しました": {
+        "ko": "북마크에서 제거했습니다",
+        "en-GB": "Bookmark removed",
+        "zh-TW": "已從書籤移除",
+    },
+    "ブラウザーで開きました": {
+        "ko": "브라우저에서 열었습니다",
+        "en-GB": "Opened in your browser",
+        "zh-TW": "已在瀏覽器中開啟",
+    },
+    "文字の大きさ {n}%": {"ko": "글자 크기 {n}%", "en-GB": "Text size {n}%", "zh-TW": "文字大小 {n}%"},
+    "サイト・ブックマーク・設定を探す": {
+        "ko": "사이트·북마크·설정 찾기",
+        "en-GB": "Find a site, bookmark or setting",
+        "zh-TW": "尋找網站、書籤或設定",
+    },
+    "見つかりません。": {"ko": "찾을 수 없습니다.", "en-GB": "Nothing found.", "zh-TW": "找不到。"},
+    # アップデート
+    "アップデート": {"ko": "업데이트", "en-GB": "Updates", "zh-TW": "更新"},
+    "今のバージョン": {"ko": "현재 버전", "en-GB": "This version", "zh-TW": "目前版本"},
+    "ソースから実行中": {"ko": "소스에서 실행 중", "en-GB": "Running from source", "zh-TW": "從原始碼執行中"},
+    "最新です。": {"ko": "최신 버전입니다.", "en-GB": "You have the newest version.", "zh-TW": "已是最新版本。"},
+    "最新かどうかは、まだ確かめていません。": {
+        "ko": "최신인지 아직 확인하지 않았습니다.",
+        "en-GB": "Not checked for a newer version yet.",
+        "zh-TW": "尚未檢查是否為最新版本。",
+    },
+    "新しいバージョンがあります（{date}）。": {
+        "ko": "새 버전이 있습니다({date}).",
+        "en-GB": "A new version is ready ({date}).",
+        "zh-TW": "有新版本（{date}）。",
+    },
+    "新しいバージョンを準備中です。数分後にもう一度確認してください。": {
+        "ko": "새 버전을 준비하고 있습니다. 몇 분 뒤에 다시 확인해 주세요.",
+        "en-GB": "A new version is being prepared. Check again in a few minutes.",
+        "zh-TW": "正在準備新版本。請幾分鐘後再檢查一次。",
+    },
+    "確かめられませんでした。インターネットの接続を確かめて、もう一度押してください。": {
+        "ko": "확인하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.",
+        "en-GB": "Couldn't check. Check your internet connection and press the button again.",
+        "zh-TW": "無法檢查。請確認網路連線後再按一次。",
+    },
+    "確認した時刻: {time}": {"ko": "확인한 시각: {time}", "en-GB": "Last checked: {time}", "zh-TW": "檢查時間：{time}"},
+    "確かめています…": {"ko": "확인하는 중…", "en-GB": "Checking…", "zh-TW": "檢查中…"},
+    "アップデートを確認": {"ko": "업데이트 확인", "en-GB": "Check for updates", "zh-TW": "檢查更新"},
+    "いますぐ更新": {"ko": "지금 업데이트", "en-GB": "Update now", "zh-TW": "立即更新"},
+    "それでも更新する": {"ko": "그래도 업데이트", "en-GB": "Update anyway", "zh-TW": "仍要更新"},
+    "試合中です。更新のあいだアプリが一時的に閉じます（ゲームには影響しません）。続けますか？": {
+        "ko": "경기 중입니다. 업데이트하는 동안 앱이 잠시 닫힙니다(게임에는 영향이 없습니다). 계속할까요?",
+        "en-GB": "You're in a match. The app closes for a moment while it updates (the game isn't affected). Go on?",
+        "zh-TW": "正在比賽中。更新時應用程式會暫時關閉（不影響遊戲）。要繼續嗎？",
+    },
+    "1 分ほどで終わり、アプリが開き直します。設定は引き継がれます。": {
+        "ko": "1분 정도면 끝나고 앱이 다시 열립니다. 설정은 그대로 유지됩니다.",
+        "en-GB": "It takes about a minute, then the app reopens. Your settings are kept.",
+        "zh-TW": "約 1 分鐘完成，應用程式會重新開啟。設定會保留。",
+    },
+    "ダウンロードページを開く": {
+        "ko": "다운로드 페이지 열기",
+        "en-GB": "Open the download page",
+        "zh-TW": "開啟下載頁面",
+    },
+    "変わったこと": {"ko": "바뀐 점", "en-GB": "What's new", "zh-TW": "變更內容"},
+    "すべてのリリースノート": {"ko": "모든 릴리스 노트", "en-GB": "All release notes", "zh-TW": "所有更新紀錄"},
+    "起動の 1 分後と、そのあと 6 時間ごとに自動でも確かめます。新しいバージョンがあると、右上の「アップデート」が「アップデートあり」に変わります。": {
+        "ko": "시작 1분 뒤와 그 뒤 6시간마다 자동으로도 확인합니다. 새 버전이 있으면 오른쪽 위의 ‘업데이트’가 ‘업데이트 있음’으로 바뀝니다.",
+        "en-GB": "The app also checks by itself, a minute after it starts and every 6 hours. When a new version is out, “Updates” at the top right becomes “Update ready”.",
+        "zh-TW": "啟動 1 分鐘後及之後每 6 小時也會自動檢查。有新版本時，右上角的「更新」會變成「有新版本」。",
+    },
+    # 見た目
+    "見た目と言語": {"ko": "화면과 언어", "en-GB": "Look and language", "zh-TW": "外觀與語言"},
+    "ダークモード": {"ko": "다크 모드", "en-GB": "Dark mode", "zh-TW": "深色模式"},
+    "自動": {"ko": "자동", "en-GB": "Auto", "zh-TW": "自動"},
+    "文字の大きさ": {"ko": "글자 크기", "en-GB": "Text size", "zh-TW": "文字大小"},
+    "言語": {"ko": "언어", "en-GB": "Language", "zh-TW": "語言"},
+    "どのサイトにも効きます。文字の大きさは Ctrl と ＋・－ でも変えられます。": {
+        "ko": "모든 사이트에 적용됩니다. 글자 크기는 Ctrl과 +·-로도 바꿀 수 있습니다.",
+        "en-GB": "These apply to every site. Ctrl with + or − changes the text size too.",
+        "zh-TW": "套用到所有網站。也可以用 Ctrl 加 ＋、－ 變更文字大小。",
+    },
+    "データのフォルダーを開く": {
+        "ko": "데이터 폴더 열기",
+        "en-GB": "Open the data folder",
+        "zh-TW": "開啟資料夾",
+    },
     "この PC の確認": {"ko": "이 PC 확인", "en-GB": "Checks on this PC", "zh-TW": "這台 PC 的檢查"},
     "もう一度確かめる": {"ko": "다시 확인", "en-GB": "Check again", "zh-TW": "再檢查一次"},
     "初めて起動したときに自動で確かめました。": {
@@ -72,7 +179,12 @@ WORDS = {
         "zh-TW": "登入後，儲存的文章、CoreLab 進度、VAL Tracker 的最愛等，會與瀏覽器和手機上的一致。",
     },
     "アカウントを開く": {"ko": "계정 열기", "en-GB": "Open the account page", "zh-TW": "開啟帳號頁面"},
-    "起動": {"ko": "시작", "en-GB": "Start-up", "zh-TW": "啟動"},
+    "起動と終了": {"ko": "시작과 종료", "en-GB": "Starting and closing", "zh-TW": "啟動與關閉"},
+    "× で閉じても通知領域で動き続ける（試合・変換・アップデートの通知が届く）": {
+        "ko": "×로 닫아도 알림 영역에서 계속 실행(경기·변환·업데이트 알림을 받음)",
+        "en-GB": "Keep running in the notification area after × (so match, conversion and update notices arrive)",
+        "zh-TW": "按 × 關閉後仍在通知區域執行（可收到比賽、轉換與更新通知）",
+    },
     "Windows の起動時に開く（タスクバーに最小化）": {
         "ko": "Windows 시작 시 열기(작업 표시줄에 최소화)",
         "en-GB": "Open when Windows starts (minimised to the taskbar)",
@@ -104,24 +216,52 @@ WORDS = {
         "en-GB": "When a conversion ends (Y2 Converter)",
         "zh-TW": "轉換完成時（Y2 Converter）",
     },
+    "試合が見つかったらタスクバーを点滅": {
+        "ko": "경기를 찾으면 작업 표시줄을 깜빡임",
+        "en-GB": "Flash the taskbar when a match is found",
+        "zh-TW": "找到比賽時閃爍工作列",
+    },
+    "試合が見つかったら音を鳴らす": {
+        "ko": "경기를 찾으면 소리로 알림",
+        "en-GB": "Play a sound when a match is found",
+        "zh-TW": "找到比賽時播放音效",
+    },
+    "試合が見つかったら VAL Tracker のライブを開く": {
+        "ko": "경기를 찾으면 VAL Tracker의 라이브를 열기",
+        "en-GB": "Open VAL Tracker's Live page when a match is found",
+        "zh-TW": "找到比賽時開啟 VAL Tracker 的即時頁面",
+    },
+    "通知をテスト": {"ko": "알림 테스트", "en-GB": "Test the notification", "zh-TW": "測試通知"},
     "新しいバージョンが出たとき": {
         "ko": "새 버전이 나왔을 때",
         "en-GB": "When a new version is out",
         "zh-TW": "有新版本時",
     },
-    "ウィンドウ": {"ko": "창", "en-GB": "Windows", "zh-TW": "視窗"},
+    "サイトごとの設定": {"ko": "사이트별 설정", "en-GB": "Settings of each site", "zh-TW": "各網站的設定"},
+    "API キーと Riot アカウント": {
+        "ko": "API 키와 Riot 계정",
+        "en-GB": "API key and Riot accounts",
+        "zh-TW": "API 金鑰與 Riot 帳號",
+    },
+    "保存先と変換のしかた": {
+        "ko": "저장 위치와 변환 방법",
+        "en-GB": "Where files go and how they are converted",
+        "zh-TW": "儲存位置與轉換方式",
+    },
+    "ウィンドウとキー": {"ko": "창과 단축키", "en-GB": "Windows and keys", "zh-TW": "視窗與快速鍵"},
+    "サイトへ移る": {"ko": "사이트로 이동", "en-GB": "Go to a site", "zh-TW": "前往網站"},
     "新しいウィンドウ": {"ko": "새 창", "en-GB": "New window", "zh-TW": "新視窗"},
     "ミニウィンドウ": {"ko": "미니 창", "en-GB": "Mini window", "zh-TW": "迷你視窗"},
-    "ミニウィンドウはいつも手前に出ますが、ゲームが前面の間はそのモニターから消えます（ほかのモニターなら残ります）。リンクは Ctrl か中ボタンのクリックで新しいウィンドウに開きます。": {
-        "ko": "미니 창은 항상 위에 표시되지만, 게임이 앞에 있는 동안에는 그 모니터에서 사라집니다(다른 모니터라면 남습니다). 링크는 Ctrl 또는 가운데 버튼 클릭으로 새 창에서 열립니다.",
-        "en-GB": "The mini window stays on top, but leaves the game's monitor while the game is in front (it stays on another monitor). Ctrl-click or middle-click a link to open it in a new window.",
-        "zh-TW": "迷你視窗會一直在最上層，但遊戲在前景時會從該螢幕消失（在其他螢幕則保留）。按住 Ctrl 或用中鍵點連結，即可在新視窗開啟。",
+    "ミニウィンドウはいつも手前に出ますが、ゲームが前面の間はそのモニターから消えます（ほかのモニターなら残ります）。Ctrl を押しながらリンクを押すと、新しいウィンドウで開きます。": {
+        "ko": "미니 창은 항상 위에 표시되지만, 게임이 앞에 있는 동안에는 그 모니터에서 사라집니다(다른 모니터라면 남습니다). Ctrl을 누른 채 링크를 누르면 새 창에서 열립니다.",
+        "en-GB": "The mini window stays on top, but leaves the game's monitor while the game is in front (it stays on another monitor). Hold Ctrl and press a link to open it in a new window.",
+        "zh-TW": "迷你視窗會一直在最上層，但遊戲在前景時會從該螢幕消失（在其他螢幕則保留）。按住 Ctrl 再按連結，即可在新視窗開啟。",
     },
     "ブックマーク": {"ko": "북마크", "en-GB": "Bookmarks", "zh-TW": "書籤"},
-    "どのページでも Ctrl+D で加えます。Ctrl+K で開けます。": {
-        "ko": "어느 페이지에서나 Ctrl+D로 추가하고 Ctrl+K로 엽니다.",
-        "en-GB": "Press Ctrl+D on any page to add it, and Ctrl+K to open one.",
-        "zh-TW": "在任何頁面按 Ctrl+D 加入，按 Ctrl+K 開啟。",
+    "上のバーの ☆（Ctrl+D）で、開いているページを加えます。": {
+        "ko": "위쪽 막대의 ☆(Ctrl+D)로 열려 있는 페이지를 추가합니다.",
+        "en-GB": "The ☆ in the bar above (Ctrl+D) adds the page you are on.",
+        "zh-TW": "按上方工具列的 ☆（Ctrl+D），加入目前開啟的頁面。",
     },
     "まだありません。": {"ko": "아직 없습니다.", "en-GB": "None yet.", "zh-TW": "目前沒有。"},
     "外す": {"ko": "제거", "en-GB": "Remove", "zh-TW": "移除"},
@@ -165,7 +305,7 @@ WORDS = {
     ".NET Framework": {"ko": ".NET Framework", "en-GB": ".NET Framework", "zh-TW": ".NET Framework"},
     "データのフォルダー": {"ko": "데이터 폴더", "en-GB": "Data folder", "zh-TW": "資料夾"},
     "ディスクの空き": {"ko": "디스크 여유 공간", "en-GB": "Free disk space", "zh-TW": "磁碟可用空間"},
-    "アプリのフォルダー（更新）": {
+    "アプリのフォルダー（アップデート）": {
         "ko": "앱 폴더(업데이트)",
         "en-GB": "App folder (updates)",
         "zh-TW": "應用程式資料夾（更新）",
@@ -190,13 +330,13 @@ WORDS = {
     },
     "書き込めません。": {"ko": "쓸 수 없습니다.", "en-GB": "Not writable.", "zh-TW": "無法寫入。"},
     "{size} GB 空いています": {"ko": "{size} GB 남음", "en-GB": "{size} GB free", "zh-TW": "可用 {size} GB"},
-    "{size} GB しか空いていません。動画の変換と更新には 1 GB 以上が必要です。": {
+    "{size} GB しか空いていません。動画の変換とアップデートには 1 GB 以上が必要です。": {
         "ko": "{size} GB밖에 남지 않았습니다. 동영상 변환과 업데이트에는 1 GB 이상이 필요합니다.",
         "en-GB": "Only {size} GB free. Video conversions and updates need at least 1 GB.",
         "zh-TW": "只剩 {size} GB。影片轉換與更新需要 1 GB 以上。",
     },
     "つながります": {"ko": "연결됩니다", "en-GB": "Connected", "zh-TW": "已連線"},
-    "公開サイトにつながりません。NewsBridge と更新の確認が使えません。": {
+    "公開サイトにつながりません。NewsBridge とアップデートの確認が使えません。": {
         "ko": "공개 사이트에 연결되지 않습니다. NewsBridge와 업데이트 확인을 쓸 수 없습니다.",
         "en-GB": "Can't reach the public site. NewsBridge and update checks won't work.",
         "zh-TW": "無法連到公開網站。NewsBridge 與更新檢查無法使用。",
@@ -230,10 +370,14 @@ WORDS = {
         "en-GB": "Older than 4.8. Update it with Windows Update.",
         "zh-TW": "比 4.8 舊。請用 Windows Update 更新。",
     },
-    "{n} 件の確認に問題があります。PC アプリの設定で見られます ›": {
-        "ko": "확인 {n}건에 문제가 있습니다. PC 앱 설정에서 볼 수 있습니다 ›",
-        "en-GB": "{n} checks found a problem. See them in the PC app settings ›",
-        "zh-TW": "有 {n} 項檢查發現問題。可在 PC 應用程式設定中查看 ›",
+    "問題なし": {"ko": "문제 없음", "en-GB": "No problem", "zh-TW": "沒有問題"},
+    "注意": {"ko": "주의", "en-GB": "Note", "zh-TW": "注意"},
+    "問題あり": {"ko": "문제 있음", "en-GB": "Problem", "zh-TW": "有問題"},
+    "情報": {"ko": "정보", "en-GB": "Information", "zh-TW": "資訊"},
+    "{n} 件の確認に問題があります（設定の「困ったとき」）": {
+        "ko": "확인 {n}건에 문제가 있습니다(설정의 ‘문제가 있을 때’)",
+        "en-GB": "{n} checks found a problem (Settings, “If something goes wrong”)",
+        "zh-TW": "有 {n} 項檢查發現問題（設定的「遇到問題時」）",
     },
 }
 
@@ -241,6 +385,13 @@ WORDS = {
 def say(lang: str, ja: str, **values) -> str:
     found = WORDS.get(ja, {}).get(lang, ja) if lang != "ja" else ja
     return found.format(**values) if values else found
+
+
+#: 設定の歯車。
+GEAR = (
+    '<circle cx="12" cy="12" r="2.900"/>'
+    '<path d="M10.4 5.2 L10.6 2.7 L13.4 2.7 L13.6 5.2 L15.7 6.0 L17.6 4.4 L19.6 6.4 L18.0 8.3 L18.8 10.4 L21.3 10.6 L21.3 13.4 L18.8 13.6 L18.0 15.7 L19.6 17.6 L17.6 19.6 L15.7 18.0 L13.6 18.8 L13.4 21.3 L10.6 21.3 L10.4 18.8 L8.3 18.0 L6.4 19.6 L4.4 17.6 L6.0 15.7 L5.2 13.6 L2.7 13.4 L2.7 10.6 L5.2 10.4 L6.0 8.3 L4.4 6.4 L6.4 4.4 L8.3 6.0Z"/>'
+)
 
 
 class Store:
@@ -313,6 +464,16 @@ def local_page(page: str) -> bool:
         and "\\" not in page
         and len(page) < 512
         and not any(ord(c) < 32 for c in page)
+    )
+
+
+def outside_page(url) -> bool:
+    """いつものブラウザーに渡してよいアドレスか（http と https だけ）。"""
+    return (
+        isinstance(url, str)
+        and re.match(r"https?://[^/?#]", url) is not None
+        and len(url) < 4096
+        and not any(ord(c) <= 32 or c in '"<>\\^`' for c in url)
     )
 
 
@@ -423,23 +584,28 @@ def checkup(folder: Path, app_home: Path | None, site: str, autostart=None, tool
                 "disk",
                 "ディスクの空き",
                 "bad",
-                "{size} GB しか空いていません。動画の変換と更新には 1 GB 以上が必要です。",
+                "{size} GB しか空いていません。動画の変換とアップデートには 1 GB 以上が必要です。",
                 size=size,
             )
     if app_home is not None:
         if _writable(app_home):
-            item("app", "アプリのフォルダー（更新）", "ok", "書き込めます")
+            item("app", "アプリのフォルダー（アップデート）", "ok", "書き込めます")
         else:
             item(
                 "app",
-                "アプリのフォルダー（更新）",
+                "アプリのフォルダー（アップデート）",
                 "bad",
                 "書き込めません。アプリをほかのフォルダーに移してください（ドキュメントなど）。",
             )
     if reach(site):
         item("internet", "インターネット", "ok", "つながります")
     else:
-        item("internet", "インターネット", "warn", "公開サイトにつながりません。NewsBridge と更新の確認が使えません。")
+        item(
+            "internet",
+            "インターネット",
+            "warn",
+            "公開サイトにつながりません。NewsBridge とアップデートの確認が使えません。",
+        )
     if sys.platform == "win32":
         if _riot_client():
             item("riot", "Riot Client", "ok", "入っています")
@@ -582,6 +748,8 @@ class Hangar:
         self.folder = Path(folder)
         self.store = Store(self.folder)
         self.shell, self.val, self.y2, self.site = shell, val, y2, site
+        #: 更新して開き直した直後の起動か（valtracker/update.py が新しいアプリに渡す印）: 閉じるまで「更新しました」。
+        self.updated = "--updated" in sys.argv
         self._checked: list[dict] | None = None
         self._checking = threading.Lock()
 
@@ -615,10 +783,150 @@ class Hangar:
     def problems(self) -> int:
         return sum(1 for item in self.checked()["items"] if isinstance(item, dict) and item.get("state") == "bad")
 
+    def _config(self, name: str):
+        """VAL Tracker の app.config（ウィンドウのシェルが入れる: 更新、起動、通知）。無ければ None。"""
+        return (getattr(self.val, "config", None) or {}).get(name)
+
     def _build(self) -> str:
-        config = getattr(self.val, "config", None) or {}
-        built = config.get("VAL_BUILD") or {}
-        return str(built.get("commit", ""))[:12]
+        return str((self._config("VAL_BUILD") or {}).get("commit", ""))[:12]
+
+    # --- 更新 ---------------------------------------------------------------
+
+    def update(self, lang: str, do: str = "") -> dict:
+        """アプリの更新の今（設定ページとバー）。``do``: "look" は今サイトに聞く、"start" は更新を始める、"force" は
+        試合中でも。``state``: new（新しい版がある）、busy（取得・入れ替え中）、done（更新して開き直した）、
+        ""（ほか）。``said`` は今の状態の文、``button`` は押せる更新ボタンの文（無ければ ""）。"""
+        updater = self._config("VAL_UPDATER")
+        built = self._config("VAL_BUILD") or {}
+        problem = ""
+        if do and updater is None:
+            raise ValueError("update")
+        if do == "look":
+            try:
+                found = updater.look()
+            except Exception:  # valtracker.update.UpdateError（network）
+                problem = say(lang, "確かめられませんでした。インターネットの接続を確かめて、もう一度押してください。")
+            else:
+                if found and not found.get("ready"):
+                    problem = say(lang, "新しいバージョンを準備中です。数分後にもう一度確認してください。")
+        elif do in ("start", "force"):
+            updater.press(force=do == "force")
+        elif do:
+            raise ValueError("update")
+        now = self._updating(lang)
+        found = self._config("VAL_UPDATE")
+        looked = self._config("VAL_UPDATE_LOOKED") or 0
+        state, said = "", ""
+        if now["busy"]:
+            state = "busy"
+        elif found or now["state"] == "ready":
+            state = "new"
+        elif self.updated:
+            state = "done"
+        if now["words"]:
+            said = now["words"]
+        elif problem:
+            said = problem
+        elif found:
+            said = say(lang, "新しいバージョンがあります（{date}）。", date=found.get("date") or "")
+        elif looked:
+            said = say(lang, "最新です。")
+        elif updater is not None:
+            said = say(lang, "最新かどうかは、まだ確かめていません。")
+        return {
+            "state": state,
+            "said": said,
+            "failed": now["failed"] or bool(problem),
+            "version": f"{built.get('date', '')} · {str(built.get('commit', ''))[:7]}"
+            if built
+            else say(lang, "ソースから実行中"),
+            "looked": looked,
+            "canlook": updater is not None and bool(built),
+            "button": now["button"] if now["possible"] and state == "new" else "",
+            "force": now["force"],
+            "percent": now["percent"],
+            # 自分を入れ替えられないとき（ソースから、書けないフォルダー）: 配っている所
+            "page": found.get("url") or "" if found and (not now["possible"] or now["failed"]) else "",
+            "notes": [
+                {"kind": line.get("kind"), "text": line["texts"].get(lang) or line["texts"].get("ja")}
+                for line in (found or {}).get("notes") or []
+                if isinstance(line, dict) and isinstance(line.get("texts"), dict)
+            ],
+        }
+
+    def _updating(self, lang: str) -> dict:
+        """入れ替えの進み具合（valtracker/owner.py の update_state を、ページの言語で）。"""
+        idle = {"possible": False, "state": "idle", "busy": False, "words": "", "failed": False, "button": ""}
+        idle |= {"force": "", "percent": 0}
+        updater = self._config("VAL_UPDATER")
+        if updater is None or not hasattr(self.val, "app_context"):
+            return idle
+        from flask import g
+        from valtracker.owner import update_state
+
+        with self.val.app_context():
+            g.lang = lang
+            now = idle | update_state()
+        moved = updater.state()
+        if moved.get("total"):
+            now["percent"] = round(100 * moved["done"] / moved["total"])
+        return now
+
+    def bar(self, lang: str) -> dict:
+        """バーのボタンの今: 更新（いつも同じ場所にあり、文と色だけ変わる）、設定の印、ブックマーク。"""
+        update = self.update(lang)
+        label = {
+            "new": say(lang, "アップデートあり"),
+            "busy": say(lang, "アップデート中") + (f" {update['percent']}%" if update["percent"] else ""),
+            "done": say(lang, "アップデート済み"),
+        }.get(update["state"], say(lang, "アップデート"))
+        problems = self.problems()
+        return {
+            "update": {
+                "state": {"new": "ready", "done": ""}.get(update["state"], update["state"]),
+                "label": label,
+                "said": update["said"],
+            },
+            "problems": problems,
+            "problems_said": say(lang, "{n} 件の確認に問題があります（設定の「困ったとき」）", n=problems)
+            if problems
+            else "",
+            "bookmarks": self.store.bookmarks(),
+            "lang": lang,  # 枠の中で言語を変えたら、バーも読み直す
+        }
+
+    # --- ウィンドウ -----------------------------------------------------------
+
+    #: VAL Tracker の設定に入っている、アプリの選択（valtracker/pc.py の DEFAULTS）。
+    PC = ("alert_flash", "alert_sound", "close_to_tray")
+
+    def pc(self) -> dict | None:
+        store = self._config("VAL_SETTINGS")
+        if store is None:
+            return None
+        from valtracker import pc
+
+        return pc.chosen(store)
+
+    def look(self, dark: bool) -> None:
+        """ウィンドウのタイトルバーをページの明暗に（ヘッダーのボタンや設定で変えたとき、すぐに）。バーが動き出した
+        ときにも来る（desktop.yml がこの行を見る）。"""
+        print(f"Hangar: the bar says {'dark' if dark else 'light'}", flush=True)
+        paint, handle = getattr(self.shell, "title_bar", None), getattr(self.shell, "window_handle", None)
+        if paint is None or handle is None:
+            return
+        for window in [*getattr(self.shell, "WINDOW", []), *getattr(self.shell, "OTHERS", [])]:
+            paint(handle(window), dark)
+
+    @staticmethod
+    def browse(url: str) -> bool:
+        """いつものブラウザーで開く。"""
+        import webbrowser
+
+        try:
+            return bool(webbrowser.open(url))
+        except Exception:  # ブラウザーが決まっていない PC など
+            return False
 
     # --- 答える -------------------------------------------------------------
 
@@ -628,6 +936,11 @@ class Hangar:
         lang = i18n.chosen(environ)
         if environ.get("HTTP_SEC_FETCH_SITE", "") == "cross-site":
             return self._send(start_response, "403 Forbidden", b"Forbidden", "text/plain")
+        asked = i18n.asked(environ)
+        if asked:  # 設定の「言語」: どのサイトとも同じ cookie
+            here = environ.get("SCRIPT_NAME", "") + path
+            cookie = i18n.set_cookie(asked[0], False)
+            return web.redirect(start_response, here, dict(environ, QUERY_STRING=""), [cookie])
         try:
             if method == "GET" and path == "/":
                 return self._html(start_response, self.page(lang))
@@ -635,6 +948,8 @@ class Hangar:
                 return self._html(start_response, self.mini(lang))
             if method == "GET" and path == "/api/state":
                 return self._json(start_response, self.state(lang))
+            if method == "GET" and path == "/api/bar":
+                return self._json(start_response, self.bar(lang))
             if method == "GET" and path == "/api/report":
                 text = report(self.folder, self.checked()["items"], self._build())
                 return self._send(
@@ -698,6 +1013,36 @@ class Hangar:
             bring[0](page)
         elif what == "checkup":
             self.run_checkup()
+        elif what == "update":
+            return self._json(start_response, {"update": self.update(lang, str(body.get("do") or ""))})
+        elif what == "pc":
+            store = self._config("VAL_SETTINGS")
+            values = {key: value for key, value in body.items() if key in self.PC and isinstance(value, bool)}
+            if store is None or not values:
+                raise ValueError("pc")
+            store.save(**values)
+        elif what == "alert":
+            alert = self._config("VAL_ALERT")
+            if alert is None:
+                raise ValueError("alert")
+            alert("found", always=True)
+        elif what == "folder":
+            opened = self._config("VAL_OPEN")
+            if opened is None:
+                raise ValueError("folder")
+            opened(str(self.folder))
+        elif what == "look":
+            if not isinstance(body.get("dark"), bool):
+                raise ValueError("look")
+            self.look(body["dark"])
+            return self._json(start_response, {})
+        elif what == "outside":
+            url = body.get("url")
+            if not outside_page(url):
+                raise ValueError("url")
+            if not self.browse(url):
+                return self._json(start_response, {"error": "nobrowser"}, "409 Conflict")
+            return self._json(start_response, {})
         elif what == "restore":
             try:
                 restored = restore(self.folder, body)
@@ -720,6 +1065,9 @@ class Hangar:
         autostart = config.get("VAL_AUTOSTART")
         checked = self.checked()
         return {
+            "update": self.update(lang),
+            "pc": self.pc(),
+            "folder": self._config("VAL_OPEN") is not None,
             "prefs": self.store.prefs(),
             "bookmarks": self.store.bookmarks(),
             "autostart": {"possible": bool(autostart and autostart.possible), "on": bool(autostart and autostart.on())},
@@ -747,6 +1095,8 @@ class Hangar:
         words = {
             key: say(lang, ja)
             for key, ja in {
+                "looking": "確かめています…",
+                "looked": "確認した時刻: {time}",
                 "copied": "コピーしました",
                 "saved": "保存しました",
                 "none": "まだありません。",
@@ -756,55 +1106,201 @@ class Hangar:
                 "idle": "ゲームの外",
                 "converting": "変換中 {running} · 待ち {waiting}",
                 "startup": "前回の起動: ページまで {serving} 秒、ウィンドウまで {window} 秒",
+                "ok": "問題なし",
+                "warn": "注意",
+                "bad": "問題あり",
+                "info": "情報",
             }.items()
         }
         return (
-            f'<!doctype html><html lang="{lang}" data-page="{kind}"><head><meta charset="utf-8">'
+            f'<!doctype html><html lang="{lang}" data-page="{kind}"{" data-bare" if kind == "mini" else ""}><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>{escape(title)}</title>"
             '<link rel="stylesheet" href="/hangar/settings.css">'
+            f"<script>{pages.THEME_SCRIPT}</script>"
             f'<script type="application/json" id="hangar-words">{escape(json.dumps(words, ensure_ascii=False), quote=False)}</script>'
             '<script src="/hangar/settings.js" defer></script></head>'
             f"<body>{body}</body></html>"
         ).encode()
 
+    #: 設定ページの項目（見出し、id）: 目次と、バーの Ctrl+K の一覧。
+    PARTS = (
+        ("アップデート", "update"),
+        ("見た目と言語", "look"),
+        ("起動と終了", "start"),
+        ("通知", "notify"),
+        ("アカウント", "account"),
+        ("サイトごとの設定", "sites"),
+        ("ブックマーク", "bookmarks"),
+        ("ウィンドウとキー", "windows"),
+        ("設定のバックアップ", "backup"),
+        ("困ったとき", "report"),
+    )
+
     def page(self, lang: str) -> bytes:
         t = lambda ja: escape(say(lang, ja))  # noqa: E731
-        check = lambda key, ja: f'<li><label><input type="checkbox" data-pref="{key}"> {t(ja)}</label></li>'  # noqa: E731
-        body = f"""<header class="top"><a href="/">‹ {t("サイト一覧")}</a></header>
+        box = lambda kind, key, ja: f'<li><label><input type="checkbox" data-{kind}="{key}"> {t(ja)}</label></li>'  # noqa: E731
+        check = lambda key, ja: box("pref", key, ja)  # noqa: E731
+        head = {part: f'<section id="{part}"><h2>{t(ja)}</h2>' for ja, part in self.PARTS}
+        contents = "".join(f'<li><a href="#{part}">{t(ja)}</a></li>' for ja, part in self.PARTS)
+        kbd = lambda keys: " ".join(f"<kbd>{key}</kbd>" for key in keys.split())  # noqa: E731
+        keys = "".join(
+            f"<dt>{kbd(names)}</dt><dd>{t(ja)}</dd>"
+            for names, ja in (
+                ("Alt ←", "戻る"),
+                ("Alt →", "進む"),
+                ("F5", "再読み込み"),
+                ("Alt 1–5", "サイトへ移る"),
+                ("Ctrl K", "サイト・ブックマーク・設定を探す"),
+                ("Ctrl D", "このページをブックマーク"),
+                ("Ctrl ,", "設定"),
+                ("Ctrl ＋ －", "文字の大きさ"),
+                ("Ctrl N", "新しいウィンドウ"),
+                ("Ctrl Shift M", "ミニウィンドウ"),
+            )
+        )
+        languages = "".join(
+            f'<a href="/hangar/?lang={code}#look" lang="{code}" hreflang="{code}"{" aria-current=true" if code == lang else ""}>{escape(name)}</a>'
+            for code, name in i18n.NAMES.items()
+        )
+        themes = "".join(
+            f'<button type="button" data-theme-to="{to}" aria-pressed="false">{t(ja)}</button>'
+            for to, ja in (("auto", "自動"), ("light", "オフ"), ("dark", "オン"))
+        )
+        body = f"""<div class="sheet">
+<nav class="contents" aria-label="{t("設定")}"><ul>{contents}</ul></nav>
 <main class="wrap">
-<h1>{t("PC アプリの設定")}</h1>
-<section id="checkup"><h2>{t("この PC の確認")}</h2>
+<h1>{t("設定")}</h1>
+{head["update"]}
+<div class="now"><p>{t("今のバージョン")} <b id="version">…</b></p>
+<p id="update-said" role="status"></p>
+<progress id="update-bar" max="100" hidden></progress>
+<p class="buttons"><button type="button" class="button" id="update-start" data-do="update" hidden>{t("いますぐ更新")}</button>
+<button type="button" class="button quiet" id="update-force" data-do="force" data-ask="{t("試合中です。更新のあいだアプリが一時的に閉じます（ゲームには影響しません）。続けますか？")}" hidden>{t("それでも更新する")}</button>
+<button type="button" class="button quiet" id="update-look" data-do="look">{t("アップデートを確認")}</button>
+<a class="more" id="update-page" href="/app" hidden>{t("ダウンロードページを開く")} ›</a></p>
+<p class="hint" id="update-how" hidden>{t("1 分ほどで終わり、アプリが開き直します。設定は引き継がれます。")}</p>
+<p class="hint" id="update-when"></p></div>
+<div id="update-notes" hidden><h3>{t("変わったこと")}</h3><ul class="notes"></ul></div>
+<p class="hint">{t("起動の 1 分後と、そのあと 6 時間ごとに自動でも確かめます。新しいバージョンがあると、右上の「アップデート」が「アップデートあり」に変わります。")}</p>
+<p><a class="more" href="/changes">{t("すべてのリリースノート")} ›</a></p></section>
+{head["look"]}
+<div class="rows"><div><span>{t("ダークモード")}</span><span class="seg" role="group" aria-label="{t("ダークモード")}">{themes}</span></div>
+<div><span>{t("文字の大きさ")}</span><span class="seg" role="group" aria-label="{t("文字の大きさ")}"><button type="button" data-zoom="-1" aria-label="－">－</button><button type="button" data-zoom="0" id="zoom-now">100%</button><button type="button" data-zoom="1" aria-label="＋">＋</button></span></div>
+<div><span>{t("言語")}</span><span class="seg" role="group" aria-label="{t("言語")}">{languages}</span></div></div>
+<p class="hint">{t("どのサイトにも効きます。文字の大きさは Ctrl と ＋・－ でも変えられます。")}</p></section>
+{head["start"]}
+<ul class="list"><li id="autostart-row"><label><input type="checkbox" id="autostart"> {t("Windows の起動時に開く（タスクバーに最小化）")}</label></li>
+{box("pc", "close_to_tray", "× で閉じても通知領域で動き続ける（試合・変換・アップデートの通知が届く）")}</ul>
+<p class="hint" id="startup"></p></section>
+{head["notify"]}
+<p class="hint">{t("ほかのアプリにいる間だけ出ます。ゲームが前面の間は出ません。")}</p>
+<ul class="list">{check("notify_match", "試合が見つかったとき（VAL Tracker）")}
+{box("pc", "alert_flash", "試合が見つかったらタスクバーを点滅")}{box("pc", "alert_sound", "試合が見つかったら音を鳴らす")}
+{box("local", "val.live.switch", "試合が見つかったら VAL Tracker のライブを開く")}
+{check("notify_shop", "ほしいスキンがストアに出たとき（VAL Tracker）")}{check("notify_y2", "変換が終わったとき（Y2 Converter）")}{check("notify_update", "新しいバージョンが出たとき")}</ul>
+<p><button type="button" class="button quiet" data-do="alert">{t("通知をテスト")}</button></p></section>
+{head["account"]}
+<p>{t("ログインすると、保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、ブラウザやスマホと同じになります。")}</p>
+<p class="buttons"><a class="button quiet" href="/account">{t("アカウントを開く")}</a></p></section>
+{head["sites"]}
+<ul class="list links"><li><a href="/val/settings"><b>VAL Tracker</b> {t("API キーと Riot アカウント")}</a></li>
+<li><a href="/y2/#prefs"><b>Y2 Converter</b> {t("保存先と変換のしかた")}</a></li></ul></section>
+{head["bookmarks"]}
+<p class="hint">{t("上のバーの ☆（Ctrl+D）で、開いているページを加えます。")}</p>
+<ul class="list" id="bookmark-list"></ul></section>
+{head["windows"]}
+<p class="buttons"><button type="button" class="button quiet" data-do="window">{t("新しいウィンドウ")}</button>
+<button type="button" class="button quiet" data-do="mini">{t("ミニウィンドウ")}</button></p>
+<p class="hint">{t("ミニウィンドウはいつも手前に出ますが、ゲームが前面の間はそのモニターから消えます（ほかのモニターなら残ります）。Ctrl を押しながらリンクを押すと、新しいウィンドウで開きます。")}</p>
+<dl class="keys">{keys}</dl></section>
+{head["backup"]}
+<p>{t("設定・アカウント・一覧（ブックマーク、Y2 の保存先と見回り、作ったもの）を 1 つのファイルにします。API キーも入るので、人に渡さないでください。")}</p>
+<p class="buttons"><a class="button quiet" href="/hangar/api/backup" download>{t("バックアップを保存")}</a>
+<label class="button quiet file">{t("バックアップから戻す")} <input type="file" id="restore" accept=".json,application/json"></label>
+<span class="hint" role="status" id="backup-note"></span></p></section>
+{head["report"]}
+<h3>{t("この PC の確認")}</h3>
 <p class="hint" id="checkup-when">{t("初めて起動したときに自動で確かめました。")}</p>
 <ul class="checks" id="checkup-list"></ul>
-<p><button type="button" class="more" data-do="checkup">{t("もう一度確かめる")} ›</button></p></section>
-<section id="account"><h2>{t("アカウント")}</h2>
-<p>{t("ログインすると、保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、ブラウザやスマホと同じになります。")}</p>
-<p class="buttons"><a class="button" href="/account">{t("アカウントを開く")}</a></p></section>
-<section id="report"><h2>{t("困ったとき")}</h2>
+<p class="buttons"><button type="button" class="button quiet" data-do="checkup">{t("もう一度確かめる")}</button>
+<button type="button" class="button quiet" data-do="folder" id="folder">{t("データのフォルダーを開く")}</button></p>
 <p>{t("確認の結果とアプリのログを 1 つの文にします。名前・フォルダーの場所・ID は消してあります。")}</p>
-<p class="buttons"><button type="button" class="button" data-do="copy">{t("レポートをコピー")}</button>
-<a class="more" href="/hangar/api/report?save=1" download>{t("レポートを保存")} ›</a> <span class="hint" role="status" id="report-note"></span></p></section>
-<section id="start"><h2>{t("起動")}</h2>
-<ul class="list"><li id="autostart-row" hidden><label><input type="checkbox" id="autostart"> {t("Windows の起動時に開く（タスクバーに最小化）")}</label></li></ul>
-<p class="hint" id="startup"></p></section>
-<section id="notify"><h2>{t("通知")}</h2>
-<p class="hint">{t("ほかのアプリにいる間だけ出ます。ゲームが前面の間は出ません。")}</p>
-<ul class="list">{check("notify_match", "試合が見つかったとき（VAL Tracker）")}{check("notify_shop", "ほしいスキンがストアに出たとき（VAL Tracker）")}{check("notify_y2", "変換が終わったとき（Y2 Converter）")}{check("notify_update", "新しいバージョンが出たとき")}</ul></section>
-<section id="windows"><h2>{t("ウィンドウ")}</h2>
-<p class="buttons"><button type="button" class="button" data-do="window">{t("新しいウィンドウ")} <kbd>Ctrl+N</kbd></button>
-<button type="button" class="button" data-do="mini">{t("ミニウィンドウ")} <kbd>Ctrl+Shift+M</kbd></button></p>
-<p class="hint">{t("ミニウィンドウはいつも手前に出ますが、ゲームが前面の間はそのモニターから消えます（ほかのモニターなら残ります）。リンクは Ctrl か中ボタンのクリックで新しいウィンドウに開きます。")}</p></section>
-<section id="bookmarks"><h2>{t("ブックマーク")}</h2>
-<p class="hint">{t("どのページでも Ctrl+D で加えます。Ctrl+K で開けます。")}</p>
-<ul class="list" id="bookmark-list"></ul></section>
-<section id="backup"><h2>{t("設定のバックアップ")}</h2>
-<p>{t("設定・アカウント・一覧（ブックマーク、Y2 の保存先と見回り、作ったもの）を 1 つのファイルにします。API キーも入るので、人に渡さないでください。")}</p>
-<p class="buttons"><a class="button" href="/hangar/api/backup" download>{t("バックアップを保存")}</a>
-<label class="more file">{t("バックアップから戻す")} › <input type="file" id="restore" accept=".json,application/json"></label>
-<span class="hint" role="status" id="backup-note"></span></p></section>
-</main>"""
-        return self._frame(lang, say(lang, "PC アプリの設定"), body)
+<p class="buttons"><button type="button" class="button quiet" data-do="copy">{t("レポートをコピー")}</button>
+<a class="button quiet" href="/hangar/api/report?save=1" download>{t("レポートを保存")}</a> <span class="hint" role="status" id="report-note"></span></p></section>
+</main></div>"""
+        return self._frame(lang, say(lang, "設定"), body)
+
+    #: バーの下の枠に出せるのはこのアプリのページだけ。
+    POLICY = (
+        f"default-src 'none'; script-src 'self' {pages.THEME_HASH}; style-src 'self'; img-src 'self'; "
+        "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    )
+
+    def frame(self, environ, start_response):
+        """ウィンドウが開くページ: バーと、その下のサイトのページの枠（shell/bar.js が開いたアドレスを枠に出す）。"""
+        from homepage.desktop import SHELL_SITES, UPDATE_PAGE
+
+        lang = i18n.chosen(environ)
+        t = lambda ja: escape(say(lang, ja))  # noqa: E731
+        icon = lambda path: f'<svg viewBox="0 0 24 24" aria-hidden="true">{path}</svg>'  # noqa: E731
+        named = [(path, name or say(lang, "サイト一覧")) for path, name in SHELL_SITES]
+        sites = "".join(
+            f'<a href="{path}" title="{escape(name)} (Alt+{n})">{escape(name)}</a>'
+            for n, (path, name) in enumerate(named, 1)
+        )
+        places = "".join(
+            f'<a href="{path}"><span>{escape(name)}</span><kbd>Alt+{n}</kbd></a>'
+            for n, (path, name) in enumerate(named, 1)
+        )
+        now = self.bar(lang)
+        words = {
+            "settings": say(lang, "設定"),
+            "mark": say(lang, "このページをブックマーク"),
+            "unmark": say(lang, "このページをブックマークから外す"),
+            "marked": say(lang, "ブックマークしました"),
+            "unmarked": say(lang, "ブックマークから外しました"),
+            "outside": say(lang, "ブラウザーで開きました"),
+            "zoom": say(lang, "文字の大きさ {n}%"),
+            "parts": [[say(lang, ja), part] for ja, part in self.PARTS],
+        }
+        body = f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Hangar</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/hangar/bar.css"><script>{pages.THEME_SCRIPT}</script>
+<script type="application/json" id="bar-words">{escape(json.dumps(words, ensure_ascii=False), quote=False)}</script>
+<script src="/hangar/bar.js" defer></script></head><body>
+<header class="bar" aria-label="{t("Hangar のバー")}">
+<button type="button" class="icon" id="back" title="{t("戻る")} (Alt+←)" aria-label="{t("戻る")}" disabled>{icon('<path d="M19 12H5M11 5.5 4.500 12l6.500 6.500"/>')}</button>
+<button type="button" class="icon" id="forward" title="{t("進む")} (Alt+→)" aria-label="{t("進む")}" disabled>{icon('<path d="M5 12h14M13 5.500l6.500 6.500-6.500 6.500"/>')}</button>
+<button type="button" class="icon" id="reload" title="{t("再読み込み")} (F5)" aria-label="{t("再読み込み")}">{icon('<path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300M19.500 4.500v4.200h-4.200"/>')}</button>
+<nav class="sites" aria-label="{t("サイトを切り替える")}">{sites}</nav>
+<button type="button" class="switch" title="{t("サイトを切り替える")}" aria-controls="places" aria-expanded="false"><span id="switch-name">Hangar</span>{icon('<path d="m6 9.500 6 6 6-6"/>')}</button>
+<div class="own">
+<button type="button" class="icon" id="marks" title="{t("ブックマーク")}" aria-label="{t("ブックマーク")}" aria-controls="marks-menu" aria-expanded="false">{icon('<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/>')}</button>
+<a href="{UPDATE_PAGE}" id="update" data-state="{now["update"]["state"]}" title="{escape(now["update"]["said"])}">{icon('<path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/>')}<span id="update-name">{escape(now["update"]["label"])}</span></a>
+<a href="/hangar/" id="settings" title="{t("設定")} (Ctrl+,)">{icon(GEAR)}<span>{t("設定")}</span></a>
+</div></header>
+<div class="menus">
+<nav class="menu" id="places" aria-label="{t("サイトを切り替える")}" hidden>{places}</nav>
+<div class="menu" id="marks-menu" hidden><button type="button" id="mark-this">{t("このページをブックマーク")}</button><hr>
+<div id="mark-list"></div><p id="mark-none">{t("まだありません。")}</p></div>
+</div>
+<iframe id="site" name="site" title="Hangar"></iframe>
+<div id="note" role="status" hidden></div>
+<dialog class="find" id="find" aria-label="{t("サイト・ブックマーク・設定を探す")}"><input type="search" placeholder="{t("サイト・ブックマーク・設定を探す")}" aria-label="{t("サイト・ブックマーク・設定を探す")}">
+<div class="menu" id="find-list"></div><p class="menu" id="find-none" hidden>{t("見つかりません。")}</p></dialog>
+</body></html>""".encode()
+        headers = [
+            ("Content-Type", "text/html; charset=utf-8"),
+            ("Content-Length", str(len(body))),
+            ("Cache-Control", "no-store"),
+            ("Vary", "Sec-Fetch-Dest"),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Content-Security-Policy", self.POLICY),
+        ]
+        start_response("200 OK", headers)
+        return [body]
 
     def mini(self, lang: str) -> bytes:
         t = lambda ja: escape(say(lang, ja))  # noqa: E731

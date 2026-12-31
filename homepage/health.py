@@ -372,7 +372,11 @@ def _row(row: Row, state: dict, data: dict, today: date, lang: str) -> str:
         facts.append(say("30 日の稼働率 {rate}", rate=percent(month)))
     if row.commit:
         short = e(row.commit[:7])
-        commit = f'<a href="{e(row.repository)}/commit/{e(row.commit)}">{short}</a>' if row.repository else short
+        commit = (
+            f'<a href="{e(row.repository)}/commit/{e(row.commit)}" target="_blank" rel="noopener">{short}</a>'
+            if row.repository
+            else short
+        )
         when = e(i18n.moment(lang, row.when.astimezone(JST))) if row.when else ""
         key = "動いている版 {commit}（{when} に反映）"
         facts.append(e(TEXTS[key].get(lang, key)).format(commit=commit, when=when) if when else commit)

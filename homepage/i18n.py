@@ -287,25 +287,41 @@ TEXTS = {
     "入っているもの": {"ko": "들어 있는 것", "en-GB": "What is inside", "zh-TW": "內容"},
     "入れ方": {"ko": "설치 방법", "en-GB": "How to install", "zh-TW": "安裝方式"},
     "アプリの設定を開く": {"ko": "앱 설정 열기", "en-GB": "Opening the app's settings", "zh-TW": "開啟應用程式設定"},
-    "この PC の確認、Windows の起動時に開く、通知の種類、ブックマーク、バックアップはアプリの中の設定にあります。ブラウザのこのページからは開けません。": {
-        "ko": "이 PC 확인, Windows 시작 시 열기, 알림 종류, 북마크, 백업은 앱 안의 설정에 있습니다. 브라우저의 이 페이지에서는 열 수 없습니다.",
-        "en-GB": "Checking this PC, opening with Windows, kinds of notification, bookmarks and backups are in the settings inside the app. They can't be opened from this page in a browser.",
-        "zh-TW": "檢查這台 PC、Windows 啟動時開啟、通知種類、書籤與備份，都在應用程式內的設定裡。無法從瀏覽器的這個頁面開啟。",
+    "アップデート、ダークモード、文字の大きさ、Windows の起動時に開く、通知、ブックマーク、バックアップは、アプリの中の設定にあります。ブラウザのこのページからは開けません。": {
+        "ko": "업데이트, 다크 모드, 글자 크기, Windows 시작 시 열기, 알림, 북마크, 백업은 앱 안의 설정에 있습니다. 브라우저의 이 페이지에서는 열 수 없습니다.",
+        "en-GB": "Updates, dark mode, text size, opening with Windows, notifications, bookmarks and backups are in the settings inside the app. They can't be opened from this page in a browser.",
+        "zh-TW": "更新、深色模式、文字大小、Windows 啟動時開啟、通知、書籤與備份，都在應用程式內的設定裡。無法從瀏覽器的這個頁面開啟。",
     },
-    "ウィンドウの右上のつまみの印（または Ctrl+,）を押す": {
-        "ko": "창 오른쪽 위의 슬라이더 모양 버튼(또는 Ctrl+,)을 누릅니다",
-        "en-GB": "Select the sliders icon at the top right of the window (or press Ctrl+,)",
-        "zh-TW": "按視窗右上角的滑桿圖示（或 Ctrl+,）",
+    "ウィンドウの右上の「設定」（または Ctrl+,）を押す。どのサイトを開いていても同じ場所にあります": {
+        "ko": "창 오른쪽 위의 ‘설정’(또는 Ctrl+,)을 누릅니다. 어느 사이트를 열어도 같은 자리에 있습니다",
+        "en-GB": "Select “Settings” at the top right of the window (or press Ctrl+,). It is in the same place on every site",
+        "zh-TW": "按視窗右上角的「設定」（或 Ctrl+,）。不論開啟哪個網站，都在同一個位置",
     },
-    "タスクバーの右端にある Hangar のアイコンを右クリックして「PC アプリの設定」を選ぶ": {
-        "ko": "작업 표시줄 오른쪽 끝의 Hangar 아이콘을 오른쪽 클릭하고 ‘PC 앱 설정’을 고릅니다",
-        "en-GB": "Right-click the Hangar icon at the right end of the taskbar and choose “PC app settings”",
-        "zh-TW": "在工作列右端的 Hangar 圖示上按右鍵，選擇「PC 應用程式設定」",
+    "タスクバーの右端にある Hangar のアイコンを右クリックして「設定」を選ぶ": {
+        "ko": "작업 표시줄 오른쪽 끝의 Hangar 아이콘을 오른쪽 클릭하고 ‘설정’을 고릅니다",
+        "en-GB": "Right-click the Hangar icon at the right end of the taskbar and choose “Settings”",
+        "zh-TW": "在工作列右端的 Hangar 圖示上按右鍵，選擇「設定」",
+    },
+    "アプリをアップデートする": {"ko": "앱 업데이트하기", "en-GB": "Updating the app", "zh-TW": "更新應用程式"},
+    "新しい版が出ると、右上の「アップデート」が「アップデートあり」に変わります。押して「いますぐ更新」を選ぶと、1 分ほどで開き直します": {
+        "ko": "새 버전이 나오면 오른쪽 위의 ‘업데이트’가 ‘업데이트 있음’으로 바뀝니다. 눌러서 ‘지금 업데이트’를 고르면 1분쯤 뒤에 다시 열립니다",
+        "en-GB": "When a new version is out, “Updates” at the top right becomes “Update ready”. Select it, then “Update now”; the app reopens in about a minute",
+        "zh-TW": "有新版本時，右上角的「更新」會變成「有新版本」。按下後選「立即更新」，約 1 分鐘後會重新開啟",
+    },
+    "右上に「アップデート」が無い古い版では、VAL Tracker を開き、右上のスライダーの印（設定）から「いますぐ更新」を押す": {
+        "ko": "오른쪽 위에 ‘업데이트’가 없는 옛 버전에서는 VAL Tracker를 열고 오른쪽 위의 슬라이더 모양 버튼(설정)에서 ‘지금 업데이트’를 누릅니다",
+        "en-GB": "In an older version without “Updates” at the top right: open VAL Tracker, select the sliders icon (settings) at the top right, then “Update now”",
+        "zh-TW": "右上角沒有「更新」的舊版本：開啟 VAL Tracker，按右上角的滑桿圖示（設定），再按「立即更新」",
     },
     "Hangar のサイト一覧": {
         "ko": "Hangar의 사이트 목록",
         "en-GB": "Hangar's list of sites",
         "zh-TW": "Hangar 的網站列表",
+    },
+    "Hangar の設定の画面。右上に「アップデートあり」": {
+        "ko": "Hangar의 설정 화면. 오른쪽 위에 ‘업데이트 있음’",
+        "en-GB": "Hangar's settings, with “Update ready” at the top right",
+        "zh-TW": "Hangar 的設定畫面，右上角顯示「有新版本」",
     },
     "VAL Tracker のエージェント選択の画面": {
         "ko": "VAL Tracker의 요원 선택 화면",
@@ -373,10 +389,10 @@ TEXTS = {
         "en-GB": "If you used the VAL Tracker PC app, its settings, accounts and lists come along the first time you open Hangar. You can delete the old app after that.",
         "zh-TW": "如果你用過 VAL Tracker 的 PC 應用程式，第一次開啟時會沿用設定、帳號與列表。之後可以刪除舊的應用程式。",
     },
-    "新しい版が出るとアプリの中に知らせが出て、ボタン 1 つで入れ替わります": {
-        "ko": "새 버전이 나오면 앱 안에 알림이 뜨고 버튼 하나로 교체됩니다",
-        "en-GB": "When a new version is out, the app tells you and replaces itself with one button",
-        "zh-TW": "有新版本時，應用程式內會出現通知，按一個按鈕即可更新",
+    "新しい版が出ると、右上の「アップデート」が知らせます。ボタン 1 つで入れ替わります": {
+        "ko": "새 버전이 나오면 오른쪽 위의 ‘업데이트’가 알려 줍니다. 버튼 하나로 교체됩니다",
+        "en-GB": "When a new version is out, “Updates” at the top right says so, and one button replaces the app",
+        "zh-TW": "有新版本時，右上角的「更新」會提示，按一個按鈕就能更新",
     },
     "もしかして": {
         "ko": "혹시 이 페이지인가요",

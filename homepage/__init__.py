@@ -1258,7 +1258,7 @@ class Portal:
         e = html.escape
         say = _sayer(lang)
         code = "".join(
-            f'<li><a href="{e(source.repository)}" rel="noopener">{e(source.name(lang))}</a></li>'
+            f'<li><a class="outlink" href="{e(source.repository)}" target="_blank" rel="noopener">{e(source.name(lang))}</a></li>'
             for source in sources
             if source.repository
         )
@@ -1287,7 +1287,7 @@ class Portal:
         parts = []
         for line in filter(None, (line.strip() for line in text.splitlines())):
             if line.startswith("https://") and " " not in line:
-                parts.append(f'<p><a href="{e(line)}" rel="noreferrer">{e(line)}</a></p>')
+                parts.append(f'<p><a href="{e(line)}" target="_blank" rel="noreferrer">{e(line)}</a></p>')
             elif line.startswith("ssh-"):
                 parts.append(f'<p><code class="copy">{e(line)}</code></p>')
             else:

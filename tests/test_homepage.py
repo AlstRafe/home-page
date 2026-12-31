@@ -945,7 +945,9 @@ public = false
         self.assertIn("<title>リリースノート · サイト一覧</title>", page)
         self.assertIn('<time datetime="2099-01-02">2099年1月2日</time>', page)
         self.assertIn('<span class="kind kind-new">新機能</span><a class="where" href="/infra/">CoreLab</a>', page)
-        self.assertIn('<a href="https://github.com/someone/infra-game/pull/8">#8</a>', page)
+        self.assertIn(
+            '<a href="https://github.com/someone/infra-game/pull/8" target="_blank" rel="noopener">#8</a>', page
+        )
         self.assertIn('<a href="/changes?site=/infra">CoreLab</a>', page)
         self.assertIn('<a href="/changes" aria-current="page">すべて</a>', page)
         one = call(self.portal, "/changes?site=/infra")[2]
@@ -1032,7 +1034,23 @@ public = false
         foot = page[page.index('<footer class="foot">') :]
         self.assertIn('<li><a href="/changes">リリースノート</a></li>', foot)
         self.assertIn('<li><a href="/changes.atom?lang=ja">フィード（Atom）</a></li>', foot)
-        self.assertIn('<a href="https://github.com/someone/infra-game" rel="noopener">CoreLab</a>', foot)
+        self.assertIn(
+            '<a class="outlink" href="https://github.com/someone/infra-game" target="_blank" rel="noopener">CoreLab</a>',
+            foot,
+        )
+
+    def test_a_link_to_another_site_never_replaces_the_page(self):
+        """GitHub in place of the page left a visitor (and the PC app's window) with no way back: always a new tab."""
+        self.notes([{"day": "2099-01-02", "kind": "new", "pr": [8], "ja": "足しました。"}])
+        seen = 0
+        for path in ("/", "/changes", "/changes?site=/infra", "/status", "/app", "/survey", "/account", "/nope"):
+            page = call(self.portal, path, HTTP_ACCEPT="text/html")[2]
+            for link in re.findall(r'<a [^>]*href="https?://[^>]*>', page):
+                if ".zip" in link:  # a download: the page stays
+                    continue
+                seen += 1
+                self.assertIn('target="_blank"', link, path)
+        self.assertGreater(seen, 2)
 
     def test_a_feed_is_read_in_the_language_of_its_address(self):
         # a feed reader keeps no cookie and sends no language: a redirect that sets one always ended in Japanese
@@ -1093,7 +1111,10 @@ public = false
         self.assertIn('<a href="/changes?site=/infra">すべて<span class="n">3</span></a>', page)
         self.assertIn('<a href="/changes?kind=fix">すべて</a>', page)  # every site, the kind kept
         self.assertIn('href="/changes.atom?site=/infra&amp;kind=fix&amp;lang=ja"', page)
-        self.assertIn('<a href="https://github.com/someone/infra-game">CoreLab のソースコード（GitHub）</a>', page)
+        self.assertIn(
+            '<a class="outlink" href="https://github.com/someone/infra-game" target="_blank" rel="noopener">CoreLab のソースコード（GitHub）</a>',
+            page,
+        )
         self.assertIn("<title>CoreLab: 修正</title>", call(self.portal, "/changes.atom?site=/infra&kind=fix")[2])
         self.assertNotIn("CoreLab: 新機能", call(self.portal, "/changes.atom?site=/infra&kind=fix")[2])
         self.assertIn("この条件の変更はありません。", call(self.portal, "/changes?site=/infra&kind=better")[2])

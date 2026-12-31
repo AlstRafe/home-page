@@ -224,13 +224,22 @@ a {
   text-decoration: underline;
   text-decoration-thickness: 3px;
 }
-/* Phones: 稼働状況 is at the foot of the list as well, so that the other four fit on the line; on its own page the
-   Windows app gives way to it. With the largest text: a second line rather than a link that is cut, and a globe alone
-   for the language, so that the tools stay beside the name */
-@media (max-width: 30rem) {
+/* Phones: the same five links on every page, in the same places (none gives way to another): a little smaller, so that
+   they fit on one line, and a second line where they can't (the narrowest phones, the largest text). There a globe
+   alone stands for the language, so that the tools stay beside the name */
+@media (max-width: 47.99rem) {
   .pages ul {
     flex-wrap: wrap;
     row-gap: 0;
+  }
+}
+@media (max-width: 30rem) {
+  .pages ul {
+    justify-content: space-between;
+    column-gap: 0.5rem;
+  }
+  .pages a {
+    font-size: clamp(0.78rem, 3.5vw, 0.875rem);
   }
   [data-text-size="xl"] .lang summary span {
     position: absolute;
@@ -240,21 +249,14 @@ a {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .pages li:last-child:not(:has([aria-current])),
-  .pages li:has(+ li:last-child [aria-current]) {
-    display: none;
+}
+@media (max-width: 22rem) {
+  .pages ul {
+    justify-content: flex-start;
+    column-gap: 1.1rem;
   }
 }
-/* The narrowest phones, and a phone with the largest text: the four links and the bar's tools still fit on their
-   lines (the language is a globe alone, as on the other sites) */
 @media (max-width: 24rem) {
-  .pages ul {
-    column-gap: 0.65rem;
-    justify-content: space-between;
-  }
-  .pages a {
-    font-size: clamp(0.78rem, 3.9vw, 0.875rem);
-  }
   .lang summary span {
     position: absolute;
     width: 1px;
@@ -272,6 +274,26 @@ a {
   }
   .pages a {
     min-height: var(--nav);
+  }
+}
+/* Tablets held upright: all five links beside the name; with the largest text, under it (the bar then scrolls away) */
+@media (min-width: 48rem) and (max-width: 55.99rem) {
+  .pages {
+    margin-left: 0;
+  }
+  .pages ul {
+    gap: 0.9rem;
+  }
+}
+@media (min-width: 48rem) and (max-width: 79.99rem) {
+  [data-text-size="xl"] .ln {
+    position: static;
+    flex-wrap: wrap;
+  }
+  [data-text-size="xl"] .pages {
+    order: 3;
+    flex-basis: 100%;
+    margin-left: 0;
   }
 }
 
@@ -664,6 +686,11 @@ code.whole {
 }
 .foot-nav .code > span {
   font-weight: 600;
+}
+/* ほかのサイトへ行くリンク（新しいタブ）の印。読み上げない */
+.outlink::after {
+  content: "\00a0↗";
+  content: "\00a0↗" / "";
 }
 .owner {
   margin-top: 1.6rem;
@@ -1300,6 +1327,12 @@ button.open {
 }
 #app-settings {
   margin-top: clamp(3rem, 2rem + 3vw, 5rem);
+}
+.app-ways + h2 {
+  margin-top: clamp(2.5rem, 2rem + 2vw, 4rem);
+}
+.app-ways + .app-shot {
+  margin-top: 2rem;
 }
 #app-settings + p {
   max-width: 44rem;

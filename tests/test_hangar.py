@@ -63,10 +63,10 @@ class HangarTests(unittest.TestCase):
         self.app = hangar.Hangar(self.folder, shell=shell, val=val, site="https://example.invalid")
 
     def test_pages_in_every_language(self):
-        for lang, words in (("ja", "PC アプリの設定"), ("en-GB", "PC app settings"), ("ko", "PC 앱 설정")):
+        for lang, words in (("ja", "設定"), ("en-GB", "Settings"), ("ko", "설정"), ("zh-TW", "設定")):
             status, headers, body = ask(self.app, "/", HTTP_COOKIE=f"lang={lang}")
             self.assertEqual(status, 200)
-            self.assertIn(words, body.decode())
+            self.assertIn(f"<h1>{words}</h1>", body.decode())
             self.assertIn(f'lang="{lang}"', body.decode())
         self.assertEqual(ask(self.app, "/mini")[0], 200)
         self.assertEqual(ask(self.app, "/nothing")[0], 404)
@@ -104,6 +104,93 @@ class HangarTests(unittest.TestCase):
         # フォームや別のサイトからは来ない
         status = ask(self.app, "/api/prefs", "POST", None, CONTENT_TYPE="application/x-www-form-urlencoded")[0]
         self.assertEqual(status, 415)
+
+    def test_every_part_of_the_settings_is_in_the_list(self):
+        import re
+
+        page = ask(self.app, "/")[2].decode()
+        parts = [part for _, part in hangar.Hangar.PARTS]
+        self.assertEqual(re.findall(r'<section[^>]* id="([a-z]+)"', page), parts)
+        for part in parts:
+            self.assertIn(f'href="#{part}"', page)
+
+    def test_the_bar_says_whether_an_update_is_ready(self):
+        """The button is always there; only its words and look change."""
+        config = self.app.val.config
+        bar = json.loads(ask(self.app, "/api/bar", HTTP_COOKIE="lang=en-GB")[2])
+        self.assertEqual((bar["update"]["state"], bar["update"]["label"], bar["lang"]), ("", "Updates", "en-GB"))
+        config["VAL_UPDATE"] = {
+            "commit": "b" * 40,
+            "date": "2026-12-31",
+            "url": "https://example.invalid/app",
+            "ready": True,
+            "notes": [{"kind": "new", "texts": {"ja": "新しいこと", "en-GB": "Something new"}}],
+        }
+        bar = json.loads(ask(self.app, "/api/bar", HTTP_COOKIE="lang=ja")[2])
+        self.assertEqual((bar["update"]["state"], bar["update"]["label"]), ("ready", "アップデートあり"))
+        update = json.loads(ask(self.app, "/api/state", HTTP_COOKIE="lang=en-GB")[2])["update"]
+        self.assertEqual(update["notes"], [{"kind": "new", "text": "Something new"}])
+        # an app that can't replace itself (run from the source): where to get it
+        self.assertEqual((update["button"], update["page"]), ("", "https://example.invalid/app"))
+        self.assertEqual(ask(self.app, "/api/update", "POST", {"do": "look"})[0], 400)  # nothing to ask with
+
+    def test_looking_for_an_update(self):
+        class Updater:
+            possible = True
+
+            def __init__(self):
+                self.asked, self.pressed, self.answer = 0, [], None
+
+            def look(self):
+                self.asked += 1
+                if isinstance(self.answer, Exception):
+                    raise self.answer
+                return self.answer
+
+            def press(self, force=False):
+                self.pressed.append(force)
+
+            def state(self):
+                return {"state": "idle", "problem": "", "done": 0, "total": 0}
+
+        updater = self.app.val.config["VAL_UPDATER"] = Updater()
+        said = lambda do: json.loads(ask(self.app, "/api/update", "POST", {"do": do})[2])["update"]  # noqa: E731
+        self.assertTrue(said("look")["canlook"])
+        self.assertEqual(updater.asked, 1)
+        updater.answer = OSError("offline")
+        offline = said("look")
+        self.assertTrue(offline["failed"])
+        self.assertIn("インターネット", offline["said"])
+        updater.answer = {"commit": "b" * 40, "ready": False}
+        self.assertIn("準備中", said("look")["said"])
+        said("start")
+        said("force")
+        self.assertEqual(updater.pressed, [False, True])
+        self.assertEqual(ask(self.app, "/api/update", "POST", {"do": "else"})[0], 400)
+
+    def test_other_sites_open_in_the_usual_browser(self):
+        opened = []
+        self.app.browse = lambda url: opened.append(url) or True
+        self.assertEqual(ask(self.app, "/api/outside", "POST", {"url": "https://github.com/x/y#z"})[0], 200)
+        for bad in (
+            "file:///C:/Windows/system32/calc.exe",
+            "javascript:1",
+            "/val/",
+            "ms-settings:",
+            "",
+            None,
+            "https://",
+        ):
+            self.assertEqual(ask(self.app, "/api/outside", "POST", {"url": bad})[0], 400, bad)
+        self.assertEqual(opened, ["https://github.com/x/y#z"])
+        self.app.browse = lambda url: False
+        self.assertEqual(ask(self.app, "/api/outside", "POST", {"url": "https://github.com/"})[0], 409)
+
+    def test_the_language_of_the_settings_is_kept(self):
+        status, headers, _ = ask(self.app, "/", QUERY_STRING="lang=en-GB", SCRIPT_NAME="/hangar")
+        self.assertIn(status, (302, 303))
+        self.assertEqual(headers["Location"], "/hangar/")
+        self.assertIn("lang=en-GB", headers["Set-Cookie"])
 
     def test_bookmarks(self):
         ask(self.app, "/api/bookmark", "POST", {"title": "Live", "page": "/val/live"})
