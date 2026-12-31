@@ -2,6 +2,24 @@
   "changes": [
     {
       "day": "2026-12-31",
+      "kind": "new",
+      "pr": [114],
+      "ja": "PC アプリ Hangar の中で、アカウントにログインできるようになりました。保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、ブラウザやスマホと同じになります。",
+      "ko": "PC 앱 Hangar 안에서 계정에 로그인할 수 있습니다. 저장한 기사, CoreLab 진행 상황, VAL Tracker 즐겨찾기 등이 브라우저나 휴대폰과 같아집니다.",
+      "en-GB": "You can now sign in to your account inside Hangar, the PC app. Saved articles, CoreLab progress, VAL Tracker favourites and more are then the same as in your browser and on your phone.",
+      "zh-TW": "現在可以在 PC 應用程式 Hangar 中登入帳號。儲存的文章、CoreLab 進度、VAL Tracker 的最愛等，會與瀏覽器和手機上的一致。"
+    },
+    {
+      "day": "2026-12-31",
+      "kind": "fix",
+      "pr": [114],
+      "ja": "PC アプリで NewsBridge を開くと、上のバーに空の四角が出ていたのを直しました。",
+      "ko": "PC 앱에서 NewsBridge를 열면 위쪽 바에 빈 네모가 보이던 문제를 고쳤습니다.",
+      "en-GB": "In the PC app, NewsBridge no longer shows an empty box in its top bar.",
+      "zh-TW": "修正在 PC 應用程式中開啟 NewsBridge 時，上方列出現空白方塊的問題。"
+    },
+    {
+      "day": "2026-12-31",
       "kind": "fix",
       "pr": [113],
       "ja": "「最近の変更」とリリースノートで、コマンドの前後の記号がそのまま見えていたのを直しました。コマンドは等幅の字で出ます。フィードと通知からも、この記号を取りました。",

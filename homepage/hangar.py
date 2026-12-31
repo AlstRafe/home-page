@@ -65,6 +65,13 @@ WORDS = {
     "レポートをコピー": {"ko": "보고서 복사", "en-GB": "Copy the report", "zh-TW": "複製報告"},
     "レポートを保存": {"ko": "보고서 저장", "en-GB": "Save the report", "zh-TW": "儲存報告"},
     "コピーしました": {"ko": "복사했습니다", "en-GB": "Copied", "zh-TW": "已複製"},
+    "アカウント": {"ko": "계정", "en-GB": "Account", "zh-TW": "帳號"},
+    "ログインすると、保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、ブラウザやスマホと同じになります。": {
+        "ko": "로그인하면 저장한 기사, CoreLab 진행 상황, VAL Tracker 즐겨찾기 등이 브라우저나 휴대폰과 같아집니다.",
+        "en-GB": "Sign in and your saved articles, CoreLab progress, VAL Tracker favourites and more are the same as in your browser and on your phone.",
+        "zh-TW": "登入後，儲存的文章、CoreLab 進度、VAL Tracker 的最愛等，會與瀏覽器和手機上的一致。",
+    },
+    "アカウントを開く": {"ko": "계정 열기", "en-GB": "Open the account page", "zh-TW": "開啟帳號頁面"},
     "起動": {"ko": "시작", "en-GB": "Start-up", "zh-TW": "啟動"},
     "Windows の起動時に開く（タスクバーに最小化）": {
         "ko": "Windows 시작 시 열기(작업 표시줄에 최소화)",
@@ -771,6 +778,9 @@ class Hangar:
 <p class="hint" id="checkup-when">{t("初めて起動したときに自動で確かめました。")}</p>
 <ul class="checks" id="checkup-list"></ul>
 <p><button type="button" class="more" data-do="checkup">{t("もう一度確かめる")} ›</button></p></section>
+<section id="account"><h2>{t("アカウント")}</h2>
+<p>{t("ログインすると、保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、ブラウザやスマホと同じになります。")}</p>
+<p class="buttons"><a class="button" href="/account">{t("アカウントを開く")}</a></p></section>
 <section id="report"><h2>{t("困ったとき")}</h2>
 <p>{t("確認の結果とアプリのログを 1 つの文にします。名前・フォルダーの場所・ID は消してあります。")}</p>
 <p class="buttons"><button type="button" class="button" data-do="copy">{t("レポートをコピー")}</button>

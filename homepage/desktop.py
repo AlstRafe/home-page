@@ -12,6 +12,8 @@ site list (this package) on 127.0.0.1 in an app window, with:
 - CoreLab at /infra: the same files as the site (the build puts the Infra Game folder next to sites.toml).
 - NewsBridge at /news: the public site (its collector and article store live on the VM), relayed through the
   app (``Relayed``), so the window stays on the app: its language, the way back to the site list, Back.
+- The account (/account and its sync): the public server's too, relayed (``Account``). What the sites keep in this
+  window (favourites, progress, saved articles) becomes the same as on the person's other devices.
 
 Data: %LOCALAPPDATA%\\Hangar (HANGAR_HOME elsewhere): VAL Tracker in ``val``, Y2 Converter's files in ``y2``.
 """
@@ -29,7 +31,8 @@ import threading
 from http.cookies import SimpleCookie
 from pathlib import Path
 
-from homepage import App, build, i18n, web
+from homepage import App, accounts, build, i18n, web
+from homepage.owner import read_cookie
 
 NAME = "Hangar"
 #: The public site: where the app asks for its newest build and release notes, and where NewsBridge is.
@@ -53,6 +56,7 @@ CHECKS = (
     ("/hangar/", 200, None),
     ("/hangar/mini", 200, None),
     ("/hangar/api/state", 200, None),
+    ("/hangar/account.js", 200, None),
     ("/", 403, "rebound.example"),
 )
 
@@ -134,11 +138,41 @@ OFFLINE = {
 }
 
 
+ACCOUNT_OFFLINE = {
+    "ja": (
+        "アカウントを開けません",
+        "アカウントはインターネットの上の公開サイトにあります。回線を確かめて、もう一度開いてください。ログインしていなくても、すべてのサイトを使えます。",
+        "もう一度",
+        "サイト一覧",
+    ),
+    "ko": (
+        "계정을 열 수 없습니다",
+        "계정은 인터넷의 공개 사이트에 있습니다. 연결을 확인하고 다시 열어 주세요. 로그인하지 않아도 모든 사이트를 쓸 수 있습니다.",
+        "다시 시도",
+        "사이트 목록",
+    ),
+    "en-GB": (
+        "Your account can't be opened",
+        "Accounts are kept on the public site on the internet. Check your connection and open it again. Every site works without signing in.",
+        "Try again",
+        "Site list",
+    ),
+    "zh-TW": (
+        "無法開啟帳號",
+        "帳號存放在網際網路上的公開網站。請確認連線後再開啟一次。不登入也能使用所有網站。",
+        "再試一次",
+        "網站列表",
+    ),
+}
+
+
 class Relayed:
     """A site that lives only on the public server (NewsBridge), served through the app: the window asks the app,
     the app asks the public site over one kept-alive connection per thread. Its links are under its mount, so the
     reader stays in the app (the site list, Back, the language chosen here). Only NewsBridge's own cookies travel;
     cookies it sets come back for this address. When the internet is away, a page says so in the reader's language."""
+
+    offline = OFFLINE
 
     def __init__(self, base: str, timeout: float = 20):
         scheme, _, rest = base.rstrip("/").partition("://")
@@ -173,21 +207,7 @@ class Relayed:
         path = environ.get("SCRIPT_NAME", "") + (environ.get("PATH_INFO", "") or "/")
         query = environ.get("QUERY_STRING", "")
         target = path + (f"?{query}" if query else "")
-        headers = {
-            key[5:].replace("_", "-").title() if key.startswith("HTTP_") else "Content-Type": environ[key]
-            for key in PASSED
-            if environ.get(key)
-        }
-        jar = SimpleCookie()
-        try:
-            jar.load(environ.get("HTTP_COOKIE", ""))
-        except Exception:  # a cookie the parser refuses: NewsBridge's own come along without it
-            jar = SimpleCookie()
-        kept = "; ".join(f"{name}={one.coded_value}" for name, one in jar.items() if COOKIES.fullmatch(name))
-        if kept:
-            headers["Cookie"] = kept
-        headers["Host"] = self.host
-        headers["Accept-Encoding"] = "gzip"  # ページはアプリが手を入れる（Shell）ので、開ける形で
+        headers = self._headers(environ)
         try:
             length = int(environ.get("CONTENT_LENGTH") or 0)
         except ValueError:
@@ -214,11 +234,36 @@ class Relayed:
                 value = self._local(value)
             out.append((name, value))
         for value in answer.headers.get_all("Set-Cookie") or ():
-            out.append(("Set-Cookie", self._cookie(value)))
+            own = self._cookie(value)
+            if own:
+                out.append(("Set-Cookie", own))
         if opened:
             out.append(("Content-Length", str(len(content))))
         start_response(f"{answer.status} {answer.reason}", out)
         return [] if method == "HEAD" else [content]
+
+    def _headers(self, environ) -> dict[str, str]:
+        """What the public site gets of the window's request."""
+        headers = {
+            key[5:].replace("_", "-").title() if key.startswith("HTTP_") else "Content-Type": environ[key]
+            for key in PASSED
+            if environ.get(key)
+        }
+        kept = "; ".join(f"{name}={value}" for name, value in self._cookies(environ.get("HTTP_COOKIE", "")).items())
+        if kept:
+            headers["Cookie"] = kept
+        headers["Host"] = self.host
+        headers["Accept-Encoding"] = "gzip"  # ページはアプリが手を入れる（Shell）ので、開ける形で
+        return headers
+
+    def _cookies(self, raw: str) -> dict[str, str]:
+        """The window's cookies that travel: their name there, and the value."""
+        jar = SimpleCookie()
+        try:
+            jar.load(raw)
+        except Exception:  # a cookie the parser refuses: NewsBridge's own come along without it
+            return {}
+        return {name: one.coded_value for name, one in jar.items() if COOKIES.fullmatch(name)}
 
     def _local(self, location: str) -> str:
         """A redirect to the public name stays in the app."""
@@ -227,16 +272,16 @@ class Relayed:
                 return location[len(scheme + self.host) :] or "/"
         return location
 
-    @staticmethod
-    def _cookie(value: str) -> str:
-        """A cookie for the public name, for this address instead: no Domain, and not only over https."""
+    def _cookie(self, value: str) -> str:
+        """A cookie for the public name, for this address instead: no Domain, and not only over https. "" for one the
+        window has no use for."""
         parts = value.split(";")
         own = [part for part in parts if part.strip().lower().partition("=")[0] not in ("domain", "secure")]
         return ";".join(own)
 
     def _offline(self, environ, start_response):
         lang = i18n.chosen(environ)
-        title, words, again, home = OFFLINE.get(lang, OFFLINE["ja"])
+        title, words, again, home = self.offline.get(lang, self.offline["ja"])
         from html import escape
 
         here = escape(environ.get("SCRIPT_NAME", "") + (environ.get("PATH_INFO", "") or "/"))
@@ -258,6 +303,41 @@ class Relayed:
         return [page]
 
 
+#: The account's cookie in this window (homepage.accounts.COOKIE; ``__Host-`` is for https alone).
+SIGNED = accounts.COOKIE.removeprefix("__Host-")
+
+
+class Account(Relayed):
+    """``/account`` and its sync, on the public server. Of the window's cookies only the language and the account's own
+    travel, and only those two come back (an owner's account is an ordinary one here: this app is its owner's anyway).
+    The list of devices there calls this one Hangar."""
+
+    offline = ACCOUNT_OFFLINE
+    PATHS = ("/account", "/account/data.json", "/_account/sync")
+
+    @property
+    def there(self) -> str:
+        return accounts.COOKIE if self.secure else SIGNED
+
+    def _headers(self, environ) -> dict[str, str]:
+        headers = super()._headers(environ)
+        headers["User-Agent"] = f"{headers.get('User-Agent', '')} {NAME}/1".strip()
+        if sys.platform == "win32":  # the User-Agent says "Windows NT 10.0" on 11 too (homepage.owner.device)
+            headers["Sec-CH-UA-Platform"] = '"Windows"'
+            headers["Sec-CH-UA-Platform-Version"] = '"13.0"' if sys.getwindowsversion().build >= 22000 else '"10.0"'
+        return headers
+
+    def _cookies(self, raw: str) -> dict[str, str]:
+        found = {i18n.COOKIE: read_cookie(raw, i18n.COOKIE), self.there: read_cookie(raw, SIGNED)}
+        return {name: value for name, value in found.items() if value}
+
+    def _cookie(self, value: str) -> str:
+        name, _, rest = value.partition("=")
+        if name == self.there:
+            return super()._cookie(f"{SIGNED}={rest}")
+        return super()._cookie(value) if name == i18n.COOKIE else ""
+
+
 #: What Hangar adds to every page (Shell): its files, and the sites in the order of Alt+1..5.
 SHELL = Path(__file__).resolve().parent / "shell"
 SHELL_FILES = {
@@ -265,6 +345,8 @@ SHELL_FILES = {
     "/hangar/shell.css": ("hangar.css", "text/css"),
     "/hangar/settings.js": ("settings.js", "text/javascript"),
     "/hangar/settings.css": ("settings.css", "text/css"),
+    #: The account's sync, as on the public site (homepage/common): only on a window that is signed in.
+    "/hangar/account.js": ("../common/account.js", "text/javascript"),
 }
 SHELL_SITES = (
     ("/", None),
@@ -311,19 +393,30 @@ SHELL_WORDS = {
 UPDATE_PAGE = "/val/settings"
 
 
-#: 公開サーバーがどのページにも足す共通の部品のタグ（homepage/common.py の tags()）。
-COMMON_TAGS = re.compile(rb'<link rel="stylesheet" href="/_common/[^"]*">|<script src="/_common/[^"]*"[^>]*></script>')
+#: 公開サーバーがどのページにも足す共通の部品のタグ（homepage/common.py の tags()）と、検索のボタン（FIND。中身も形も
+#: 部品のほうにあるので、アプリでは空の四角になっていた）。
+COMMON_TAGS = re.compile(
+    rb'<link rel="stylesheet" href="/_common/[^"]*">|<script src="/_common/[^"]*"[^>]*></script>'
+    rb'|<button type="button" class="common-find">.*?</button>'
+)
 
 
 def _csp_with_self(policy: str) -> str:
-    """The page's CSP, with the app's own files allowed for scripts and styles (Hangar's shell)."""
-    parts = []
-    for part in policy.split(";"):
-        words = part.split()
-        if words and words[0] in ("script-src", "style-src") and "'self'" not in words:
-            words.insert(1, "'self'")
-        parts.append(" ".join(words))
-    return "; ".join(part for part in parts if part)
+    """The page's CSP, with the app's own files allowed for scripts and styles (Hangar's shell), and requests to the
+    app (the account's sync)."""
+    parts = [words for words in (part.split() for part in policy.split(";")) if words]
+    named = {words[0].lower(): words for words in parts}
+    if "connect-src" not in named and "'self'" not in named.get("default-src", ["'self'"]):
+        named["connect-src"] = ["connect-src"]
+        parts.append(named["connect-src"])
+    for name in ("script-src", "style-src", "connect-src"):
+        words = named.get(name)
+        if words is None or "'self'" in words or "*" in words:
+            continue
+        if "'none'" in words:
+            words.remove("'none'")
+        words.insert(1, "'self'")
+    return "; ".join(" ".join(words) for words in parts)
 
 
 class Served:
@@ -331,10 +424,11 @@ class Served:
     page of every site the app's own keys, site switcher and update strip (homepage/shell). On 127.0.0.1 nothing is
     compressed (the pages are opened to add that), except what the relay brings from the internet."""
 
-    def __init__(self, wsgi, val=None, hangar=None):
+    def __init__(self, wsgi, val=None, hangar=None, account=None):
         self.portal = wsgi
         self.val = val
         self.hangar = hangar  # homepage.hangar.Hangar: /hangar/ の下
+        self.account = account or Account(PUBLIC)
         self.wsgi_app = self._serve
 
     def __call__(self, environ, start_response):
@@ -356,10 +450,8 @@ class Served:
             return [body]
         if path == "/settings":  # ブラウザ用の設定（部品の /_common/ はアプリに無い）。アプリの設定は /hangar/
             return web.found(start_response, "/hangar/")
-        if path == "/account":  # アカウントは公開サイトのもの（このアプリの記録はこの PC の中）
-            return web.found(start_response, PUBLIC + "/account")
         environ.pop("HTTP_ACCEPT_ENCODING", None)
-        site = self.portal
+        site = self.account if path in Account.PATHS else self.portal
         if self.hangar is not None and (path == "/hangar" or path.startswith("/hangar/")):
             environ["SCRIPT_NAME"], environ["PATH_INFO"] = "/hangar", path[len("/hangar") :] or "/"
             site = self.hangar
@@ -411,7 +503,13 @@ class Served:
             f'<script src="/hangar/shell.js" defer data-sites="{escape(json.dumps(sites, ensure_ascii=False))}"'
             f' data-words="{escape(json.dumps(words, ensure_ascii=False))}" data-update="{escape(update)}"'
             f' data-bookmarks="{escape(json.dumps(marks, ensure_ascii=False))}" data-problems="{problems}"></script>'
+            + ('<script src="/hangar/account.js" defer></script>' if self._synced(environ) else "")
         )
+
+    @staticmethod
+    def _synced(environ) -> bool:
+        """Whether this page keeps its records in step with an account: signed in, or where one signs in."""
+        return environ.get("PATH_INFO") == "/account" or bool(read_cookie(environ.get("HTTP_COOKIE", ""), SIGNED))
 
 
 def y2_done(job, notify=None, lang=None) -> str:

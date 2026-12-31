@@ -47,6 +47,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from homepage import (
+    ACCOUNT_KEY,
     ACCOUNT_PATHS,
     CONFIG,
     FRONT_SECONDS,
@@ -354,16 +355,19 @@ class Public:
 
     ``owner`` (homepage.owner.Owner): a request with the owner's cookie is the owner's (``OWNER_KEY``),
     with everything, as on the owner's own names; ``/owner`` is where a device signs in and out.
-    The cookie is taken off the requests the sites get: they need only the flag."""
+    The cookie is taken off the requests the sites get: they need only the flag. So is an account's
+    (``who``, homepage.accounts.Reader): a site that keeps something of each person asks ``ACCOUNT_KEY``."""
 
     HEADERS = (("Strict-Transport-Security", "max-age=31536000"), ("X-Robots-Tag", "noindex"))
 
     #: What a proxy says of the visitor. Only ``address`` reads it; nothing after this sees it.
     FORWARDED = ("FORWARDED", *(f"X_FORWARDED_{name}" for name in ("FOR", "BY", "HOST", "PORT", "PROTO")))
 
-    def __init__(self, app, visitor, moved_to: str = "", owner: Owner | None = None, store=None, overview=None):
+    def __init__(
+        self, app, visitor, moved_to: str = "", owner: Owner | None = None, store=None, overview=None, who=None
+    ):
         self.app, self.visitor, self.moved_to = app, visitor, host_without_port(moved_to)
-        self.owner = owner
+        self.owner, self.who = owner, who
         #: The accounts and the history (homepage.accounts.Store); the main server's only.
         self.store = store
         #: What the owner's page says of the sites and the machine (homepage.Portal.overview)
@@ -402,6 +406,9 @@ class Public:
         if environ.get("SCRIPT_NAME", "") + environ.get("PATH_INFO", "") in ("/owner", "/owner/"):
             return self.door(environ, start)
         if "HTTP_COOKIE" in environ:
+            token = accounts.cookie_value(environ)
+            if token and self.who is not None:
+                environ[ACCOUNT_KEY] = accounts.Who(self.who, token)
             hidden = (owner_login.COOKIE,) if environ.get("PATH_INFO") in ACCOUNT_PATHS else SECRET_COOKIES
             environ["HTTP_COOKIE"] = without_cookie(environ["HTTP_COOKIE"], *hidden)
         return self.app(environ, start)
@@ -504,12 +511,16 @@ class Public:
         )
 
 
-def as_visitor(app):
+def as_visitor(app, who=None):
     """``--visitor``: everyone is a visitor, on this PC's own names too (what the public name shows, for a look at it
     while working on a site)."""
 
     def seen(environ, start_response):
-        return app({**environ, VISITOR_KEY: True, OWNER_KEY: False}, start_response)
+        environ = {**environ, VISITOR_KEY: True, OWNER_KEY: False}
+        token = accounts.cookie_value(environ)
+        if token and who is not None:
+            environ[ACCOUNT_KEY] = accounts.Who(who, token)
+        return app(environ, start_response)
 
     return seen
 
@@ -902,12 +913,14 @@ def main(argv: list[str] | None = None) -> int:
 
     # 全サイト共通の部品（homepage/common.py）: どのプロセスでも、どのページにも同じに
     layered = common.Layer(portal)
-    if args.visitor:
-        layered = as_visitor(layered)
     login = Owner()
-    if not only:  # the accounts are the main server's; a site's own process needs only the owner's cookie
-        portal.accounts = accounts.Store(login.path.with_name(accounts.FILE.name), login, names=True)
-    app = Public(layered, names.visitor, settings.moved_to, login, portal.accounts, portal.overview)
+    people = login.path.with_name(accounts.FILE.name)
+    who = accounts.Reader(people)
+    if args.visitor:
+        layered = as_visitor(layered, who)
+    if not only:  # the accounts are the main server's; a site's own process only asks whose cookie it is
+        portal.accounts = accounts.Store(people, login, names=True)
+    app = Public(layered, names.visitor, settings.moved_to, login, portal.accounts, portal.overview, who)
     from_main = split.FromMain(app, layered, apps, secret) if only else None
     app = Guard(from_main or app)
 
