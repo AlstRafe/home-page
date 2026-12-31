@@ -17,15 +17,17 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import urlencode
+from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from test_homepage import PUBLIC, call  # noqa: E402
 
 import homepage  # noqa: E402
-from homepage import accountpages, accounts, accountsync, common, owner, ownerpage, server  # noqa: E402
+from homepage import accountpages, accounts, accountsync, common, desktop, owner, ownerpage, server  # noqa: E402
 
 DAY = 86400
 WINDOWS = (
@@ -400,6 +402,30 @@ class PageTests(Base):
         self.portal.accounts = None  # アカウントの無いサーバー（PC アプリ）
         self.assertEqual(self.get("/account")[0], 404)
 
+    def test_a_site_may_ask_whose_account_it_is(self):
+        """人ごとのものを持つサイト（VAL Tracker の評価など）へ: cookie は渡さず、聞かれたら番号だけを答える。"""
+        said = []
+
+        def site(environ, start_response):
+            self.assertNotIn("user=", environ.get("HTTP_COOKIE", ""))
+            said.append(environ[homepage.ACCOUNT_KEY]() if homepage.ACCOUNT_KEY in environ else None)
+            start_response("200 OK", [])
+            return [b""]
+
+        reader = accounts.Reader(self.store.path)
+        self.addCleanup(reader.close)
+        app = server.Public(site, lambda host: host == PUBLIC, "", self.owner, who=reader)
+        local = server.as_visitor(site, reader)
+        ask = lambda cookie: (call(app, "/val/", host=PUBLIC, HTTP_COOKIE=cookie), said[-1])[1]  # noqa: E731
+        self.assertEqual(ask("__Host-user=x"), "", "no accounts yet, and no file made for asking")
+        mine = self.join()
+        user = self.store.by_login("taro")["id"]
+        self.assertEqual([ask(mine), ask("lang=ko"), ask("__Host-user=x")], [user, None, ""])
+        call(local, "/val/", HTTP_COOKIE="lang=ko")
+        self.assertIsNone(said[-1])
+        self.store.stop(user)
+        self.assertEqual(ask(mine), "")
+
     def test_the_id_and_the_password_sign_the_next_device_in(self):
         first = self.join()
         self.assertTrue(first.startswith("__Host-user="))
@@ -628,6 +654,142 @@ class AddressTests(Base):
             "Chrome 145.0.7632.46 / Android 19 (Pixel 9)",
         )
         self.assertEqual(owner.device({}), "?")
+
+
+class _Quiet(WSGIRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+class _OverHttp(desktop.Account):
+    """公開サーバーの代わり（この PC の http）へつなぐ。cookie の名前は https のときのまま。"""
+
+    def _connection(self, fresh: bool = False):
+        return http.client.HTTPConnection(self.host, timeout=10)
+
+
+class HangarTests(Base):
+    """PC アプリの窓（homepage/desktop.py）から、公開サーバーのアカウントに入る。"""
+
+    def setUp(self):
+        super().setUp()
+        owner.write("correct horse battery", self.owner.path)
+        config = self.tmp / "sites.toml"
+        config.write_text("", encoding="utf-8")
+        portal = homepage.build([], visitor_hosts=lambda host: host == PUBLIC, config=config)
+        portal.accounts = self.store
+        public = server.Public(common.Layer(portal), lambda host: host == PUBLIC, "", self.owner, self.store)
+        self.sent = []
+
+        def outside(environ, start_response):
+            self.sent.append({name: environ.get(name) for name in ("HTTP_COOKIE", "HTTP_USER_AGENT", "HTTP_HOST")})
+            return public({**environ, "HTTP_HOST": PUBLIC}, start_response)
+
+        stand_in = make_server("127.0.0.1", 0, outside, handler_class=_Quiet)
+        threading.Thread(target=stand_in.serve_forever, daemon=True).start()
+        self.addCleanup(stand_in.server_close)
+        self.addCleanup(stand_in.shutdown)
+        self.window = desktop.Served(
+            homepage.build([], config=config), account=_OverHttp(f"https://127.0.0.1:{stand_in.server_port}")
+        )
+
+    def windows(self, build):
+        """The app on that Windows (11 is build 22000 and up), wherever the tests run."""
+        system = SimpleNamespace(platform="win32", getwindowsversion=lambda: SimpleNamespace(build=build))
+        return mock.patch.object(desktop, "sys", system)
+
+    def ask(self, path, cookie="", form=None, data=None, **more):
+        """(状態, ヘッダー, 本文, もらった cookie)。"""
+        body = urlencode(form).encode() if form else json.dumps(data).encode() if data is not None else b""
+        cookies = []
+
+        def window(environ, start_response):
+            def start(status, headers, exc_info=None):
+                cookies.extend(value for name, value in headers if name == "Set-Cookie")
+                return start_response(status, headers)
+
+            return self.window(environ, start)
+
+        sent = {
+            "HTTP_COOKIE": cookie,
+            "HTTP_ACCEPT": "text/html" if data is None else "*/*",
+            "HTTP_USER_AGENT": WINDOWS,
+            "HTTP_SEC_FETCH_SITE": "same-origin",
+            "CONTENT_TYPE": "application/json" if data is not None else "application/x-www-form-urlencoded",
+            "CONTENT_LENGTH": str(len(body)),
+            "wsgi.input": io.BytesIO(body),
+            **more,
+        }
+        answer = call(window, path, method="POST" if body else "GET", host="127.0.0.1:8130", **sent)
+        return *answer, cookies
+
+    def test_an_account_from_the_apps_window(self):
+        status, _, page, _ = self.ask("/account", "lang=en-GB; val_session=owner")
+        self.assertEqual(status, 200)
+        self.assertEqual(self.sent[-1]["HTTP_COOKIE"], "lang=en-GB", "VAL Tracker's own stays in the app")
+        self.assertIn("Create an account", words(page))
+        self.assertIn('<script src="/hangar/account.js" defer>', page)
+        self.assertNotIn("/_common/", page)
+        self.assertEqual(self.window._synced({"PATH_INFO": "/"}), False)
+
+        with self.windows(26100):
+            status, headers, _, cookies = self.ask("/account", form={"do": "new", "id": "taro", "password": PASSWORD})
+        self.assertEqual((status, headers["Location"]), (303, "/account"))
+        self.assertEqual(len(cookies), 1)
+        self.assertRegex(cookies[0], r"^user=[\w-]{40,}; Path=/; Max-Age=\d+; HttpOnly; SameSite=Lax$")
+        mine = cookies[0].split(";")[0]
+
+        page = self.ask("/account", mine)[2]
+        self.assertIn("taro", page)
+        self.assertIn("<strong>Hangar / Windows 11</strong>", page, "the list of devices")
+        self.assertEqual(self.sent[-1]["HTTP_COOKIE"], f"__Host-{mine}")
+        self.assertIn("/hangar/account.js", self.ask("/", mine)[2], "every page of a window that is signed in")
+        self.assertNotIn("/hangar/account.js", self.ask("/")[2])
+        self.assertEqual(self.ask("/hangar/account.js")[2], (ROOT / "homepage/common/account.js").read_text("utf-8"))
+
+        body = {"have": {"y2.did": 0}, "put": {"y2.choice": [0, '{"kind":"mp3"}']}}
+        status, _, said, _ = self.ask("/_account/sync", mine, data=body)
+        self.assertEqual((status, list(json.loads(said)["same"])), (200, ["y2.choice"]))
+        self.assertEqual(self.ask("/_account/sync", data=body)[0], 401)
+        user = self.store.by_login("taro")
+        self.assertEqual(accountsync.held(self.store, user["id"])[0][0], "y2.choice")
+        self.assertEqual(self.ask("/account/data.json", mine)[0], 200)
+
+        status, _, _, cookies = self.ask("/account", mine, form={"do": "logout"})
+        self.assertEqual((status, cookies), (303, ["user=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"]))
+        self.assertEqual(self.store.devices(user["id"]), [])
+
+    def test_the_windows_of_the_app(self):
+        user, _ = self.store.create("taro", PASSWORD, {})
+        with self.windows(19045):
+            self.ask("/account", form={"do": "login", "id": "taro", "password": PASSWORD})
+        self.assertIn("Hangar / Windows 10", [device["name"] for device in self.store.devices(user["id"])])
+
+    def test_an_owners_account_gives_the_window_no_owner_cookie(self):
+        user, _ = self.store.create("boss", PASSWORD, {}, owner=True)
+        _, _, _, cookies = self.ask("/account", form={"do": "login", "id": "boss", "password": PASSWORD})
+        self.assertEqual([cookie.partition("=")[0] for cookie in cookies], ["user"])
+        self.assertTrue(self.store.is_owner(user))
+        self.assertEqual(self.ask("/owner/users", cookies[0].split(";")[0])[0], 404)
+
+    def test_a_form_of_another_site_and_no_internet(self):
+        form = {"do": "new", "id": "taro", "password": PASSWORD}
+        self.assertEqual(self.ask("/account", form=form, HTTP_SEC_FETCH_SITE="cross-site")[0], 403)
+        self.assertEqual(self.store.count(), 0)
+        away = desktop.Served(self.window.portal, account=desktop.Account("http://127.0.0.1:9", timeout=2))
+        status, _, page = call(away, "/account", HTTP_COOKIE="lang=ko", HTTP_ACCEPT="text/html")
+        self.assertEqual(status, 502)
+        self.assertIn("계정을 열 수 없습니다", page)
+        self.assertEqual(call(away, "/", HTTP_COOKIE="user=x")[0], 200, "the rest of the app goes on")
+
+    def test_the_pages_may_ask_the_app(self):
+        for policy, asked in (
+            ("default-src 'none'; script-src 'sha256-x'", "connect-src 'self'"),
+            ("default-src 'self'; connect-src 'none'", "connect-src 'self'"),
+            ("default-src 'none'; connect-src 'self' https://x.example", "connect-src 'self' https://x.example"),
+        ):
+            self.assertIn(asked, desktop._csp_with_self(policy))
+        self.assertEqual(desktop._csp_with_self("default-src 'self'"), "default-src 'self'")
 
 
 if __name__ == "__main__":

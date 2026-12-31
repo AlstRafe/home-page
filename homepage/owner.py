@@ -302,6 +302,8 @@ def device(environ) -> str:
     agent = environ.get("HTTP_USER_AGENT", "")
     named = dict(re.findall(r'"([^"]+)";v="([\d.]+)"', environ.get("HTTP_SEC_CH_UA_FULL_VERSION_LIST", "")))
     browser = next((f"{name.removeprefix('Google ')} {_short(named[name])}" for name in _BRANDS if name in named), "")
+    if " Hangar/" in agent:  # the PC app's window (homepage/desktop.py Account)
+        browser = "Hangar"
     if not browser:
         for pattern, name in _AGENTS:
             found = re.search(pattern, agent)

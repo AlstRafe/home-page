@@ -137,6 +137,10 @@ ACCOUNT_PATHS = tuple(path for path in OWN if "account" in path or path.startswi
 #: set them, unlike a header; the sites read them (News Site's public.py).
 VISITOR_KEY = "homepage.visitor"
 OWNER_KEY = "homepage.owner"
+#: The same way, for a site that keeps something of each person (VAL Tracker's stars for skins): called, it says the
+#: number of the account this device is signed in to, "" for none (homepage.accounts.Who). An account changes nothing of
+#: what a visitor may do. Keep a keyed hash of the number, not the number.
+ACCOUNT_KEY = "homepage.account"
 #: How often sites.toml is looked at (it is re-read only when it changed).
 CHECK_SECONDS = 1.0
 #: How long a Python site's preview is shown before it is made again (in the background).

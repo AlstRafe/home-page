@@ -32,6 +32,7 @@ import time
 import unicodedata
 from collections import deque
 from pathlib import Path
+from urllib.parse import quote
 
 from homepage import owner as owner_login
 
@@ -621,6 +622,52 @@ class Store:
             con.execute(
                 "DELETE FROM log WHERE id <= (SELECT id FROM log ORDER BY id DESC LIMIT 1 OFFSET ?)", (LOG_MAX,)
             )
+
+
+class Reader:
+    """どのサイトのプロセスからも、cookie の持ち主のアカウントだけを見る（保管場所を作る・書くのは一覧のプロセスの Store だけ）。"""
+
+    def __init__(self, path: Path = FILE) -> None:
+        self.path = Path(path)
+        self.lock = threading.Lock()
+        self._db: sqlite3.Connection | None = None
+
+    def who(self, token: str, now: float | None = None) -> str:
+        """アカウントの番号。ログインしていない、止められている、保管場所がまだ無いときは ""。"""
+        now = time.time() if now is None else now
+        try:
+            with self.lock:
+                if self._db is None:
+                    where = f"file:{quote(str(self.path))}?mode=ro"
+                    self._db = sqlite3.connect(where, uri=True, check_same_thread=False, timeout=2)
+                row = self._db.execute(
+                    "SELECT users.id FROM devices JOIN users ON users.id = devices.user"
+                    " WHERE devices.token = ? AND devices.seen > ? AND users.stopped = 0",
+                    (_digest(token), now - SECONDS),
+                ).fetchone()
+        except sqlite3.Error:
+            return ""
+        return row[0] if row else ""
+
+    def close(self) -> None:
+        with self.lock:
+            if self._db is not None:
+                self._db.close()
+                self._db = None
+
+
+class Who:
+    """この要求のアカウント（homepage.ACCOUNT_KEY）: 呼ばれたときに 1 度だけ調べる。ログインした端末のどのページも、聞かない
+    サイトでは保管場所を読まない。"""
+
+    def __init__(self, reader: Reader, token: str) -> None:
+        self.reader, self.token = reader, token
+        self._said: str | None = None
+
+    def __call__(self) -> str:
+        if self._said is None:
+            self._said = self.reader.who(self.token)
+        return self._said
 
 
 # -- cookie ------------------------------------------------------------------------------------------------

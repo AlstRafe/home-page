@@ -28,12 +28,12 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
-from homepage import HOME, OWNER_KEY, VISITOR_KEY, App, ops, pages, status, web
+from homepage import ACCOUNT_KEY, HOME, OWNER_KEY, VISITOR_KEY, App, ops, pages, status, web
 
 FOLDER = HOME / "instance"
 KEY = FOLDER / "split.key"
 INFO = FOLDER / "split"
-#: The headers the main server adds (the key, and "visitor,owner" as 0/1).
+#: The headers the main server adds (the key, and "visitor,owner" as 0/1, with ",account" when there is one).
 KEY_HEADER, FLAGS_HEADER = "X-Home-Split", "X-Home-Flags"
 #: How long a request waits for a site's process that is starting again (Caddy waits as long).
 WAIT_SECONDS = 90.0
@@ -213,6 +213,9 @@ class Remote:
         headers.pop(KEY_HEADER, None)
         if VISITOR_KEY in environ:  # a public name: the flags the main server decided (the owner cookie is gone)
             headers[FLAGS_HEADER] = f"{int(bool(environ[VISITOR_KEY]))},{int(bool(environ.get(OWNER_KEY)))}"
+            account = environ[ACCOUNT_KEY]() if ACCOUNT_KEY in environ else ""
+            if account:
+                headers[FLAGS_HEADER] += f",{account}"
         else:
             headers.pop(FLAGS_HEADER, None)
         length = int(environ.get("CONTENT_LENGTH") or 0) if str(environ.get("CONTENT_LENGTH") or "0").isdigit() else 0
@@ -266,10 +269,12 @@ class FromMain:
             start_response("200 OK", [("Content-Type", "application/json"), ("Content-Length", str(len(body)))])
             return [body]
         if flags:
-            visitor, _, owner = flags.partition(",")
+            visitor, owner, account = [*flags.split(","), "", ""][:3]
             environ = dict(
                 environ, **{"wsgi.url_scheme": "https", VISITOR_KEY: visitor == "1", OWNER_KEY: owner == "1"}
             )
+            if account:
+                environ[ACCOUNT_KEY] = lambda: account
         return self.portal(environ, start_response)
 
     def _preview(self, environ, start_response):

@@ -16,7 +16,7 @@ from wsgiref.simple_server import WSGIRequestHandler, make_server
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from homepage import OWNER_KEY, VISITOR_KEY, App, split
+from homepage import ACCOUNT_KEY, OWNER_KEY, VISITOR_KEY, App, split
 
 
 class Quiet(WSGIRequestHandler):
@@ -36,6 +36,7 @@ def echo(environ, start_response):
         "cookie": environ.get("HTTP_COOKIE"),
         "visitor": environ.get(VISITOR_KEY),
         "owner": environ.get(OWNER_KEY),
+        "account": environ[ACCOUNT_KEY]() if ACCOUNT_KEY in environ else None,
         "scheme": environ.get("wsgi.url_scheme"),
         "key": environ.get("HTTP_X_HOME_SPLIT"),
         "flags": environ.get("HTTP_X_HOME_FLAGS"),
@@ -121,7 +122,14 @@ class SplitTest(unittest.TestCase):
 
     def test_the_owner_signed_in_on_the_public_name(self):
         _, seen = self.through_main(**{VISITOR_KEY: False, OWNER_KEY: True})
-        self.assertEqual((seen["visitor"], seen["owner"]), (False, True))
+        self.assertEqual((seen["visitor"], seen["owner"], seen["account"]), (False, True, None))
+
+    def test_whose_account_it_is_comes_along(self):
+        for owner in (False, True):
+            _, seen = self.through_main(**{VISITOR_KEY: not owner, OWNER_KEY: owner, ACCOUNT_KEY: lambda: "ab12"})
+            self.assertEqual((seen["visitor"], seen["owner"], seen["account"]), (not owner, owner, "ab12"))
+        _, seen = self.through_main(**{VISITOR_KEY: True, OWNER_KEY: False, ACCOUNT_KEY: lambda: ""})
+        self.assertEqual((seen["visitor"], seen["account"]), (True, None))
 
     def test_the_owners_own_names_carry_no_flags(self):
         _, seen = self.through_main(HTTP_HOST="127.0.0.1:5000")

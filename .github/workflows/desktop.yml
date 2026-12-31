@@ -101,6 +101,7 @@ jobs:
           --add-data "Home Page/homepage/floor.js;homepage"
           --add-data "Home Page/homepage/fonts;homepage/fonts"
           --add-data "Home Page/homepage/shell;homepage/shell"
+          --add-data "Home Page/homepage/common/account.js;homepage/common"
           --add-data "Home Page/homepage/survey;homepage/survey"
           --add-data "Home Page/homepage/phrases/ja.json;homepage/phrases"
           --add-data "Home Page/homepage/phrases/zh-hant.json;homepage/phrases"

@@ -279,13 +279,23 @@ Home Page のサーバー（[`homepage/common.py`](../homepage/common.py)）が�
 - 電波がないときのページ（`sw.js` の `offlinePage`）、サーバーが止まっているときのページ（`deploy/fallback`・`deploy/mirror`）、PC アプリの設定（`homepage/shell/settings.css`）の色も Hangar の表と同じ。表の色を変えたら 5 か所ともそろえる
 - クッキー、localStorage、キャッシュ（Service Worker の `caches`）の置き場は、全サイトで 1 つ（同じオリジン）。共通のもの（`lang`、`theme`、`text-size`、`survey`、`recent`）のほかは、サイトの名前を前に付ける（`newsbridge-zone`、`corelab.sync`、`y2.choice`、`nb-kept`）。消すときも自分の名前のものだけにする（2026-12-25: `tz` を NewsBridge と VAL が別の形で書き合っていた。共通の Service Worker は、更新のたびに NewsBridge の保存した記事を消していた）
 
+### アカウント（2026-12-26）
+
+ID とパスワードで入る（[`homepage/accounts.py`](../homepage/accounts.py)）。入らなくても、すべてのサイトがそのまま使える。
+
+- 各サイトは今までどおり localStorage（NewsBridge の選択はクッキー）に書くだけ。入った端末では [`common/account.js`](../homepage/common/account.js) がアカウントの記録と合わせる。**残すものを足したら**、合わせ方の決まりを [`accountsync.py`](../homepage/accountsync.py) の `KEYS` に、名前を `account.js` の `KEYS` に足す（端末ごとの選択・下書き・控えは足さない）
+- サーバーに人ごとのものを置くサイト（VAL Tracker の評価など）は、`environ["homepage.account"]` があれば呼んで番号を聞く（`""` は入っていない人）。置くのは番号の鍵付きハッシュだけ。クッキーは、どのサイトにも渡らない
+- アカウントに入っても、各サイトから見れば訪問者のまま（`homepage.visitor`）。全部できるのは owner だけ
+- PC アプリ（Hangar）の `/account` と同期は、公開サイトへ中継する（`homepage/desktop.py` の `Account`）
+- 端末の記録について「サーバーには送りません」と書かない（入った人のものは送る）
+
 ### 設問診断（2026-12-24）
 
 各サイトの `/survey`（CoreLab は `#/survey`）が訪問者の好み・傾向・力を設問で出し、一覧の `/survey` が全サイトの結果を 1 ページにまとめる（[`homepage/survey.py`](../homepage/survey.py)）。
 
 - `survey.js` と `survey.css` は 5 つのリポジトリで同じファイル。元は [`homepage/survey/`](../homepage/survey/)。直すときは 5 つともそろえる
 - 設問・採点の点・結果の文は各サイトの `survey-data.js`（文は `[日本語, 한국어, English, 繁體中文]`、1 行に 1 つの選択肢。Prettier の対象から外す）。`href` はサイトの付け根からの道で、実際にあるページだけ（各リポジトリのテストが開く）
-- 答えと結果はブラウザの localStorage `survey` にだけ残し、サーバーへは送らない。形: `{"/news": {v, at, answers, result}}`。`result` は文を 4 言語とも持つので、まとめは各サイトの設問を知らなくてよい。形を変えるときは `v` を上げる
+- 答えと結果はブラウザの localStorage `survey` に残す（サーバーへ行くのは、アカウントに入った人の同期だけ）。形: `{"/news": {v, at, answers, result}}`。`result` は文を 4 言語とも持つので、まとめは各サイトの設問を知らなくてよい。形を変えるときは `v` を上げる
 - 共通の傾向（`depth`・`plan`・`people`・`check`・`steady`）は `survey.js` の `LEANS`。サイトをまたいで比べるのはこれだけ（まとめの「サイトごとの違い」は、2 つ以上のサイトに答えがあると出る）
 - 新しいサイトに診断を足すときは `homepage/survey.py` の `SURVEYS` にも足す
 - 性格や能力を決めつけない。「補うとよいところ」には、すぐできること 1 つとそのページを必ず付ける
