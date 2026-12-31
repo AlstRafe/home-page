@@ -17,6 +17,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import urlencode
 from wsgiref.simple_server import WSGIRequestHandler, make_server
@@ -692,6 +693,11 @@ class HangarTests(Base):
             homepage.build([], config=config), account=_OverHttp(f"https://127.0.0.1:{stand_in.server_port}")
         )
 
+    def windows(self, build):
+        """The app on that Windows (11 is build 22000 and up), wherever the tests run."""
+        system = SimpleNamespace(platform="win32", getwindowsversion=lambda: SimpleNamespace(build=build))
+        return mock.patch.object(desktop, "sys", system)
+
     def ask(self, path, cookie="", form=None, data=None, **more):
         """(状態, ヘッダー, 本文, もらった cookie)。"""
         body = urlencode(form).encode() if form else json.dumps(data).encode() if data is not None else b""
@@ -726,7 +732,8 @@ class HangarTests(Base):
         self.assertNotIn("/_common/", page)
         self.assertEqual(self.window._synced({"PATH_INFO": "/"}), False)
 
-        status, headers, _, cookies = self.ask("/account", form={"do": "new", "id": "taro", "password": PASSWORD})
+        with self.windows(26100):
+            status, headers, _, cookies = self.ask("/account", form={"do": "new", "id": "taro", "password": PASSWORD})
         self.assertEqual((status, headers["Location"]), (303, "/account"))
         self.assertEqual(len(cookies), 1)
         self.assertRegex(cookies[0], r"^user=[\w-]{40,}; Path=/; Max-Age=\d+; HttpOnly; SameSite=Lax$")
@@ -734,7 +741,7 @@ class HangarTests(Base):
 
         page = self.ask("/account", mine)[2]
         self.assertIn("taro", page)
-        self.assertIn("<strong>Hangar / Windows 10 / 11</strong>", page, "the list of devices")
+        self.assertIn("<strong>Hangar / Windows 11</strong>", page, "the list of devices")
         self.assertEqual(self.sent[-1]["HTTP_COOKIE"], f"__Host-{mine}")
         self.assertIn("/hangar/account.js", self.ask("/", mine)[2], "every page of a window that is signed in")
         self.assertNotIn("/hangar/account.js", self.ask("/")[2])
@@ -751,6 +758,12 @@ class HangarTests(Base):
         status, _, _, cookies = self.ask("/account", mine, form={"do": "logout"})
         self.assertEqual((status, cookies), (303, ["user=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"]))
         self.assertEqual(self.store.devices(user["id"]), [])
+
+    def test_the_windows_of_the_app(self):
+        user, _ = self.store.create("taro", PASSWORD, {})
+        with self.windows(19045):
+            self.ask("/account", form={"do": "login", "id": "taro", "password": PASSWORD})
+        self.assertIn("Hangar / Windows 10", [device["name"] for device in self.store.devices(user["id"])])
 
     def test_an_owners_account_gives_the_window_no_owner_cookie(self):
         user, _ = self.store.create("boss", PASSWORD, {}, owner=True)
