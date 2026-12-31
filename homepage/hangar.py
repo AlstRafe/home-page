@@ -57,6 +57,50 @@ WORDS = {
     "進む": {"ko": "앞으로", "en-GB": "Forward", "zh-TW": "下一頁"},
     "再読み込み": {"ko": "새로고침", "en-GB": "Reload", "zh-TW": "重新整理"},
     "サイトを切り替える": {"ko": "사이트 전환", "en-GB": "Switch site", "zh-TW": "切換網站"},
+    "全サイトを検索": {"ko": "모든 사이트 검색", "en-GB": "Search every site", "zh-TW": "搜尋所有網站"},
+    "サイト・記事・プレイヤー・設定を探す": {
+        "ko": "사이트·기사·플레이어·설정 찾기",
+        "en-GB": "Find sites, articles, players, settings",
+        "zh-TW": "尋找網站、文章、玩家、設定",
+    },
+    "「{q}」を全サイトで検索": {
+        "ko": "‘{q}’ 모든 사이트에서 검색",
+        "en-GB": "Search every site for “{q}”",
+        "zh-TW": "在所有網站搜尋「{q}」",
+    },
+    "「{q}」を {site} で開く": {
+        "ko": "‘{q}’ {site}에서 열기",
+        "en-GB": "Open “{q}” in {site}",
+        "zh-TW": "在 {site} 開啟「{q}」",
+    },
+    "最近見たもの": {"ko": "최근 본 항목", "en-GB": "Recently viewed", "zh-TW": "最近看過"},
+    "このページ": {"ko": "이 페이지", "en-GB": "This page", "zh-TW": "這個頁面"},
+    "リンクをコピー": {"ko": "링크 복사", "en-GB": "Copy link", "zh-TW": "複製連結"},
+    "ブラウザーで開く": {"ko": "브라우저에서 열기", "en-GB": "Open in browser", "zh-TW": "在瀏覽器中開啟"},
+    "ページ内を探す": {"ko": "페이지에서 찾기", "en-GB": "Find on page", "zh-TW": "在頁面中尋找"},
+    "印刷": {"ko": "인쇄", "en-GB": "Print", "zh-TW": "列印"},
+    "新しいウィンドウで開く": {"ko": "새 창에서 열기", "en-GB": "Open in new window", "zh-TW": "在新視窗開啟"},
+    "このページは Hangar の中だけにあります。": {
+        "ko": "이 페이지는 Hangar 안에만 있습니다.",
+        "en-GB": "This page exists only inside Hangar.",
+        "zh-TW": "這個頁面只在 Hangar 裡。",
+    },
+    "リンクをコピーしました": {"ko": "링크를 복사했습니다", "en-GB": "Link copied", "zh-TW": "已複製連結"},
+    "コピーしました": {"ko": "복사했습니다", "en-GB": "Copied", "zh-TW": "已複製"},
+    "コピーできませんでした": {"ko": "복사하지 못했습니다", "en-GB": "Couldn't copy", "zh-TW": "無法複製"},
+    "貼り付けられませんでした。Ctrl+V を使ってください。": {
+        "ko": "붙여넣지 못했습니다. Ctrl+V를 써 주세요.",
+        "en-GB": "Couldn't paste. Use Ctrl+V.",
+        "zh-TW": "無法貼上。請使用 Ctrl+V。",
+    },
+    "切り取り": {"ko": "잘라내기", "en-GB": "Cut", "zh-TW": "剪下"},
+    "コピー": {"ko": "복사", "en-GB": "Copy", "zh-TW": "複製"},
+    "貼り付け": {"ko": "붙여넣기", "en-GB": "Paste", "zh-TW": "貼上"},
+    "すべて選択": {"ko": "모두 선택", "en-GB": "Select all", "zh-TW": "全選"},
+    "全サイトで検索": {"ko": "모든 사이트에서 검색", "en-GB": "Search every site", "zh-TW": "在所有網站搜尋"},
+    "前へ": {"ko": "이전", "en-GB": "Previous", "zh-TW": "上一個"},
+    "次へ": {"ko": "다음", "en-GB": "Next", "zh-TW": "下一個"},
+    "閉じる": {"ko": "닫기", "en-GB": "Close", "zh-TW": "關閉"},
     "アップデートあり": {"ko": "업데이트 있음", "en-GB": "Update ready", "zh-TW": "有新版本"},
     "アップデート中": {"ko": "업데이트 중", "en-GB": "Updating", "zh-TW": "更新中"},
     "アップデート済み": {"ko": "업데이트됨", "en-GB": "Updated", "zh-TW": "已更新"},
@@ -82,11 +126,6 @@ WORDS = {
         "zh-TW": "已在瀏覽器中開啟",
     },
     "文字の大きさ {n}%": {"ko": "글자 크기 {n}%", "en-GB": "Text size {n}%", "zh-TW": "文字大小 {n}%"},
-    "サイト・ブックマーク・設定を探す": {
-        "ko": "사이트·북마크·설정 찾기",
-        "en-GB": "Find a site, bookmark or setting",
-        "zh-TW": "尋找網站、書籤或設定",
-    },
     "見つかりません。": {"ko": "찾을 수 없습니다.", "en-GB": "Nothing found.", "zh-TW": "找不到。"},
     # アップデート
     "アップデート": {"ko": "업데이트", "en-GB": "Updates", "zh-TW": "更新"},
@@ -171,7 +210,6 @@ WORDS = {
     },
     "レポートをコピー": {"ko": "보고서 복사", "en-GB": "Copy the report", "zh-TW": "複製報告"},
     "レポートを保存": {"ko": "보고서 저장", "en-GB": "Save the report", "zh-TW": "儲存報告"},
-    "コピーしました": {"ko": "복사했습니다", "en-GB": "Copied", "zh-TW": "已複製"},
     "アカウント": {"ko": "계정", "en-GB": "Account", "zh-TW": "帳號"},
     "ログインすると、保存した記事、CoreLab の進捗、VAL Tracker のお気に入りなどが、ブラウザやスマホと同じになります。": {
         "ko": "로그인하면 저장한 기사, CoreLab 진행 상황, VAL Tracker 즐겨찾기 등이 브라우저나 휴대폰과 같아집니다.",
@@ -1151,7 +1189,9 @@ class Hangar:
                 ("Alt →", "進む"),
                 ("F5", "再読み込み"),
                 ("Alt 1–5", "サイトへ移る"),
-                ("Ctrl K", "サイト・ブックマーク・設定を探す"),
+                ("Ctrl K", "全サイトを検索"),
+                ("Ctrl F", "ページ内を探す"),
+                ("Ctrl P", "印刷"),
                 ("Ctrl D", "このページをブックマーク"),
                 ("Ctrl ,", "設定"),
                 ("Ctrl ＋ －", "文字の大きさ"),
@@ -1231,6 +1271,36 @@ class Hangar:
 </main></div>"""
         return self._frame(lang, say(lang, "設定"), body)
 
+    #: 右クリックのメニューとページ内検索（shell/page.js）の文。
+    PAGE_WORDS = {
+        "back": "戻る",
+        "reload": "再読み込み",
+        "link": "リンクをコピー",
+        "browser": "ブラウザーで開く",
+        "lookup": "ページ内を探す",
+        "print": "印刷",
+        "newwindow": "新しいウィンドウで開く",
+        "copylink": "リンクをコピー",
+        "cut": "切り取り",
+        "copy": "コピー",
+        "paste": "貼り付け",
+        "all": "すべて選択",
+        "search": "全サイトで検索",
+        "onlyhere": "このページは Hangar の中だけにあります。",
+        "linked": "リンクをコピーしました",
+        "copied": "コピーしました",
+        "nocopy": "コピーできませんでした",
+        "nopaste": "貼り付けられませんでした。Ctrl+V を使ってください。",
+        "nothing": "見つかりません。",
+    }
+    #: バーの「…」: 名前（shell/page.js の run）、文、キー。
+    PAGE_MENU = (
+        ("link", "リンクをコピー", ""),
+        ("browser", "ブラウザーで開く", ""),
+        ("window", "新しいウィンドウで開く", "Ctrl+N"),
+        ("lookup", "ページ内を探す", "Ctrl+F"),
+        ("print", "印刷", "Ctrl+P"),
+    )
     #: バーの下の枠に出せるのはこのアプリのページだけ。
     POLICY = (
         f"default-src 'none'; script-src 'self' {pages.THEME_HASH}; style-src 'self'; img-src 'self'; "
@@ -1253,6 +1323,10 @@ class Hangar:
             f'<a href="{path}"><span>{escape(name)}</span><kbd>Alt+{n}</kbd></a>'
             for n, (path, name) in enumerate(named, 1)
         )
+        menu = "".join(
+            f'<button type="button" data-do="{do}"><span>{t(ja)}</span>{f"<kbd>{key}</kbd>" if key else ""}</button>'
+            for do, ja, key in self.PAGE_MENU
+        )
         now = self.bar(lang)
         words = {
             "settings": say(lang, "設定"),
@@ -1262,6 +1336,11 @@ class Hangar:
             "unmarked": say(lang, "ブックマークから外しました"),
             "outside": say(lang, "ブラウザーで開きました"),
             "zoom": say(lang, "文字の大きさ {n}%"),
+            "everywhere": say(lang, "「{q}」を全サイトで検索"),
+            "openin": say(lang, "「{q}」を {site} で開く"),
+            "recent": say(lang, "最近見たもの"),
+            "site": self.site,  # ほかの人に渡すリンクの行き先
+            **{key: say(lang, ja) for key, ja in self.PAGE_WORDS.items()},
             "parts": [[say(lang, ja), part] for ja, part in self.PARTS],
         }
         body = f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8">
@@ -1269,7 +1348,7 @@ class Hangar:
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/hangar/bar.css"><script>{pages.THEME_SCRIPT}</script>
 <script type="application/json" id="bar-words">{escape(json.dumps(words, ensure_ascii=False), quote=False)}</script>
-<script src="/hangar/bar.js" defer></script></head><body>
+<script src="/hangar/bar.js" defer></script><script src="/hangar/page.js" defer></script></head><body>
 <header class="bar" aria-label="{t("Hangar のバー")}">
 <button type="button" class="icon" id="back" title="{t("戻る")} (Alt+←)" aria-label="{t("戻る")}" disabled>{icon('<path d="M19 12H5M11 5.5 4.500 12l6.500 6.500"/>')}</button>
 <button type="button" class="icon" id="forward" title="{t("進む")} (Alt+→)" aria-label="{t("進む")}" disabled>{icon('<path d="M5 12h14M13 5.500l6.500 6.500-6.500 6.500"/>')}</button>
@@ -1277,7 +1356,9 @@ class Hangar:
 <nav class="sites" aria-label="{t("サイトを切り替える")}">{sites}</nav>
 <button type="button" class="switch" title="{t("サイトを切り替える")}" aria-controls="places" aria-expanded="false"><span id="switch-name">Hangar</span>{icon('<path d="m6 9.500 6 6 6-6"/>')}</button>
 <div class="own">
+<button type="button" class="icon" id="search" title="{t("全サイトを検索")} (Ctrl+K)" aria-label="{t("全サイトを検索")}">{icon('<circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5"/>')}</button>
 <button type="button" class="icon" id="marks" title="{t("ブックマーク")}" aria-label="{t("ブックマーク")}" aria-controls="marks-menu" aria-expanded="false">{icon('<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/>')}</button>
+<button type="button" class="icon" id="page" title="{t("このページ")}" aria-label="{t("このページ")}" aria-controls="page-menu" aria-expanded="false">{icon('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>')}</button>
 <a href="{UPDATE_PAGE}" id="update" data-state="{now["update"]["state"]}" title="{escape(now["update"]["said"])}">{icon('<path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/>')}<span id="update-name">{escape(now["update"]["label"])}</span></a>
 <a href="/hangar/" id="settings" title="{t("設定")} (Ctrl+,)">{icon(GEAR)}<span>{t("設定")}</span></a>
 </div></header>
@@ -1285,10 +1366,14 @@ class Hangar:
 <nav class="menu" id="places" aria-label="{t("サイトを切り替える")}" hidden>{places}</nav>
 <div class="menu" id="marks-menu" hidden><button type="button" id="mark-this">{t("このページをブックマーク")}</button><hr>
 <div id="mark-list"></div><p id="mark-none">{t("まだありません。")}</p></div>
+<div class="menu" id="page-menu" hidden>{menu}</div>
+<div class="menu" id="context" role="menu" aria-label="{t("このページ")}" hidden></div>
 </div>
+<form class="lookup" id="lookup" hidden><input type="text" id="lookup-text" autocomplete="off" spellcheck="false" placeholder="{t("ページ内を探す")}" aria-label="{t("ページ内を探す")}"><output id="lookup-count" for="lookup-text"></output>
+<button type="button" id="lookup-back" title="{t("前へ")} (Shift+Enter)" aria-label="{t("前へ")}">{icon('<path d="m6 14.500 6-6 6 6"/>')}</button><button type="button" id="lookup-next" title="{t("次へ")} (Enter)" aria-label="{t("次へ")}">{icon('<path d="m6 9.500 6 6 6-6"/>')}</button><button type="button" id="lookup-close" title="{t("閉じる")} (Esc)" aria-label="{t("閉じる")}">{icon('<path d="m6.500 6.500 11 11M17.500 6.500l-11 11"/>')}</button></form>
 <iframe id="site" name="site" title="Hangar"></iframe>
 <div id="note" role="status" hidden></div>
-<dialog class="find" id="find" aria-label="{t("サイト・ブックマーク・設定を探す")}"><input type="search" placeholder="{t("サイト・ブックマーク・設定を探す")}" aria-label="{t("サイト・ブックマーク・設定を探す")}">
+<dialog class="find" id="find" aria-label="{t("サイト・記事・プレイヤー・設定を探す")}"><input type="search" placeholder="{t("サイト・記事・プレイヤー・設定を探す")}" aria-label="{t("サイト・記事・プレイヤー・設定を探す")}">
 <div class="menu" id="find-list"></div><p class="menu" id="find-none" hidden>{t("見つかりません。")}</p></dialog>
 </body></html>""".encode()
         headers = [

@@ -22,6 +22,9 @@
   }
   history.replaceState(null, "", FRAME);
 
+  /** このアプリの中にだけあるページ（公開サイトの同じアドレスには無い）。 */
+  var ONLY = /^\/(hangar|val\/(live|friends|progress|collection|settings|checkup))([/?#]|$)/;
+
   /** このウィンドウで最後に出ていたページ（ウィンドウごと読み直したとき）。 */
   function remembered() {
     try {
@@ -143,6 +146,7 @@
       win.navigation.addEventListener("currententrychange", function () {
         busy(false); // 同じページの中（# や pushState）は load が来ない
         setTimeout(show, 0); // CoreLab は # で画面が変わる
+        setTimeout(record, 300); // 題名は、画面を描いてから変わる
       });
       win.navigation.addEventListener("navigate", function (event) {
         if (!event.hashChange && !event.downloadRequest && !event.destination.sameDocument) busy(true);
@@ -157,6 +161,7 @@
     zoom();
     look();
     ask();
+    record();
   });
 
   // --- ほかのサイトはいつものブラウザーで ----------------------------------------------
@@ -182,7 +187,8 @@
     document.querySelectorAll(".bar + .menus > .menu").forEach(function (menu) {
       if (menu === except || menu.hidden) return;
       menu.hidden = true;
-      document.querySelector('[aria-controls="' + menu.id + '"]').setAttribute("aria-expanded", "false");
+      var button = document.querySelector('[aria-controls="' + menu.id + '"]'); // 右クリックのメニューには無い
+      if (button) button.setAttribute("aria-expanded", "false");
     });
   }
   document.querySelectorAll("[aria-controls]").forEach(function (button) {
@@ -314,8 +320,90 @@
   });
   zoom();
 
-  // --- Ctrl+K: サイト、ブックマーク、設定の項目を名前で探す ------------------------------------
-  function palette() {
+  // --- Ctrl+K と虫眼鏡: サイト、ブックマーク、設定、最近見たものを名前で。どのサイトの中身も（homepage/find.py） ------
+  function recent() {
+    try {
+      var kept = JSON.parse(localStorage.getItem("recent"));
+      if (!Array.isArray(kept)) return [];
+      return kept.filter(function (item) {
+        return item && /^\/(?!\/)/.test(item.u) && typeof item.t === "string";
+      });
+    } catch (e) {
+      return [];
+    }
+  }
+  /** 開いたページを覚える。公開サイトの「最近見たもの」（homepage/common/common.js）と同じ形で、同じ決まり。 */
+  function record() {
+    var win = inside();
+    var title = win ? win.document.title.trim() : "";
+    if (!title || /^\/(hangar|account|search|settings)([/?#]|$)|^\/$/.test(last)) return;
+    try {
+      if (localStorage.getItem("recent-off")) return;
+      var list = recent().filter(function (item) {
+        return item.u !== last;
+      });
+      list.unshift({ u: last, t: title.slice(0, 140), at: Date.now() });
+      localStorage.setItem("recent", JSON.stringify(list.slice(0, 30)));
+    } catch (e) {
+      // 覚えられなくても、ページは使える
+    }
+  }
+  function line(text, href, note, kind) {
+    var link = document.createElement("a");
+    link.href = href;
+    link.append(text);
+    if (note) {
+      var said = document.createElement(kind === "key" ? "kbd" : "small");
+      said.textContent = note;
+      link.append(said);
+    }
+    return link;
+  }
+  var waiting;
+  var asking;
+  /** 打った言葉を、どのサイトの中からも探す。 */
+  function search(asked) {
+    clearTimeout(waiting);
+    if (asking) asking.abort();
+    $("find-list")
+      .querySelectorAll(".got")
+      .forEach(function (link) {
+        link.remove();
+      });
+    if (asked.length < 2) return;
+    var all = line(words.everywhere.replace("{q}", asked), "/search?q=" + encodeURIComponent(asked));
+    all.className = "got";
+    $("find-list").append(all);
+    waiting = setTimeout(function () {
+      asking = new AbortController();
+      fetch("/_common/find.json?q=" + encodeURIComponent(asked), { signal: asking.signal })
+        .then(function (answer) {
+          if (!answer.ok) throw new Error(answer.status);
+          return answer.json();
+        })
+        .then(function (got) {
+          got.sites.forEach(function (group) {
+            var name = document.querySelector('.sites a[href="' + group.mount + '/"]').textContent;
+            if (group.direct) {
+              var to = "/search?site=" + encodeURIComponent(group.mount) + "&q=" + encodeURIComponent(asked);
+              put(line(words.openin.replace("{q}", asked).replace("{site}", name), to));
+            }
+            group.items.forEach(function (item) {
+              put(line(item[0], item[1], item[2] ? name + " · " + item[2] : name));
+            });
+          });
+          function put(link) {
+            link.className = "got";
+            all.before(link);
+          }
+          choose(chosen);
+        })
+        .catch(function () {
+          // 取り消した・つながらない: 名前で探すほうはそのまま使える
+        });
+    }, 250);
+  }
+  function palette(asked) {
     var dialog = $("find");
     var input = dialog.querySelector("input");
     var list = $("find-list");
@@ -334,22 +422,20 @@
     words.parts.forEach(function (part) {
       rows.push([words.settings + " › " + part[0], "/hangar/#" + part[1], ""]);
     });
+    recent()
+      .slice(0, 10)
+      .forEach(function (item) {
+        rows.push([item.t, item.u, words.recent, "note"]);
+      });
     rows.forEach(function (row) {
-      var link = document.createElement("a");
-      link.href = row[1];
-      link.append(row[0]);
-      if (row[2]) {
-        var key = document.createElement("kbd");
-        key.textContent = row[2];
-        link.append(key);
-      }
+      var link = line(row[0], row[1], row[2], row[3] || "key");
       link.setAttribute("data-find", (row[0] + " " + row[1]).toLowerCase());
       list.append(link);
     });
-    input.value = "";
-    choose(0);
-    dialog.showModal();
+    input.value = asked || "";
+    if (!dialog.open) dialog.showModal();
     input.focus();
+    typed();
   }
   var chosen = 0;
   function found() {
@@ -368,20 +454,31 @@
       row.scrollIntoView({ block: "nearest" });
     }
   }
-  $("find")
-    .querySelector("input")
-    .addEventListener("input", function () {
-      var wanted = this.value.trim().toLowerCase();
-      Array.prototype.forEach.call($("find-list").children, function (link) {
+  function typed(event) {
+    var asked = $("find").querySelector("input").value.trim();
+    var wanted = asked.toLowerCase();
+    if (!event || !event.isComposing) search(asked);
+    $("find-list")
+      .querySelectorAll("[data-find]")
+      .forEach(function (link) {
         link.hidden = wanted !== "" && link.getAttribute("data-find").indexOf(wanted) < 0;
       });
-      $("find-none").hidden = found().length > 0;
-      choose(0);
-    });
+    $("find-none").hidden = found().length > 0;
+    choose(0);
+  }
+  $("find").querySelector("input").addEventListener("input", typed);
+  $("find").querySelector("input").addEventListener("compositionend", typed);
+  $("search").addEventListener("click", function () {
+    closeMenus();
+    palette();
+  });
   $("find").addEventListener("keydown", function (event) {
     if (event.isComposing || event.keyCode === 229) return;
     var rows = found();
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (event.key === "Escape") {
+      event.preventDefault(); // 検索の欄は 1 度目の Esc で文字を消すだけなので、ここで閉じる
+      this.close();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (rows.length) choose((chosen + (event.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length);
     } else if (event.key === "Enter" && rows[chosen] && event.target.tagName === "INPUT") {
@@ -412,7 +509,7 @@
     else if (ctrl && (event.key === "+" || event.key === ";" || event.key === "=")) step(1);
     else if (ctrl && event.key === "-") step(-1);
     else if (ctrl && event.key === "0") step(0);
-    else return false;
+    else return window.hangar.more(event); // ページ内検索・印刷（shell/page.js）
     return true;
   }
   addEventListener("keydown", function (event) {
@@ -435,6 +532,23 @@
   });
 
   window.appGo = go;
-  window.hangar = { key: key, outside: outside, another: another, ask: ask, zoom: step };
+  window.hangar = {
+    only: ONLY,
+    key: key,
+    outside: outside,
+    another: another,
+    ask: ask,
+    zoom: step,
+    size: size,
+    here: here,
+    inside: inside,
+    reload: reload,
+    note: note,
+    palette: palette,
+    closeMenus: closeMenus,
+    more: function () {
+      return false;
+    },
+  };
   frame.src = last;
 })();

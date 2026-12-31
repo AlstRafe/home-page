@@ -69,7 +69,17 @@ MOUNT = re.compile(r"/[a-z0-9][a-z0-9-]*")
 SEARCH = re.compile(r"/[!#$%&'()*+,\-./0-9:;=?@A-Z\[\]_a-z{}~]*")
 #: What a language table may say (sites.toml ``[ko]`` and so on, and ``[site.ko]`` under a site).
 PAGE_TEXTS = ("title", "headline", "lead", "about")
-SITE_TEXTS = ("name", "subtitle", "description", "open", "search_hint", "called", "links", "owner_links")
+SITE_TEXTS = (
+    "name",
+    "subtitle",
+    "description",
+    "app_description",
+    "open",
+    "search_hint",
+    "called",
+    "links",
+    "owner_links",
+)
 #: What a site's bay on the list looks like (sites.toml ``bay``, floor.css): a front page, a terminal, a match
 #: broadcast, a tape label, or plain.
 BAYS = ("plain", "paper", "console", "arena", "label")
@@ -126,6 +136,7 @@ OWN = (
     "/owner/log",
     "/_common/sites.json",
     "/_common/find.json",
+    "/_common/now.json",
     "/push/key",
     "/push/subscribe",
     "/push/unsubscribe",
@@ -204,6 +215,10 @@ class Site:
     app: Callable
     subtitle: str = ""
     description: str = ""
+    #: What it is inside the PC app, where that differs (Y2 Converter takes YouTube links there).
+    app_description: str = ""
+    #: The name of its repository on GitHub (sites.toml ``repo``).
+    repo: str = ""
     #: What its bay on the list looks like (BAYS).
     bay: str = "plain"
     #: Its picture (PNG, 180×180) for the menu of the list's icon on a home screen: a path in the site.
@@ -244,6 +259,7 @@ class Site:
             "name": self.name,
             "subtitle": self.subtitle,
             "description": self.description,
+            "app_description": self.app_description,
             "open": self.open_label,
             "search_hint": self.search_hint,
             "called": self.called,
@@ -319,8 +335,23 @@ class Site:
 class Portal:
     """WSGI: "/" is the index, ``/<site>/...`` goes to that site."""
 
-    def __init__(self, apps=(), allowed_hosts=None, visitor_hosts=None, config: Path = CONFIG, notes=(), previews=None):
+    def __init__(
+        self,
+        apps=(),
+        allowed_hosts=None,
+        visitor_hosts=None,
+        config: Path = CONFIG,
+        notes=(),
+        previews=None,
+        desktop=False,
+        code="",
+    ):
         self.apps = {item.key: item for item in apps}
+        #: The list inside the PC app (homepage/desktop.py): without what only a browser or the server's owner has use
+        #: for, with the app's own words where they differ.
+        self.desktop = desktop
+        #: Where the sites' code is ("https://github.com/<owner>/"), for a build without the clones' .git.
+        self.code = code
         #: The Python sites' previews over a restart (homepage/previews.py), or None: the first visitor waits for them.
         self.previews: Previews | None = previews
         #: The visitors' accounts (homepage.accounts.Store), or None: this server keeps none (a site's own process,
@@ -463,6 +494,7 @@ class Portal:
                 "name",
                 "subtitle",
                 "description",
+                "app_description",
                 "open",
                 "preview",
                 "search",
@@ -496,6 +528,8 @@ class Portal:
             "bay": bay,
             "icon": icon,
             "open_label": text["open"],
+            "app_description": text["app_description"],
+            "repo": _text(entry, "repo"),
             "listed": _flag(entry, "listed"),
             "public": _flag(entry, "public"),
             "search": text["search"],
@@ -520,7 +554,7 @@ class Portal:
                 find=item.find,
                 keep=PREVIEW_SECONDS,
                 saved=self.previews,
-                folder=item.folder,
+                folder=item.folder or (site_folder(self.config.parent, entry) if self.desktop else None),
                 **common,
             )
         mount, folder = _text(entry, "mount"), _text(entry, "folder")
@@ -817,6 +851,13 @@ class Portal:
             lang = i18n.chosen(environ)
             body = find.as_json(find.gather(self._shown(visitor), asked, lang), asked, lang)
             return send(start_response, "application/json", body, "private, max-age=60", vary=True, environ=environ)
+        if (
+            path == "/_common/now.json"
+        ):  # 各サイトの今（一覧の欄と同じもの）。PC アプリの一覧が聞く（homepage/desktop.py Far）
+            lang = i18n.chosen(environ)
+            sites = {site.mount: site.now(lang) for site in self._shown(visitor) if site.files is None}
+            body = json.dumps({"sites": sites}, ensure_ascii=False).encode()
+            return send(start_response, "application/json", body, "private, max-age=60", vary=True, environ=environ)
         if path == "/_common/sites.json":
             from homepage import common
 
@@ -865,7 +906,7 @@ class Portal:
             from homepage import common
 
             shown, lang, outer = self._shown(visitor), i18n.chosen(environ), environ.get("SCRIPT_NAME", "")
-            own = [*common.own_pages(lang, outer), *common.site_pages(shown, lang, outer)]
+            own = [*common.own_pages(lang, outer, self.desktop), *common.site_pages(shown, lang, outer)]
             body = find.page(environ, shown, own, self._name(environ)).encode("utf-8")
             return send(
                 start_response,
@@ -1089,16 +1130,17 @@ class Portal:
             "feed": e(f"{home}changes.atom?{i18n.COOKIE}={lang}"),
             "feed_title": e(notes.changes.TITLE[lang]),
             "about": f"<p>{mark(about, lang)}</p>" if about else "",
-            "owner": "" if visitor else self._owner_note(lang, environ.get(OWNER_KEY) is True),
+            "owner": "" if visitor or self.desktop else self._owner_note(lang, environ.get(OWNER_KEY) is True),
         }
         page = web.read(PACKAGE / "page.html").decode("utf-8")
         return re.sub(r"\{\{ (\w+) \}\}", lambda m: values.get(m.group(1), ""), page)
 
     def _sources(self, visitor: bool) -> list[notes.Source]:
         """Whose release notes the visitor may read: Home Page's own (under its name) and every site they see."""
-        found = [notes.Source("/", self._named, HOME)]
+        there = lambda repo: self.code + repo if self.code and repo else ""  # noqa: E731
+        found = [notes.Source("/", self._named, HOME, there("home-page"))]
         found += [
-            notes.Source(site.mount, lambda lang, site=site: site.say(lang, "name"), site.folder)
+            notes.Source(site.mount, lambda lang, site=site: site.say(lang, "name"), site.folder, there(site.repo))
             for site in self.sites
             if site.public or not visitor
         ]
@@ -1179,7 +1221,10 @@ class Portal:
         then the way to all of them (/changes)."""
         e = html.escape
         rows = []
-        for line in _spread(notes.gather(self._sources(visitor))):
+        lines = notes.gather(self._sources(visitor))
+        if not self.desktop:  # what changed in the PC app alone is news inside it (all of it is on /changes)
+            lines = [line for line in lines if not line["app"]]
+        for line in _spread(lines):
             source = line["source"]
             target = f"{home}changes?site=/" if source.mount == "/" else f"{source.mount}/"
             where = f'<a href="{e(target)}">{e(source.name(lang))}</a>'
@@ -1202,7 +1247,8 @@ class Portal:
         e = html.escape
         say = _sayer(lang)
         anchor = _anchor(site)
-        name, subtitle, description = site.say(lang, "name"), site.say(lang, "subtitle"), site.say(lang, "description")
+        name, subtitle = site.say(lang, "name"), site.say(lang, "subtitle")
+        description = (self.desktop and site.say(lang, "app_description")) or site.say(lang, "description")
         private = "" if site.public or visitor else f'<span class="private">{say("非公開（持ち主だけ）")}</span>'
         now = site.now(lang)
         note = now.get("note", "")
@@ -1254,7 +1300,8 @@ class Portal:
 
     @staticmethod
     def _foot_nav(sources: list[notes.Source], lang: str, home: str) -> str:
-        """The page's end: the release notes, their feed, and where each site's code is (its GitHub page)."""
+        """The page's end: the release notes, their feed, and where each site's code is (its GitHub page).
+        ``web-only``: the PC app hides it (homepage/shell/page.css); no feed reader can reach the app's address."""
         e = html.escape
         say = _sayer(lang)
         code = "".join(
@@ -1269,7 +1316,7 @@ class Portal:
             f'<li><a href="{e(home)}account">{say("アカウント")}</a></li>'
             f'<li><a href="{e(home)}survey">{say("診断のまとめ")}</a></li>'
             f'<li><a href="{e(home)}changes">{e(notes.changes.TITLE[lang])}</a></li>'
-            f'<li><a href="{e(home)}changes.atom?{i18n.COOKIE}={lang}">{say("フィード（Atom）")}</a></li>'
+            f'<li class="web-only"><a href="{e(home)}changes.atom?{i18n.COOKIE}={lang}">{say("フィード（Atom）")}</a></li>'
             f'<li><a href="{e(home)}status">{say("稼働状況")}</a></li></ul>{code}</nav>'
         )
 
@@ -1367,10 +1414,11 @@ def _spread(lines: list[dict]) -> list[dict]:
 
 
 def build(
-    apps=(), allowed_hosts=None, visitor_hosts=None, config: Path | None = None, notes=(), previews=None
+    apps=(), allowed_hosts=None, visitor_hosts=None, config: Path | None = None, notes=(), previews=None, **more
 ) -> Portal:
-    """The portal for a server: ``apps`` are the sites it provides (``App``), the rest comes from sites.toml."""
-    return Portal(apps, allowed_hosts, visitor_hosts, config or CONFIG, notes, previews)
+    """The portal for a server: ``apps`` are the sites it provides (``App``), the rest comes from sites.toml.
+    ``more``: ``desktop`` and ``code``, for the PC app (homepage/desktop.py)."""
+    return Portal(apps, allowed_hosts, visitor_hosts, config or CONFIG, notes, previews, **more)
 
 
 # -- helpers --------------------------------------------------------------------------------------

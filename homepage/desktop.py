@@ -24,17 +24,22 @@ from __future__ import annotations
 
 import gzip
 import http.client
+import json
 import os
 import re
 import shutil
 import sys
 import threading
+import time
+from functools import partial
 from http.cookies import SimpleCookie
 from pathlib import Path
+from urllib.parse import quote
 
 from homepage import PUBLIC_KEY, App, accounts, build, i18n, web
 from homepage.owner import read_cookie
 from homepage.pages import THEME_SCRIPT
+from homepage.previews import Previews
 
 NAME = "Hangar"
 #: The public site: where the app asks for its newest build and release notes, and where NewsBridge is.
@@ -379,6 +384,63 @@ class Status(Relayed):
     offline = STATUS_OFFLINE
 
 
+class Far:
+    """What only the public server knows of a site, for the app's own list and search: what NewsBridge and VAL Tracker
+    have right now (the newest articles, the patch, the coming matches), and NewsBridge's articles by name. Without the
+    internet nothing: the list shows each site's pages instead."""
+
+    #: Seconds an answer about every site is used for all of them.
+    KEEP = 30.0
+
+    def __init__(self, public: str = PUBLIC, timeout: float = 4):
+        self.relay = Relayed(public, timeout)
+        self._lock = threading.Lock()
+        self._now: dict[str, tuple[float, dict]] = {}
+
+    def _json(self, target: str, lang: str) -> dict:
+        headers = {
+            "Host": self.relay.host,
+            "User-Agent": f"{NAME}-desktop",
+            "Cookie": f"{i18n.COOKIE}={lang}",
+            "Connection": "close",  # asked now and then, often from a thread that ends
+        }
+        answer = self.relay._ask("GET", target, b"", headers)
+        body = answer.read()
+        if answer.status != 200:
+            raise OSError(answer.status)
+        found = json.loads(body)
+        return found if isinstance(found, dict) else {}
+
+    def now(self, mount: str):
+        """``preview(lang)`` for the list (homepage.App) of the public site at ``mount``."""
+
+        def preview(lang: str) -> dict:
+            with self._lock:  # the sites ask at the same moment: one request for all of them
+                at, sites = self._now.get(lang, (-self.KEEP, {}))
+                if time.monotonic() - at >= self.KEEP:
+                    sites = self._json("/_common/now.json", lang).get("sites", {})
+                    self._now[lang] = (time.monotonic(), sites)
+            return sites.get(mount, {})
+
+        return preview
+
+    def find(self, mount: str):
+        """``find(words, lang)`` for the search over every site (homepage/find.py)."""
+
+        def found(words: str, lang: str) -> list:
+            answer = self._json(f"/_common/find.json?q={quote(words, safe='')}", lang)
+            group = next((one for one in answer.get("sites", []) if one.get("mount") == mount), {})
+            plain = lambda text: str(text).replace("\u200b", "").replace("\u2060", "")  # noqa: E731  (common.broken)
+            # the public search gives whole addresses (/news/a/1); the app's puts the mount before them itself
+            return [
+                (plain(title), path.removeprefix(mount), plain(note))
+                for title, path, note in group.get("items", [])
+                if path.startswith(mount + "/")
+            ]
+
+        return found
+
+
 #: The look of a page that comes from the public server (/account, /status) is that server's too: its stylesheets are
 #: of its own version (``integrity``), and the app's files of the same names are of the day it was built. Under this
 #: address the app fetches them from there.
@@ -393,6 +455,8 @@ SHELL_FILES = {
     "/hangar/shell.js": ("hangar.js", "text/javascript"),
     "/hangar/bar.js": ("bar.js", "text/javascript"),
     "/hangar/bar.css": ("bar.css", "text/css"),
+    "/hangar/page.js": ("page.js", "text/javascript"),
+    "/hangar/page.css": ("page.css", "text/css"),
     "/hangar/settings.js": ("settings.js", "text/javascript"),
     "/hangar/settings.css": ("settings.css", "text/css"),
     #: The account's sync, as on the public site (homepage/common): only on a window that is signed in.
@@ -552,9 +616,10 @@ class Served:
 
     @staticmethod
     def _tags_for(synced: bool) -> str:
-        return f'<script src="/hangar/shell.js" defer data-site="{PUBLIC}"></script>' + (
-            '<script src="/hangar/account.js" defer></script>' if synced else ""
-        )
+        return (
+            '<link rel="stylesheet" href="/hangar/page.css">'
+            f'<script src="/hangar/shell.js" defer data-site="{PUBLIC}"></script>'
+        ) + ('<script src="/hangar/account.js" defer></script>' if synced else "")
 
     @staticmethod
     def _synced(environ) -> bool:
@@ -603,6 +668,8 @@ def apps(folder: Path, val) -> list[App]:
     # Y2 Converter fetches ffmpeg and deno here at the first conversion (y2conv/tools.py), not in the download
     os.environ.setdefault("Y2CONV_TOOLS", str(folder / "y2-tools"))
     from y2conv import NAME as Y2_NAME
+    from y2conv import find as y2_find
+    from y2conv import hosting as y2_hosting
     from y2conv.web import create_app as y2_app
 
     y2 = y2_app(
@@ -614,10 +681,12 @@ def apps(folder: Path, val) -> list[App]:
         busy=_game("busy"),  # 試合中・ゲームが前面: 次の変換と再生リストの見回りを待つ
         in_front=_game("game_in_front"),  # ゲームが前面: 変換後にフォルダーを出さない
     )
+    far = Far()
+    finder = (getattr(val, "config", None) or {}).get("VAL_FIND")
     return [
-        App("/val", "/val", val, "VAL Tracker"),
-        App("/y2", "/y2", y2, Y2_NAME),
-        App("/news", "/news", Relayed(PUBLIC), "NewsBridge"),
+        App("/val", "/val", val, "VAL Tracker", preview=far.now("/val"), find=finder and finder.search),
+        App("/y2", "/y2", y2, Y2_NAME, preview=y2_hosting.preview, find=partial(y2_find.find, mode="pc")),
+        App("/news", "/news", Relayed(PUBLIC), "NewsBridge", preview=far.now("/news"), find=far.find("/news")),
     ]
 
 
@@ -632,7 +701,17 @@ def compose(folder: Path, val) -> Served:
     from homepage.hangar import Hangar
 
     _own_folders()
-    portal = build(apps(folder, val), allowed_hosts=None, visitor_hosts=lambda host: False, config=config())
+    portal = build(
+        apps(folder, val),
+        allowed_hosts=None,
+        visitor_hosts=lambda host: False,
+        config=config(),
+        previews=Previews(folder / "hangar" / "previews.json"),  # 開いた瞬間は前のものを出し、新しいものを裏で取る
+        desktop=True,
+        code=REPOSITORY.removesuffix("home-page"),
+    )
+    lang = shell.dialog_lang()
+    threading.Thread(target=lambda: [site.prepare(lang) for site in portal.sites], name="previews", daemon=True).start()
     hangar = Hangar(folder, shell=shell, val=val, site=PUBLIC)
     HANGAR[:] = [hangar]
     hangar.first_checkup()  # 初めての起動: この PC の確認（106）

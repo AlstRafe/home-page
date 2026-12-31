@@ -57,11 +57,11 @@ def shown(text: str, lang: str) -> str:
 class Source:
     """Where some lines come from: a site (its mount, name, folder), or Home Page itself (mount "/")."""
 
-    def __init__(self, mount: str, name, folder) -> None:
+    def __init__(self, mount: str, name, folder, repository: str = "") -> None:
         self.mount = mount
         self.name = name  # callable(lang) -> str
         self.folder = folder
-        self.repository = status.repository(folder)
+        self.repository = status.repository(folder) or repository
 
     def lines(self) -> list[dict]:
         return [dict(line, source=self) for line in changes.read(self.folder)]
@@ -181,7 +181,7 @@ def page(environ, sources: list[Source], title: str) -> str:
         f'<div class="notes-head"><h1>{mark(heading, lang)}</h1><p class="lead">{mark(lead, lang)}</p>'
         f'<nav class="notes-sites" aria-label="{say("サイトで絞り込む")}">{"".join(links)}</nav>'
         f'<nav class="notes-kinds" aria-label="{say("種類で絞り込む")}">{"".join(kinds)}</nav>'
-        f'<p class="notes-feed"><a href="{e(feed)}">{say("フィード（Atom）")}</a>{code}</p></div>'
+        f'<p class="notes-feed"><a class="web-only" href="{e(feed)}">{say("フィード（Atom）")}</a>{code}</p></div>'
         f'<div class="notes-days">{days}</div>'
     )
     return shell(lang, home, e(page_title), main, head=head, here="changes")
@@ -201,9 +201,11 @@ def _line(line: dict, lang: str, home: str, show_site: bool) -> str:
     source = line["source"]
     kind = line["kind"]
     where = ""
+    if line["app"]:  # only the PC app changed
+        where = f'<span class="kind kind-app">{e(i18n.text(lang, "PC アプリ"))}</span>'
     if show_site:
         target = home if source.mount == "/" else f"{source.mount}/"
-        where = f'<a class="where" href="{e(target)}">{e(source.name(lang))}</a>'
+        where += f'<a class="where" href="{e(target)}">{e(source.name(lang))}</a>'
     prs = ""
     if line["pr"] and source.repository:
         prs = (

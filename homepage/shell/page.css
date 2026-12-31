@@ -1,0 +1,19 @@
+/* Hangar（PC アプリ）の中のページにだけ付く（homepage/desktop.py の Served）。
+   .web-only: ブラウザーで見ているときだけ役に立つもの（「サイト一覧へ戻る」は上のバーにあり、フィードはアプリの
+   アドレスでは読めない）。どのサイトも class を付けるだけでよい。 */
+.web-only {
+  display: none !important;
+}
+/* ページ内検索（shell/page.js） */
+::highlight(hangar-found) {
+  background-color: #ffe36e;
+  color: #141614;
+}
+::highlight(hangar-found-now) {
+  background-color: #ff6a13;
+  color: #141614;
+}
+/* 戻るタブが抜けた下のメニュー（NewsBridge、細いウィンドウ）: 残りのタブで等分する */
+nav.with-home:has(> .web-only) {
+  grid-template-columns: none !important;
+}

@@ -54,6 +54,13 @@ jobs:
           repository: AlstRafe/infra-game
           path: Infra Game
           fetch-depth: 0
+      # NewsBridge は公開サイトから中継する。アプリに要るのは更新履歴の行だけ
+      - uses: actions/checkout@v7
+        with:
+          repository: AlstRafe/news-site
+          path: News Site
+          sparse-checkout: changes.json
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
@@ -122,6 +129,8 @@ jobs:
           --add-data "Infra Game/index.html;Infra Game"
           --add-data "Infra Game/portal.json;Infra Game"
           --add-data "Infra Game/changes.json;Infra Game"
+          --add-data "Infra Game/find.json;Infra Game"
+          --add-data "News Site/changes.json;News Site/work/app"
           --add-data "Infra Game/apple-touch-icon.png;Infra Game"
           --add-data "Infra Game/og.png;Infra Game"
           --add-data "Infra Game/app;Infra Game/app"

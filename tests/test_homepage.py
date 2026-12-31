@@ -1033,7 +1033,7 @@ public = false
         )
         foot = page[page.index('<footer class="foot">') :]
         self.assertIn('<li><a href="/changes">リリースノート</a></li>', foot)
-        self.assertIn('<li><a href="/changes.atom?lang=ja">フィード（Atom）</a></li>', foot)
+        self.assertIn('<li class="web-only"><a href="/changes.atom?lang=ja">フィード（Atom）</a></li>', foot)
         self.assertIn(
             '<a class="outlink" href="https://github.com/someone/infra-game" target="_blank" rel="noopener">CoreLab</a>',
             foot,

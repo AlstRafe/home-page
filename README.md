@@ -119,11 +119,11 @@ name = "Memo"
 全サイトを 1 つのウィンドウにした Windows アプリ（`homepage/desktop.py`、入口 `desktop/Hangar.py`）。VAL Tracker の PC アプリのシェル（`valtracker.desktop`: ウィンドウ、VALORANT を優先する優先度、1 つだけ起動、自己更新）に、サイト一覧と各サイトを載せる。
 
 - /val は Riot クライアントでサインイン、/y2 はこの PC で変換（初回に ffmpeg と deno を取得、`y2conv/tools.py`）、/infra は同じファイル、/news・`/account`・`/status` は公開サイトのものを中継する（見た目のファイルも公開サイトの版: `/hangar/public/`）。
-- ウィンドウの一番上はいつも同じバー（`/hangar/frame`、`homepage/hangar.py` の `frame` と `shell/bar.js`）: 戻る・進む・再読み込み、5 つのサイト、ブックマーク、アップデート、設定。サイトのページはその下の枠（iframe）に出る。どのページでも同じ場所にあり、使えないときは薄くなるだけで消えない。設定は 1 ページ（`/hangar/`、`Ctrl+,`）で、アップデートは右上のボタンから進み具合と一緒に見える。
+- ウィンドウの一番上はいつも同じバー（`/hangar/frame`、`homepage/hangar.py` の `frame` と `shell/bar.js`）: 戻る・進む・再読み込み、5 つのサイト、全サイトの検索（`Ctrl+K`）、ブックマーク、「…」（リンクのコピー、ブラウザーで開く、ページ内検索、印刷）、アップデート、設定。サイトのページはその下の枠（iframe）に出る。どのページでも同じ場所にあり、使えないときは薄くなるだけで消えない。設定は 1 ページ（`/hangar/`、`Ctrl+,`）で、アップデートは右上のボタンから進み具合と一緒に見える。
 - ほかのサイト（GitHub など）は枠の中で開かず、いつものブラウザーで開く。スクリプトが移ろうとしても、枠の CSP（`frame-src 'self'`）が止めてブラウザーへ渡す。
 - ポートは最初に選んだものを使い続ける（`port.txt`）。ブラウザーの保存（ダークモード、CoreLab の進み具合、既読など）はポートごとなので、変わると消えたように見える。
 - データは `%LOCALAPPDATA%\Hangar`（`HANGAR_HOME`）。初回に VAL Tracker のアプリのデータを `val` に写す。
-- ビルドは `.github/workflows/desktop.yml`: 4 リポジトリを VM と同じフォルダー名で並べ、PyInstaller、`--check`、印つき zip でのウィンドウ、自己更新を Windows で確かめて、master ではリリース "app"（zip と Hangar-build.txt）に置く。ほかのリポジトリの変更は定期実行で拾う（スタンプがリリースと同じなら何もしない）。
+- ビルドは `.github/workflows/desktop.yml`: 4 リポジトリ（と NewsBridge の changes.json）を VM と同じフォルダー名で並べ、PyInstaller、`--check`、印つき zip でのウィンドウ、自己更新を Windows で確かめて、master ではリリース "app"（zip と Hangar-build.txt）に置く。ほかのリポジトリの変更は定期実行で拾う（スタンプがリリースと同じなら何もしない）。
 - サイトは `/app`（ダウンロードページ）と `/app/latest`（リリースにあるビルド、`homepage/appbuild.py`）を答える。
 - ダウンロードページの画面（`homepage/shots/`、4 言語 × ライト/ダーク × 幅 1200/480 の WebP と AVIF）は `python desktop/shots.py` で撮り直す。アプリの WSGI に VAL Tracker と Y2 Converter の作りもののデータを載せ、Playwright（`desktop/shots.js`）でアプリのウィンドウの大きさで撮る。画面が変わったら撮り直してコミットする（`python desktop/shots.py news` のように一部だけも可）。
 - ソースから（隣に clone した valorant-project と y2-converter で）: `PYTHONPATH="../valorant-project;../y2-converter" python -m homepage.desktop`（`--check` でページだけ確かめる。Windows のほかでは区切りが `:`）。

@@ -769,6 +769,7 @@ class HangarTests(Base):
             self.assertIn(own, words(page))
             self.assertNotIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
             sheets = re.findall(r'<link rel="stylesheet" href="([^"]+)"', page)
+            sheets.remove("/hangar/page.css")  # the app's own for every page
             self.assertTrue(sheets, path)
             for sheet in sheets:
                 self.assertRegex(sheet, r"^/hangar/public/[\w-]+\.css\?v=")

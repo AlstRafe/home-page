@@ -217,17 +217,17 @@ TEXTS = {
     "今日の課題": {"ko": "오늘의 과제", "en-GB": "Today's tasks", "zh-TW": "今天的課題"},
     "{n} 分": {"ko": "{n}분", "en-GB": "{n} min", "zh-TW": "{n} 分鐘"},
     "開く": {"ko": "열기", "en-GB": "Open", "zh-TW": "開啟"},
-    "数分の設問で弱いところを見つけ、直すための課題を 7 日分組みます。答えはブラウザの外へ出ません。": {
-        "ko": "몇 분이면 끝나는 문항으로 약한 부분을 찾고, 고치기 위한 7일 과제를 짜 줍니다. 답은 브라우저 밖으로 나가지 않습니다.",
-        "en-GB": "A few minutes of questions find your weak spots and set seven days of practice to fix them. Your answers never leave the browser.",
-        "zh-TW": "花幾分鐘作答，找出較弱的地方，並排好 7 天的課題來補強。答案不會離開瀏覽器。",
+    "数分の設問で弱いところを見つけ、直すための課題を 7 日分組みます。答えはこの端末に残ります。": {
+        "ko": "몇 분이면 끝나는 문항으로 약한 부분을 찾고, 고치기 위한 7일 과제를 짜 줍니다. 답은 이 기기에 남습니다.",
+        "en-GB": "A few minutes of questions find your weak spots and set seven days of practice to fix them. Your answers stay on this device.",
+        "zh-TW": "花幾分鐘作答，找出較弱的地方，並排好 7 天的課題來補強。答案留在這台裝置。",
     },
     "稼働状況": {"ko": "가동 상태", "en-GB": "Status", "zh-TW": "運作狀態"},
     "リリースノート": {"ko": "릴리스 노트", "en-GB": "Release notes", "zh-TW": "版本資訊"},
-    "各サイトの診断の結果をここに集め、サイトをまたいだ傾向、補うとよいところ、次にすることを出します。答えも結果もこのブラウザに残ります。サーバーに預けるのは、アカウントにログインしたときだけです。": {
-        "ko": "각 사이트의 진단 결과를 여기에 모아 사이트를 아우르는 경향, 보완하면 좋은 점, 다음에 할 일을 보여 줍니다. 답도 결과도 이 브라우저에 남습니다. 서버에 맡기는 것은 계정에 로그인했을 때뿐입니다.",
-        "en-GB": "Results from every site come together here: how you tend to do things, what to work on and what to do next. Answers and results stay in this browser; they are stored on the server only if you sign in to an account.",
-        "zh-TW": "把各網站的診斷結果集中在這裡，列出跨網站的傾向、可以加強的地方與接下來可以做的事。回答與結果留在這個瀏覽器，只有登入帳號時才會存到伺服器。",
+    "各サイトの診断の結果をここに集め、サイトをまたいだ傾向、補うとよいところ、次にすることを出します。答えも結果もこの端末に残ります。サーバーに預けるのは、アカウントにログインしたときだけです。": {
+        "ko": "각 사이트의 진단 결과를 여기에 모아 사이트를 아우르는 경향, 보완하면 좋은 점, 다음에 할 일을 보여 줍니다. 답도 결과도 이 기기에 남습니다. 서버에 맡기는 것은 계정에 로그인했을 때뿐입니다.",
+        "en-GB": "Results from every site come together here: how you tend to do things, what to work on and what to do next. Answers and results stay on this device; they are stored on the server only if you sign in to an account.",
+        "zh-TW": "把各網站的診斷結果集中在這裡，列出跨網站的傾向、可以加強的地方與接下來可以做的事。回答與結果留在這台裝置，只有登入帳號時才會存到伺服器。",
     },
     "まとめの表示には JavaScript を使います。各サイトの診断へは下のリンクから行けます。": {
         "ko": "요약을 표시하려면 JavaScript가 필요합니다. 각 사이트의 진단은 아래 링크에서 열 수 있습니다.",
@@ -636,6 +636,11 @@ TEXTS = {
         "ko": "계정(로그인·기기 동기화·기록)",
         "en-GB": "Account (sign in, sync your devices, history)",
         "zh-TW": "帳號（登入、裝置同步、紀錄）",
+    },
+    "アップデート, 保存先, 通知, 起動, テーマ, 夜間モード": {
+        "ko": "업데이트, 저장 위치, 알림, 시작, 테마, 야간 모드",
+        "en-GB": "update, save folder, notifications, startup, theme, dark mode",
+        "zh-TW": "更新, 儲存位置, 通知, 啟動, 主題, 夜間模式",
     },
     "サインイン, ID, パスワード, 登録, 引き継ぎ, 機種変更": {
         "ko": "로그인, 아이디, 비밀번호, 가입, 이어받기, 기기 변경",

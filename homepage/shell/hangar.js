@@ -5,6 +5,8 @@
 // - ほかのサイトへのリンクは、いつものブラウザーで。枠の中や、ウィンドウごと移ると戻れない
 // - 新しいタブで開くはずのアプリの中のページは、このウィンドウで
 // - Ctrl・Shift・中ボタンのクリックは新しいウィンドウで
+// - コピーや共有で渡すリンクは、公開サイトのアドレスで（この PC の 127.0.0.1 は、ほかの人には開けない）
+// - 右クリックのメニューはバーが出す（shell/page.js）
 (function () {
   "use strict";
   var me = document.currentScript;
@@ -50,4 +52,59 @@
   }
   document.addEventListener("click", clicked, true);
   document.addEventListener("auxclick", clicked, true);
+
+  // --- ほかの人に渡すアドレス ------------------------------------------------------------------
+  /** 文の中のこのアプリのアドレスを、公開サイトの同じページに。アプリの中だけのページはそのまま。 */
+  function shared(text) {
+    return String(text)
+      .split(location.origin + "/")
+      .reduce(function (before, rest) {
+        return before + (bar.only.test("/" + rest) ? location.origin : site) + "/" + rest;
+      });
+  }
+  var board = navigator.clipboard;
+  if (site && board && board.writeText) {
+    var write = board.writeText;
+    board.writeText = function (text) {
+      return write.call(board, shared(text));
+    };
+  }
+  if (site && navigator.share) {
+    var share = navigator.share;
+    navigator.share = function (what) {
+      var given = Object.assign({}, what);
+      if (given.url) given.url = shared(new URL(given.url, location.href).href);
+      if (given.text) given.text = shared(given.text);
+      return share.call(navigator, given);
+    };
+  }
+
+  // --- アカウントの「パスワードを表示」。公開サイトでは common.js が動かすもの（アプリの中には無い） ---------------
+  function revealing(box) {
+    var field = document.getElementById(box.getAttribute("data-reveal"));
+    if (!field) return;
+    function show() {
+      field.type = box.checked ? "text" : "password";
+    }
+    box.checked = false;
+    box.parentNode.hidden = false;
+    box.addEventListener("change", show);
+    field.form.addEventListener("submit", function () {
+      box.checked = false; // 送る前に戻す
+      show();
+    });
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("input[data-reveal]").forEach(revealing);
+  });
+
+  // --- 右クリック。ページが自分のメニューを出すところはページのもの ------------------------------------
+  document.addEventListener("contextmenu", function (event) {
+    if (event.defaultPrevented || !bar.menu) return;
+    event.preventDefault();
+    bar.menu(event);
+  });
+  document.addEventListener("pointerdown", function () {
+    bar.closeMenus(); // 開いているバーのメニューは、ページを押すと閉じる
+  });
 })();
